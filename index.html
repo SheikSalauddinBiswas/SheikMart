@@ -693,6 +693,159 @@
   .bag-item .thumb,.search-hit .thumb{position:relative}
   .stage-plinth .wm-center{top:44%}
 
+
+  /* ---------- account button (nav) ---------- */
+  .account-btn{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:999px;
+    height:42px;padding:0 16px;display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;flex:none;
+    box-shadow:0 8px 18px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.14);
+    transition:transform .3s cubic-bezier(.22,1,.36,1),border-color .2s,background .2s}
+  .account-btn:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--ink) 42%,transparent)}
+  .account-btn .acc-name{max-width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .account-btn .acc-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;
+    box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,transparent)}
+
+  /* ---------- checkout: payment type / channel / advance ---------- */
+  .ordering-as{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;
+    padding:12px 14px;margin:14px 0 18px;color:var(--muted);font-size:13.5px;line-height:1.55;
+    background:color-mix(in srgb,var(--panel) 66%,transparent)}
+  .ordering-as b{color:var(--ink)}
+  .ordering-as .acc-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+  .pay-type-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .pay-card{text-align:left;background:transparent;border:1px solid var(--line);color:var(--muted);
+    border-radius:16px;padding:16px 15px;transition:border-color .2s,background .2s,transform .25s cubic-bezier(.22,1,.36,1);
+    box-shadow:0 8px 18px rgba(0,0,0,.13),inset 0 1px 0 rgba(255,255,255,.1)}
+  .pay-card:hover{transform:perspective(600px) rotateX(5deg) translateY(-2px);color:var(--ink)}
+  .pay-card.on{border-color:var(--accent);color:var(--ink);background:var(--accent-soft)}
+  .pay-card b{display:block;font-size:15px;margin-bottom:6px}
+  .pay-card span{display:block;font-size:12.5px;line-height:1.55}
+  .pay-card .pay-amt{display:block;margin-top:10px;font-family:var(--mono);font-size:13px;color:var(--accent)}
+  .channel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px}
+  .channel-btn{display:flex;align-items:center;gap:9px;background:transparent;border:1px solid var(--line);
+    color:var(--muted);border-radius:14px;padding:13px 12px;font-weight:700;font-size:13.5px;text-align:left;
+    transition:border-color .2s,background .2s,color .2s,transform .25s cubic-bezier(.22,1,.36,1);
+    box-shadow:0 8px 18px rgba(0,0,0,.13),inset 0 1px 0 rgba(255,255,255,.1)}
+  .channel-btn:hover{transform:translateY(-2px);color:var(--ink)}
+  .channel-btn.on{border-color:var(--brand,var(--accent));color:var(--ink);
+    background:color-mix(in srgb,var(--brand,var(--accent)) 12%,transparent)}
+  .channel-dot{width:11px;height:11px;border-radius:50%;background:var(--brand,var(--accent));flex:none;
+    box-shadow:0 0 0 3px color-mix(in srgb,var(--brand,var(--accent)) 22%,transparent)}
+  .advance-chips{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .advance-chips button{background:transparent;border:1px solid var(--line);color:var(--muted);
+    border-radius:999px;padding:11px 20px;font-weight:700;font-size:14px;font-family:var(--mono);
+    transition:border-color .2s,background .2s,color .2s,transform .25s}
+  .advance-chips button:hover{transform:translateY(-2px);color:var(--ink)}
+  .advance-chips button.on{border-color:var(--accent);color:var(--ink);background:var(--accent-soft)}
+  .field-hint{color:var(--faint);font-size:12.5px;line-height:1.6;margin:9px 0 0}
+  .field-hint.bad{color:#ff8a8a}
+  .pay-instructions{border:1px solid color-mix(in srgb,var(--brand,var(--accent)) 45%,var(--line));
+    background:color-mix(in srgb,var(--brand,var(--accent)) 7%,var(--panel));
+    border-radius:18px;padding:18px;margin:4px 0 18px}
+  .pay-instructions .send-label{color:var(--muted);font-size:13px;line-height:1.6;margin:0 0 8px}
+  .pay-instructions .send-label b{color:var(--ink)}
+  .pay-number{font-family:var(--mono);font-size:clamp(20px,5.4vw,26px);letter-spacing:.06em;font-weight:500;
+    margin:0;word-break:break-all}
+  .pay-sub{color:var(--muted);font-size:13px;margin:7px 0 0;line-height:1.6}
+  .placeholder-note{color:#ffb02e;font-size:12.5px;line-height:1.6;margin:10px 0 0}
+  .pay-steps{margin:16px 0 0;padding:14px 0 0;border-top:1px solid var(--line);
+    color:var(--muted);font-size:13px;line-height:1.65}
+  .pay-steps li{margin-bottom:5px}
+  .form-error{color:#ff8a8a;font-size:14px;line-height:1.55;margin:0 0 12px}
+  .status-pill{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:6px 12px;
+    font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
+  .status-pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+  .status-pill.pending{color:#ffb02e;background:rgba(255,176,46,.13);border:1px solid rgba(255,176,46,.45)}
+  .status-pill.pending::before{animation:badgePulse 1.6s ease-out infinite}
+  .status-pill.verified,.status-pill.confirmed,.status-pill.delivered{
+    color:var(--accent);background:var(--accent-soft);
+    border:1px solid color-mix(in srgb,var(--accent) 48%,transparent)}
+  .status-pill.neutral{color:var(--muted);background:transparent;border:1px solid var(--line)}
+  .success-details{text-align:left;border:1px solid var(--line);border-radius:18px;padding:6px 18px;margin:24px 0 4px;
+    background:color-mix(in srgb,var(--panel) 66%,transparent)}
+  .success-details div{display:flex;justify-content:space-between;gap:18px;padding:11px 0;
+    border-bottom:1px solid var(--line);font-size:14px}
+  .success-details div:last-child{border-bottom:0}
+  .success-details span{color:var(--faint)}
+  .success-details b{font-weight:600;text-align:right;overflow-wrap:break-word}
+  .success-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:26px}
+
+  /* ---------- account / dashboard overlay ---------- */
+  .account-modal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:18px;pointer-events:none}
+  .account-box{pointer-events:auto;position:relative;background:var(--bg2);border:1px solid var(--line);
+    border-radius:28px;width:min(920px,100%);max-height:92dvh;overflow:auto;
+    padding:clamp(24px,3.4vw,40px);animation:rise3d .55s cubic-bezier(.22,1,.36,1);
+    transform-origin:50% 62%;box-shadow:0 44px 100px rgba(0,0,0,.45);
+    padding-bottom:max(clamp(24px,3.4vw,40px),max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .auth-wrap{max-width:460px;margin:0 auto}
+  .auth-head{text-align:center;margin-bottom:26px}
+  .auth-head .brand-mark{height:44px;margin:0 auto 14px}
+  .auth-head h3{font-size:27px;font-weight:800;letter-spacing:-.02em;margin:0 0 9px}
+  .auth-head p{color:var(--muted);line-height:1.65;font-size:14.5px;margin:0}
+  .auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;border:1px solid var(--line);
+    border-radius:999px;padding:5px;margin-bottom:24px;background:var(--bg)}
+  .auth-tabs button{background:transparent;border:0;border-radius:999px;padding:12px 10px;
+    color:var(--muted);font-weight:700;font-size:14px;transition:background .2s,color .2s}
+  .auth-tabs button.on{background:var(--ink);color:var(--bg)}
+  .auth-submit{width:100%;background:var(--accent);color:var(--accent-ink);border:0;border-radius:999px;
+    padding:16px;font-weight:800;font-size:15.5px;margin-top:6px;
+    box-shadow:0 12px 26px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -3px 0 rgba(0,0,0,.2);
+    transition:transform .18s ease,box-shadow .18s ease}
+  .auth-submit:hover{transform:translateY(-2px)}
+  .auth-submit:active{transform:translateY(1px)}
+  .profile-head{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-right:52px}
+  .avatar{width:64px;height:64px;border-radius:50%;flex:none;display:grid;place-items:center;
+    font-size:22px;font-weight:800;color:#f5e7c8;
+    background:radial-gradient(circle at 32% 28%,#1d3358,#0b1830 68%);
+    border:1px solid color-mix(in srgb,#c9a24b 55%,transparent);
+    box-shadow:0 16px 32px rgba(0,0,0,.32),inset 0 2px 4px rgba(255,255,255,.25)}
+  .profile-head h3{font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.02em;margin:0 0 5px}
+  .profile-head .profile-phone{color:var(--muted);font-family:var(--mono);font-size:14px;letter-spacing:.05em}
+  .profile-head .profile-note{color:var(--faint);font-size:13px;margin-top:5px;line-height:1.55}
+  .logout-btn{margin-left:auto;background:transparent;border:1px solid var(--line);color:var(--muted);
+    border-radius:999px;padding:11px 20px;font-weight:700;font-size:14px;transition:color .2s,border-color .2s,transform .25s}
+  .logout-btn:hover{color:#ff8a8a;border-color:rgba(255,138,138,.5);transform:translateY(-1px)}
+  .dash-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:14px;margin:28px 0 8px}
+  .dash-stat{border:1px solid var(--line);border-radius:18px;padding:18px;
+    background:color-mix(in srgb,var(--panel) 66%,transparent);
+    box-shadow:0 14px 30px rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.08)}
+  .dash-stat b{display:block;font-size:24px;font-weight:800;letter-spacing:-.01em;margin-bottom:5px}
+  .dash-stat span{color:var(--faint);font-size:12.5px;line-height:1.5;display:block}
+  .dash-orders-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:30px 0 16px}
+  .dash-orders-head h4{font-size:21px;font-weight:800;margin:0}
+  .dash-orders-head span{color:var(--faint);font-size:13.5px}
+  .order-card{border:1px solid var(--line);border-radius:20px;padding:20px;margin-bottom:16px;
+    background:color-mix(in srgb,var(--panel) 62%,transparent);
+    box-shadow:0 18px 40px rgba(0,0,0,.15),inset 0 1px 0 rgba(255,255,255,.08)}
+  .order-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .order-head .order-id{font-family:var(--mono);font-size:15px;letter-spacing:.06em;color:var(--accent)}
+  .order-head .order-date{color:var(--faint);font-size:12.5px}
+  .order-head .order-pills{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .order-items{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 0;margin-bottom:14px}
+  .order-items div{display:flex;justify-content:space-between;gap:18px;padding:7px 0;font-size:14px}
+  .order-items span{color:var(--muted);line-height:1.55}
+  .order-items b{font-weight:600;font-family:var(--mono);font-size:13.5px;white-space:nowrap}
+  .order-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:14px 20px}
+  .order-details span{display:block;color:var(--faint);font-family:var(--mono);font-size:10.5px;
+    letter-spacing:.13em;text-transform:uppercase;margin-bottom:6px}
+  .order-details b{display:block;font-weight:600;font-size:14.5px;line-height:1.5;overflow-wrap:break-word}
+  .dash-empty{text-align:center;color:var(--muted);padding:48px 10px;line-height:1.7;
+    border:1px dashed var(--line);border-radius:20px}
+  .dash-note{color:var(--faint);font-size:12.5px;line-height:1.65;margin:18px 0 0}
+
+  @media(max-width:680px){
+    .brand-word{display:none}
+    .account-btn{height:36px;padding:0 11px;font-size:13px;gap:6px}
+    .account-btn .acc-name{max-width:64px}
+    .pay-type-grid{grid-template-columns:1fr}
+    .profile-head{padding-right:44px}
+    .logout-btn{margin-left:0}
+    .order-head .order-pills{margin-left:0}
+    .account-modal{padding:10px}
+    .account-box{border-radius:22px}
+  }
+  @media(prefers-reduced-motion:reduce){
+    .status-pill.pending::before{animation:none}
+  }
+
   @media(max-width:960px){
     .hero-grid{grid-template-columns:1fr}
     .stage-plinth{aspect-ratio:4/3.7}
@@ -764,8 +917,28 @@
    Data below is local sample data. Later this layer will be
    replaced by fetch() calls to the PHP backend API, e.g.
      GET  /api/products        -> PRODUCTS
-     POST /api/orders          -> placeOrder()
      GET  /api/verify/:serial  -> verifySerial()
+   Account / payment / dashboard (demo store in App state for now;
+   each api* function in App is one PHP endpoint — swap its body for
+   fetch() and the UI stays exactly the same):
+     POST /api/auth/register   { name, phone }        -> apiRegister()
+          (no email; phone is the account key; SMS OTP to confirm)
+     POST /api/auth/login      { phone }              -> apiLogin()
+          (SMS OTP sent to the mobile, then verified server-side)
+     POST /api/auth/logout                            -> apiLogout()
+     GET  /api/me                                     -> current user
+     GET  /api/orders                                 -> dashboard orders
+          (session phone; each order carries payment_status)
+     POST /api/orders          { name, phone, address, items,
+                                 payment: { type: "cod"|"full",
+                                            channel, amount_now,
+                                            trx_id, sender } }
+                                                       -> apiPlaceOrder()
+          (server creates the order with payment_status = "pending")
+     POST /api/orders/:id/payment { trx_id, sender }  -> (re)submit TrxID
+     Admin verifies the TrxID against the bKash / Nagad / bank
+     statement and flips payment_status "pending" -> "verified";
+     the dashboard then shows Verified instead of Payment Pending.
    Components stay the same; only the data source changes.
    ============================================================ */
 const { useState, useEffect, useMemo, useRef } = React;
@@ -833,6 +1006,55 @@ const SAMPLE_SERIALS = { "SM-2026-001":"DJI Mini 4 Pro · Fly More Combo",
                          "SM-2026-002":"Sony α7C II · 28–60mm Kit",
                          "SM-2026-003":"Apple Watch Ultra 2 · 49mm" };
 
+/* Payment destinations — PLACEHOLDERS for the demo.
+   Replace every number below with the real SheikMart bKash / Nagad /
+   bank details before launch (in the PHP phase these come from the
+   backend config, never hard-coded in the page). */
+const PAYMENT_CONFIG = {
+  bkash:         { number:"01XXXXXXXXX", color:"#e2136e",
+                   sub:{ en:"bKash Personal · Send Money", bn:"বিকাশ পার্সোনাল · সেন্ড মানি" } },
+  bkash_send:    { number:"01XXXXXXXXX", color:"#e2136e",
+                   sub:{ en:"bKash Personal · Send Money", bn:"বিকাশ পার্সোনাল · সেন্ড মানি" } },
+  bkash_payment: { number:"01XXXXXXXXX", color:"#e2136e",
+                   sub:{ en:"bKash Merchant · Payment", bn:"বিকাশ মার্চেন্ট · পেমেন্ট" } },
+  nagad:         { number:"01XXXXXXXXX", color:"#f6921e",
+                   sub:{ en:"Nagad Personal · Send Money", bn:"নগদ পার্সোনাল · সেন্ড মানি" } },
+  bank:          { number:"XXXX XXXX XXXX XXXX", color:"#c9a24b",
+                   sub:{ en:"Bank name · Chattogram branch (to be added)",
+                         bn:"ব্যাংকের নাম · চট্টগ্রাম শাখা (পরে বসানো হবে)" } },
+};
+/* Mobile number is the account key. Accept 01XXXXXXXXX, +8801… or 8801… */
+function normalizePhone(v) {
+  let d = String(v || "").replace(/\D/g, "");
+  if (d.length === 13 && d.startsWith("880")) d = d.slice(3);
+  return d;
+}
+function validPhone(v) { return /^01[3-9]\d{8}$/.test(normalizePhone(v)); }
+/* Demo-only persistence so the account / order / dashboard flow can be
+   tested end-to-end (including after a reload) before the PHP backend
+   exists. In the PHP phase this whole store is replaced by the API
+   endpoints listed at the top of this script — accounts and orders
+   then live server-side, keyed by mobile number. */
+const DEMO_KEYS = { accounts:"sheikmart_demo_accounts_v1",
+                    orders:"sheikmart_demo_orders_v1",
+                    session:"sheikmart_demo_session_v1" };
+function loadDemo(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const value = JSON.parse(raw);
+    return value == null ? fallback : value;
+  } catch (e) { return fallback; }
+}
+function saveDemo(key, value) {
+  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+}
+function initialsOf(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "SM";
+  return parts.slice(0, 2).map(w => w[0]).join("").toUpperCase();
+}
+
 const STR = {
   en:{ top:"Authentic · Sealed · Official warranty", topR:"Chattogram, Bangladesh",
     nav:["Collection","Authenticity","Concierge"], bag:"Bag", search:"Search gadgets",
@@ -844,7 +1066,7 @@ const STR = {
     featured:"In orbit", add:"Add to bag", added:"added to your bag",
     dragHint:"Drag to orbit", prevG:"Previous gadget", nextG:"Next gadget",
     toLight:"Switch to light mode", toDark:"Switch to dark mode",
-    marquee:["100% Authentic","Factory Sealed","Serial Verified","Official Warranty","Hand Delivery in Chattogram","EMI Available"],
+    marquee:["100% Authentic","Factory Sealed","Serial Verified","Official Warranty","Hand Delivery in Chattogram","Cash on Delivery · ৳200–৳500 Advance","EMI Available"],
     colKicker:"The collection — 2026", colH1:"Six objects.", colH2:"No noise.",
     colSub:"Every gadget below earned its place. When a finer one arrives, one of these leaves. That is the whole catalogue — deliberately.",
     cats:{all:"All six",drone:"Drone",camera:"Camera",audio:"Audio",wearable:"Wearables",creative:"Creative"},
@@ -870,7 +1092,7 @@ const STR = {
     bagH:"Your bag", emptyBag:"Your bag is empty.", emptyBag2:"Six gadgets are waiting — one of them is yours.",
     browse:"Browse the collection", subtotal:"Subtotal", delivery:"Hand delivery (Chattogram)", free:"Free",
     total:"Total", checkout:"Proceed to checkout", remove:"Remove",
-    drawerNote:"Frontend preview — orders will connect to the PHP backend in the next phase.",
+    drawerNote:"Demo preview — payment stays Pending until the TrxID is verified. PHP backend wiring is ready in code.",
     coH:"Checkout", name:"Full name", phone:"Phone number", address:"Delivery address",
     payment:"Payment", payOpts:["Cash on delivery","Card","EMI"], place:"Place order",
     addressPh:"House, road, area — e.g. Khulshi, Chattogram",
@@ -882,7 +1104,49 @@ const STR = {
     footVisit:"Visit", footAddr:"GEC Circle\nChattogram 4000, Bangladesh",
     footContact:"Concierge", footHours:"Sat–Thu · 10am – 9pm",
     footLinks:"Explore", rights:"© 2026 SheikMart. All rights reserved.",
-    madeNote:"Prices in BDT, VAT included. Sample catalogue for frontend preview." },
+    madeNote:"Prices in BDT, VAT included. Sample catalogue for frontend preview.",
+    account:"Account", login:"Log in", createAccount:"Create account", dashboard:"Dashboard", logout:"Log out",
+    yourAccount:"Your SheikMart account",
+    accountIntro:"Your mobile number is your account — no email needed. Orders, payment status and dues all live under this one number.",
+    mobileNumber:"Mobile number", mobilePh:"01XXXXXXXXX",
+    demoAuthNote:"Demo preview: log in with your mobile number only. Your demo account and orders are saved in this browser; SMS OTP and the real database connect with the PHP backend.",
+    nameRequired:"Please enter your name.",
+    invalidPhone:"Please enter a valid Bangladeshi mobile number (01XXXXXXXXX).",
+    accountExists:"An account already exists with this mobile number — please log in instead.",
+    accountNotFound:"No account found with this mobile number — please create an account first.",
+    profileNote:"Everything is keyed to this mobile number — no email on file.",
+    myOrders:"My orders", ordersWord:"orders",
+    noOrders:"No orders yet.", noOrdersP:"When you order, it will appear here with its payment status.",
+    totalOrders:"Total orders", pendingPayments:"Payments pending verification",
+    dueOnDelivery:"Due on delivery",
+    orderStatus:"Order status", paymentStatus:"Payment status", paymentMethod:"Payment method",
+    advancePaid:"Advance paid (pending verification)", fullPaid:"Full amount paid (pending verification)",
+    dueAmount:"Due on delivery", trxId:"Transaction ID (TrxID)", senderNumber:"Sender number",
+    deliveryAddress:"Delivery address", placedOn:"Placed",
+    pendingVerification:"Pending verification", paymentPending:"Payment pending",
+    verified:"Verified", confirmed:"Confirmed", delivered:"Delivered",
+    verifyNote:"After you submit a TrxID, payment stays Pending until we verify it against our bKash / Nagad / bank statement. Once verified, the status here updates and we confirm your order by phone.",
+    orderingAs:"Ordering as", guestAccountNote:"No account yet? Placing this order creates one automatically with your name and mobile number — no email needed.",
+    cod:"Cash on Delivery", codDesc:"Pay a small advance now (৳200–৳500), the rest in cash when your gadget is hand-delivered.",
+    fullPay:"Full payment now", fullPayDesc:"Pay the full amount before delivery — then nothing is due at your door.",
+    advanceVia:"Advance via", payFullVia:"Pay the full amount via",
+    channels:{ bkash:"bKash", bkash_send:"bKash Send Money", bkash_payment:"bKash Payment", nagad:"Nagad", bank:"Bank transfer" },
+    advanceAmount:"Advance amount (৳200 – ৳500)",
+    advanceHint:"Choose ৳200, ৳300 or ৳500 — or type any amount between ৳200 and ৳500.",
+    advanceRange:"Advance must be between ৳200 and ৳500.",
+    sendTo:(amt, channel) => `Send ${amt} via ${channel} to:`,
+    placeholderNote:"Demo placeholder number — the real SheikMart number will be added before launch. Please do not send money yet.",
+    paySteps:["Send the amount to the number above.",
+              "Copy the Transaction ID (TrxID) from the confirmation SMS / app.",
+              "Paste the TrxID below and submit — your payment will show as Pending until we verify it."],
+    trxLabel:"Transaction ID (TrxID)", trxPh:"e.g. 9HX7K2LMNP",
+    senderLabel:"Your sending number (optional)", senderPh:"01XXXXXXXXX",
+    trxRequired:"Please enter the Transaction ID (TrxID) so we can verify your payment.",
+    trxInvalid:"That TrxID does not look right — please check the confirmation SMS and try again.",
+    submitPayment:"Submit payment & place order",
+    advanceNow:"Advance to pay now", payNow:"Pay now (full amount)", dueAfter:"Due on delivery",
+    successPendingP:"Your payment is now Pending verification. We will check your TrxID, confirm by phone, then hand-deliver across Chattogram.",
+    viewDashboard:"View my dashboard" },
   bn:{ top:"অথেনটিক · সিলড · অফিসিয়াল ওয়ারেন্টি", topR:"চট্টগ্রাম, বাংলাদেশ",
     nav:["কালেকশন","অথেনটিসিটি","কনসিয়ার্জ"], bag:"ব্যাগ", search:"গ্যাজেট খুঁজুন",
     kicker:"চট্টগ্রামের অথেনটিক গ্যাজেট অ্যাটেলিয়ার — মোবাইল নয়, কখনোই নয়",
@@ -893,7 +1157,7 @@ const STR = {
     featured:"অরবিটে", add:"ব্যাগে যোগ করুন", added:"আপনার ব্যাগে যোগ হয়েছে",
     dragHint:"ড্র্যাগ করে ঘোরান", prevG:"আগের গ্যাজেট", nextG:"পরের গ্যাজেট",
     toLight:"লাইট মোড চালু করুন", toDark:"ডার্ক মোড চালু করুন",
-    marquee:["১০০% অথেনটিক","ফ্যাক্টরি সিলড","সিরিয়াল যাচাইকৃত","অফিসিয়াল ওয়ারেন্টি","চট্টগ্রামে হ্যান্ড ডেলিভারি","EMI সুবিধা"],
+    marquee:["১০০% অথেনটিক","ফ্যাক্টরি সিলড","সিরিয়াল যাচাইকৃত","অফিসিয়াল ওয়ারেন্টি","চট্টগ্রামে হ্যান্ড ডেলিভারি","ক্যাশ অন ডেলিভারি · ৳২০০–৳৫০০ অগ্রিম","EMI সুবিধা"],
     colKicker:"কালেকশন — ২০২৬", colH1:"ছয়টি গ্যাজেট।", colH2:"কোনো বাড়তি নয়।",
     colSub:"নিচের প্রতিটি গ্যাজেট নিজের জায়গা অর্জন করেছে। আরও ভালো কিছু এলে একটি বিদায় নেবে। এটাই পুরো ক্যাটালগ — ইচ্ছাকৃতভাবেই।",
     cats:{all:"সব ছয়টি",drone:"ড্রোন",camera:"ক্যামেরা",audio:"অডিও",wearable:"ওয়্যারেবল",creative:"ক্রিয়েটিভ"},
@@ -919,7 +1183,7 @@ const STR = {
     bagH:"আপনার ব্যাগ", emptyBag:"আপনার ব্যাগ খালি।", emptyBag2:"ছয়টি গ্যাজেট অপেক্ষা করছে — একটি আপনারই।",
     browse:"কালেকশন দেখুন", subtotal:"সাবটোটাল", delivery:"হ্যান্ড ডেলিভারি (চট্টগ্রাম)", free:"ফ্রি",
     total:"সর্বমোট", checkout:"চেকআউটে যান", remove:"বাদ দিন",
-    drawerNote:"ফ্রন্টএন্ড প্রিভিউ — পরের ধাপে অর্ডার PHP ব্যাকএন্ডের সঙ্গে যুক্ত হবে।",
+    drawerNote:"ডেমো প্রিভিউ — TrxID যাচাই না হওয়া পর্যন্ত পেমেন্ট পেন্ডিং থাকবে। PHP ব্যাকএন্ডের সংযোগ কোডে তৈরি আছে।",
     coH:"চেকআউট", name:"পুরো নাম", phone:"ফোন নম্বর", address:"ডেলিভারির ঠিকানা",
     payment:"পেমেন্ট", payOpts:["ক্যাশ অন ডেলিভারি","কার্ড","EMI"], place:"অর্ডার করুন",
     addressPh:"বাসা, রোড, এলাকা — যেমন খুলশি, চট্টগ্রাম",
@@ -931,7 +1195,49 @@ const STR = {
     footVisit:"ঠিকানা", footAddr:"জিইসি সার্কেল\nচট্টগ্রাম ৪০০০, বাংলাদেশ",
     footContact:"কনসিয়ার্জ", footHours:"শনি–বৃহস্পতি · সকাল ১০টা – রাত ৯টা",
     footLinks:"এক্সপ্লোর", rights:"© ২০২৬ SheikMart. সর্বস্বত্ব সংরক্ষিত।",
-    madeNote:"সব দাম টাকায়, ভ্যাটসহ। ফ্রন্টএন্ড প্রিভিউর জন্য নমুনা ক্যাটালগ।" }
+    madeNote:"সব দাম টাকায়, ভ্যাটসহ। ফ্রন্টএন্ড প্রিভিউর জন্য নমুনা ক্যাটালগ।",
+    account:"অ্যাকাউন্ট", login:"লগইন", createAccount:"অ্যাকাউন্ট খুলুন", dashboard:"ড্যাশবোর্ড", logout:"লগ আউট",
+    yourAccount:"আপনার SheikMart অ্যাকাউন্ট",
+    accountIntro:"আপনার মোবাইল নম্বরই আপনার অ্যাকাউন্ট — ইমেইল লাগবে না। অর্ডার, পেমেন্টের অবস্থা আর বকেয়া — সব এই এক নম্বরেই থাকবে।",
+    mobileNumber:"মোবাইল নম্বর", mobilePh:"01XXXXXXXXX",
+    demoAuthNote:"ডেমো প্রিভিউ: শুধু মোবাইল নম্বর দিয়েই লগইন করুন। ডেমো অ্যাকাউন্ট ও অর্ডার এই ব্রাউজারেই সংরক্ষিত থাকবে; PHP ব্যাকএন্ড এলে SMS OTP ও আসল ডেটাবেস যুক্ত হবে।",
+    nameRequired:"অনুগ্রহ করে আপনার নাম দিন।",
+    invalidPhone:"অনুগ্রহ করে সঠিক বাংলাদেশি মোবাইল নম্বর দিন (01XXXXXXXXX)।",
+    accountExists:"এই মোবাইল নম্বরে ইতিমধ্যে অ্যাকাউন্ট আছে — অনুগ্রহ করে লগইন করুন।",
+    accountNotFound:"এই মোবাইল নম্বরে কোনো অ্যাকাউন্ট পাওয়া যায়নি — আগে অ্যাকাউন্ট খুলুন।",
+    profileNote:"সবকিছু এই মোবাইল নম্বরেই সংরক্ষিত — কোনো ইমেইল নেই।",
+    myOrders:"আমার অর্ডার", ordersWord:"টি অর্ডার",
+    noOrders:"এখনো কোনো অর্ডার নেই।", noOrdersP:"অর্ডার করলেই পেমেন্টের অবস্থাসহ এখানে দেখা যাবে।",
+    totalOrders:"মোট অর্ডার", pendingPayments:"যাচাইয়ের অপেক্ষায় পেমেন্ট",
+    dueOnDelivery:"ডেলিভারির সময় বকেয়া",
+    orderStatus:"অর্ডারের অবস্থা", paymentStatus:"পেমেন্টের অবস্থা", paymentMethod:"পেমেন্টের মাধ্যম",
+    advancePaid:"অগ্রিম পরিশোধিত (যাচাই বাকি)", fullPaid:"সম্পূর্ণ পরিশোধিত (যাচাই বাকি)",
+    dueAmount:"ডেলিভারির সময় বকেয়া", trxId:"ট্রানজেকশন আইডি (TrxID)", senderNumber:"পাঠানো নম্বর",
+    deliveryAddress:"ডেলিভারির ঠিকানা", placedOn:"অর্ডারের তারিখ",
+    pendingVerification:"যাচাই বাকি", paymentPending:"পেমেন্ট পেন্ডিং",
+    verified:"যাচাইকৃত", confirmed:"নিশ্চিত", delivered:"ডেলিভারি সম্পন্ন",
+    verifyNote:"TrxID জমা দেওয়ার পর আমাদের বিকাশ / নগদ / ব্যাংক স্টেটমেন্টে যাচাই না হওয়া পর্যন্ত পেমেন্ট পেন্ডিং থাকবে। যাচাই হলেই এখানে অবস্থা বদলে যাবে এবং ফোনে অর্ডার নিশ্চিত করা হবে।",
+    orderingAs:"অর্ডার করছেন", guestAccountNote:"অ্যাকাউন্ট নেই? এই অর্ডার করলেই আপনার নাম ও মোবাইল নম্বর দিয়ে স্বয়ংক্রিয়ভাবে অ্যাকাউন্ট খুলে যাবে — ইমেইল লাগবে না।",
+    cod:"ক্যাশ অন ডেলিভারি", codDesc:"এখন ছোট্ট একটি অগ্রিম দিন (৳২০০–৳৫০০), বাকিটা গ্যাজেট হাতে পেয়ে নগদে পরিশোধ করুন।",
+    fullPay:"এখনই সম্পূর্ণ পেমেন্ট", fullPayDesc:"ডেলিভারির আগেই পুরো টাকা পরিশোধ করুন — দরজায় আর কিছু বকেয়া থাকবে না।",
+    advanceVia:"অগ্রিম পাঠান যেভাবে", payFullVia:"সম্পূর্ণ টাকা পাঠান যেভাবে",
+    channels:{ bkash:"বিকাশ", bkash_send:"বিকাশ সেন্ড মানি", bkash_payment:"বিকাশ পেমেন্ট", nagad:"নগদ", bank:"ব্যাংক ট্রান্সফার" },
+    advanceAmount:"অগ্রিমের পরিমাণ (৳২০০ – ৳৫০০)",
+    advanceHint:"৳২০০, ৳৩০০ বা ৳৫০০ বেছে নিন — অথবা ৳২০০ থেকে ৳৫০০-এর মধ্যে যেকোনো পরিমাণ লিখুন।",
+    advanceRange:"অগ্রিম ৳২০০ থেকে ৳৫০০-এর মধ্যে হতে হবে।",
+    sendTo:(amt, channel) => `${channel}-এ ${amt} পাঠান এই নম্বরে:`,
+    placeholderNote:"ডেমো প্লেসহোল্ডার নম্বর — লঞ্চের আগে SheikMart-এর আসল নম্বর বসানো হবে। এখন টাকা পাঠাবেন না।",
+    paySteps:["উপরের নম্বরে টাকাটা পাঠান।",
+              "নিশ্চিতকরণ SMS / অ্যাপ থেকে ট্রানজেকশন আইডি (TrxID) কপি করুন।",
+              "নিচে TrxID বসিয়ে জমা দিন — যাচাই না হওয়া পর্যন্ত পেমেন্ট পেন্ডিং দেখাবে।"],
+    trxLabel:"ট্রানজেকশন আইডি (TrxID)", trxPh:"যেমন 9HX7K2LMNP",
+    senderLabel:"যে নম্বর থেকে পাঠিয়েছেন (ঐচ্ছিক)", senderPh:"01XXXXXXXXX",
+    trxRequired:"পেমেন্ট যাচাইয়ের জন্য অনুগ্রহ করে ট্রানজেকশন আইডি (TrxID) দিন।",
+    trxInvalid:"TrxID-টি ঠিক মনে হচ্ছে না — নিশ্চিতকরণ SMS দেখে আবার চেষ্টা করুন।",
+    submitPayment:"পেমেন্ট জমা দিয়ে অর্ডার করুন",
+    advanceNow:"এখন অগ্রিম দিতে হবে", payNow:"এখনই পরিশোধ (সম্পূর্ণ)", dueAfter:"ডেলিভারির সময় বকেয়া",
+    successPendingP:"আপনার পেমেন্ট এখন যাচাইয়ের অপেক্ষায় (পেন্ডিং)। TrxID যাচাই করে ফোনে নিশ্চিত করে চট্টগ্রামজুড়ে হ্যান্ড ডেলিভারি দেব।",
+    viewDashboard:"আমার ড্যাশবোর্ড দেখুন" }
 };
 const taka = n => "৳" + n.toLocaleString("en-IN");
 
@@ -1011,7 +1317,7 @@ function DepthBg() {
   </div>`;
 }
 
-function Nav({ t, lang, setLang, theme, toggleTheme, bagCount, onBag, onSearch }) {
+function Nav({ t, lang, setLang, theme, toggleTheme, bagCount, onBag, onSearch, user, onAccount }) {
   return html`
   <div>
     <div className="topbar"><div className="wrap">
@@ -1035,6 +1341,12 @@ function Nav({ t, lang, setLang, theme, toggleTheme, bagCount, onBag, onSearch }
           aria-label="Switch language">${lang === "en" ? "বাংলা" : "EN"}</button>
         <button className="icon-btn" onClick=${onSearch} aria-label=${t.search}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
+        <button className="account-btn" onClick=${onAccount}
+          aria-label=${user ? t.dashboard : t.account}>
+          ${user
+            ? html`<span className="acc-dot" aria-hidden="true"></span><span className="acc-name">${user.name.split(" ")[0]}</span>`
+            : html`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><span className="acc-name">${t.login}</span>`}
         </button>
         <button className="bag-btn" onClick=${onBag}>${t.bag} <span className="bag-count">${bagCount}</span></button>
       </div>
@@ -1411,7 +1723,7 @@ function Services({ t }) {
   </div></section>`;
 }
 
-function Footer({ t }) {
+function Footer({ t, user, onAccount }) {
   return html`
   <footer><div className="wrap">
     <${LogoFull} />
@@ -1422,6 +1734,7 @@ function Footer({ t }) {
       <div><b>${t.footContact}</b>+880 1XXX-XXXXXX<br/>hello@sheikmart.example<br/>${t.footHours}</div>
       <div><b>${t.footLinks}</b>
         <a href="#collection">${t.nav[0]}</a><a href="#authenticity">${t.nav[1]}</a><a href="#concierge">${t.nav[2]}</a>
+        <a href="#" onClick=${e => { e.preventDefault(); onAccount(); }}>${user ? t.dashboard : t.account}</a>
       </div>
     </div>
     <div className="foot-base"><span>${t.rights}</span><span>${t.madeNote}</span></div>
@@ -1484,19 +1797,219 @@ function ProductModal({ t, lang, p, onClose, onAdd }) {
   </div>`;
 }
 
-function BagDrawer({ t, bag, setQty, removeItem, onClose, onBrowse, onOrderComplete }) {
-  const [step, setStep] = useState("bag"); /* bag | checkout | done */
-  const [form, setForm] = useState({ name: "", phone: "", address: "", pay: 0 });
+/* Account + user dashboard.
+   Create account: name + mobile number only (no email).
+   Log in: mobile number only. Everything is keyed to the mobile number.
+   Demo store lives in App state; PHP wiring points are commented there. */
+function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, onLogout, onBrowse }) {
+  const [mode, setMode] = useState(user ? "dashboard" : "create"); /* create | login | dashboard */
+  const [form, setForm] = useState({ name: "", phone: "" });
   const [error, setError] = useState("");
-  const [orderNo, setOrderNo] = useState("");
+
+  useEffect(() => {
+    if (user) setMode("dashboard");
+    else if (mode === "dashboard") setMode("login");
+  }, [user]);
+
+  const submitCreate = e => {
+    e.preventDefault();
+    if (!form.name.trim()) { setError(t.nameRequired); return; }
+    const r = onRegister(form.name, form.phone);
+    if (r && r.error) setError(r.error); else setError("");
+  };
+  const submitLogin = e => {
+    e.preventDefault();
+    const r = onLogin(form.phone);
+    if (r && r.error) setError(r.error); else setError("");
+  };
+
+  const pendingCount = orders.filter(o => o.paymentStatus === "pending").length;
+  const dueTotal = orders.reduce((s, o) => s + (o.due || 0), 0);
+  const fmtDate = iso => {
+    try {
+      return new Date(iso).toLocaleString(lang === "bn" ? "bn-BD" : "en-GB",
+        { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+    } catch (err) { return iso; }
+  };
+  const payStatusLabel = s => s === "verified" ? t.verified : t.paymentPending;
+  const orderStatusLabel = s =>
+    s === "confirmed" ? t.confirmed : s === "delivered" ? t.delivered : t.pendingVerification;
+
+  return html`
+  <div>
+    <div className="scrim" onClick=${onClose}></div>
+    <div className="account-modal" role="dialog" aria-modal="true" aria-label=${user ? t.dashboard : t.account}>
+      <div className="account-box">
+        <button className="x-btn" onClick=${onClose} aria-label="Close">✕</button>
+
+        ${!user || mode !== "dashboard" ? html`
+        <div className="auth-wrap">
+          <div className="auth-head">
+            <${LogoMark} />
+            <h3>${t.yourAccount}</h3>
+            <p>${t.accountIntro}</p>
+          </div>
+          <div className="auth-tabs" role="tablist" aria-label=${t.account}>
+            <button type="button" className=${mode === "create" ? "on" : ""}
+              onClick=${() => { setMode("create"); setError(""); }}>${t.createAccount}</button>
+            <button type="button" className=${mode === "login" ? "on" : ""}
+              onClick=${() => { setMode("login"); setError(""); }}>${t.login}</button>
+          </div>
+          ${mode === "create" ? html`
+          <form onSubmit=${submitCreate}>
+            <div className="field">
+              <label htmlFor="acc-name">${t.name}</label>
+              <input id="acc-name" value=${form.name} autoComplete="name"
+                onInput=${e => setForm({ ...form, name: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="acc-phone">${t.mobileNumber}</label>
+              <input id="acc-phone" value=${form.phone} autoComplete="tel" inputMode="tel"
+                placeholder=${t.mobilePh}
+                onInput=${e => setForm({ ...form, phone: e.target.value })} />
+            </div>
+            ${error && html`<p className="form-error" role="alert">${error}</p>`}
+            <button className="auth-submit" type="submit">${t.createAccount}</button>
+            <p className="field-hint" style=${{ textAlign: "center", marginTop: "14px" }}>${t.demoAuthNote}</p>
+          </form>`
+          : html`
+          <form onSubmit=${submitLogin}>
+            <div className="field">
+              <label htmlFor="acc-login-phone">${t.mobileNumber}</label>
+              <input id="acc-login-phone" value=${form.phone} autoComplete="tel" inputMode="tel"
+                placeholder=${t.mobilePh}
+                onInput=${e => setForm({ ...form, phone: e.target.value })} />
+            </div>
+            ${error && html`<p className="form-error" role="alert">${error}</p>`}
+            <button className="auth-submit" type="submit">${t.login}</button>
+            <p className="field-hint" style=${{ textAlign: "center", marginTop: "14px" }}>${t.demoAuthNote}</p>
+          </form>`}
+        </div>`
+
+        : html`
+        <div>
+          <div className="profile-head">
+            <span className="avatar" aria-hidden="true">${initialsOf(user.name)}</span>
+            <div>
+              <h3>${user.name}</h3>
+              <div className="profile-phone">${user.phone}</div>
+              <div className="profile-note">${t.profileNote}</div>
+            </div>
+            <button className="logout-btn" onClick=${onLogout}>${t.logout}</button>
+          </div>
+
+          <div className="dash-stats">
+            <div className="dash-stat"><b>${orders.length}</b><span>${t.totalOrders}</span></div>
+            <div className="dash-stat"><b>${pendingCount}</b><span>${t.pendingPayments}</span></div>
+            <div className="dash-stat"><b>${taka(dueTotal)}</b><span>${t.dueOnDelivery}</span></div>
+          </div>
+
+          <div className="dash-orders-head">
+            <h4>${t.myOrders}</h4>
+            <span>${orders.length} ${t.ordersWord}</span>
+          </div>
+
+          ${orders.length === 0 ? html`
+            <div className="dash-empty">
+              <b style=${{ color: "var(--ink)" }}>${t.noOrders}</b><br/>${t.noOrdersP}
+              <div style=${{ marginTop: "22px" }}>
+                <button className="btn-primary" onClick=${onBrowse}>${t.browse}</button>
+              </div>
+            </div>`
+          : orders.map(o => html`
+            <article className="order-card" key=${o.id}>
+              <div className="order-head">
+                <span className="order-id">${t.orderNo} ${o.id}</span>
+                <span className="order-date">${t.placedOn} · ${fmtDate(o.createdAt)}</span>
+                <span className="order-pills">
+                  <span className=${"status-pill " + (o.paymentStatus === "verified" ? "verified" : "pending")}>
+                    ${t.paymentStatus}: ${payStatusLabel(o.paymentStatus)}</span>
+                  <span className=${"status-pill " + (o.orderStatus === "pending_verification" ? "neutral" : o.orderStatus)}>
+                    ${t.orderStatus}: ${orderStatusLabel(o.orderStatus)}</span>
+                </span>
+              </div>
+              <div className="order-items">
+                ${o.items.map((i, ix) => html`
+                  <div key=${ix}>
+                    <span>${i.qty} × ${i.name} — ${i.finish} · ${i.variant}</span>
+                    <b>${taka(i.unit * i.qty)}</b>
+                  </div>`)}
+                <div><span>${t.total}</span><b>${taka(o.total)}</b></div>
+              </div>
+              <div className="order-details">
+                <div><span>${t.paymentMethod}</span>
+                  <b>${o.payType === "cod" ? t.cod : t.fullPay} · ${t.channels[o.channel]}</b></div>
+                <div><span>${o.payType === "cod" ? t.advancePaid : t.fullPaid}</span>
+                  <b>${taka(o.amountNow)}</b></div>
+                <div><span>${t.dueAmount}</span><b>${taka(o.due)}</b></div>
+                <div><span>${t.trxId}</span><b>${o.trxId}</b></div>
+                ${o.sender && html`<div><span>${t.senderNumber}</span><b>${o.sender}</b></div>`}
+                <div><span>${t.deliveryAddress}</span><b>${o.address}</b></div>
+              </div>
+            </article>`)}
+
+          <p className="dash-note">${t.verifyNote}</p>
+        </div>`}
+      </div>
+    </div>
+  </div>`;
+}
+
+/* Bag + checkout.
+   Payment rules:
+   - Cash on Delivery: ৳200–৳500 advance now via bKash / Nagad / Bank,
+     the rest in cash on delivery.
+   - Full payment now: bKash Send Money, bKash Payment, Nagad or Bank —
+     full amount before delivery, nothing due at the door.
+   Either way the customer submits the Transaction ID (TrxID); the order
+   then shows Payment Pending until it is verified (admin side, PHP phase). */
+function BagDrawer({ t, lang, user, bag, setQty, removeItem, onClose, onBrowse, onPlaceOrder, onOpenDashboard }) {
+  const [step, setStep] = useState("bag"); /* bag | checkout | done */
+  const [form, setForm] = useState(() => ({
+    name: user ? user.name : "", phone: user ? user.phone : "", address: ""
+  }));
+  const [payType, setPayType] = useState("cod"); /* cod | full */
+  const [channel, setChannel] = useState("bkash");
+  const [advance, setAdvance] = useState("300");
+  const [trxId, setTrxId] = useState("");
+  const [sender, setSender] = useState("");
+  const [error, setError] = useState("");
+  const [lastOrder, setLastOrder] = useState(null);
   const subtotal = bag.reduce((s, i) => s + i.unit * i.qty, 0);
+
+  const channelsFor = type => type === "cod"
+    ? ["bkash", "nagad", "bank"]
+    : ["bkash_send", "bkash_payment", "nagad", "bank"];
+  const pickPayType = type => {
+    setPayType(type);
+    setChannel(type === "cod" ? "bkash" : "bkash_send");
+    setError("");
+  };
+  const advanceNum = parseInt(advance, 10);
+  const advanceValid = Number.isFinite(advanceNum) && advanceNum >= 200 && advanceNum <= 500;
+  const amountNow = payType === "cod" ? (advanceValid ? advanceNum : 0) : subtotal;
+  const due = Math.max(0, subtotal - amountNow);
+  const payInfo = PAYMENT_CONFIG[channel];
 
   const placeOrder = () => {
     if (!form.name.trim() || !form.phone.trim() || !form.address.trim()) { setError(t.fillAll); return; }
-    /* Later: POST /api/orders on the PHP backend */
-    setOrderNo("SM-" + Math.floor(100000 + Math.random() * 900000));
+    if (!validPhone(form.phone)) { setError(t.invalidPhone); return; }
+    if (payType === "cod" && !advanceValid) { setError(t.advanceRange); return; }
+    const trx = trxId.trim().toUpperCase();
+    if (!trx) { setError(t.trxRequired); return; }
+    if (!/^[A-Z0-9][A-Z0-9-]{5,23}$/.test(trx)) { setError(t.trxInvalid); return; }
+    setError("");
+    /* Later: POST /api/orders on the PHP backend (see App: apiPlaceOrder).
+       The order is created with payment_status = "pending"; an admin
+       verifies the TrxID against the statement and flips it to "verified". */
+    const order = onPlaceOrder({
+      name: form.name.trim(), phone: normalizePhone(form.phone), address: form.address.trim(),
+      items: bag.map(i => ({ name: i.p.name, finish: i.finish, variant: i.variant, qty: i.qty, unit: i.unit })),
+      total: subtotal, payType, channel,
+      amountNow, due, trxId: trx, sender: sender.trim() ? normalizePhone(sender) : ""
+    });
+    setLastOrder(order);
     setStep("done");
-    onOrderComplete();
   };
 
   return html`
@@ -1510,13 +2023,28 @@ function BagDrawer({ t, bag, setQty, removeItem, onClose, onBrowse, onOrderCompl
         <button className="x-btn" onClick=${onClose} aria-label="Close">✕</button>
       </div>
 
-      ${step === "done" ? html`
-        <div className="drawer-body"><div className="success">
+      ${step === "done" && lastOrder ? html`
+        <div className="drawer-body"><div className="success" style=${{ paddingTop: "36px" }}>
           <span className="seal"><${LogoMark} /></span>
           <h4>${t.successH}</h4>
-          <p className="order-no">${t.orderNo} ${orderNo}</p>
-          <p>${t.successP}</p>
-          <button className="btn-primary" style=${{ marginTop: "26px" }} onClick=${onClose}>${t.continueBtn}</button>
+          <p className="order-no">${t.orderNo} ${lastOrder.id}</p>
+          <p style=${{ margin: "14px 0 4px" }}>
+            <span className="status-pill pending">${t.paymentStatus}: ${t.paymentPending}</span>
+          </p>
+          <p>${t.successPendingP}</p>
+          <div className="success-details">
+            <div><span>${t.paymentMethod}</span>
+              <b>${lastOrder.payType === "cod" ? t.cod : t.fullPay} · ${t.channels[lastOrder.channel]}</b></div>
+            <div><span>${lastOrder.payType === "cod" ? t.advancePaid : t.fullPaid}</span>
+              <b>${taka(lastOrder.amountNow)}</b></div>
+            <div><span>${t.dueAmount}</span><b>${taka(lastOrder.due)}</b></div>
+            <div><span>${t.trxId}</span><b>${lastOrder.trxId}</b></div>
+            <div><span>${t.total}</span><b>${taka(lastOrder.total)}</b></div>
+          </div>
+          <div className="success-actions">
+            <button className="btn-primary" onClick=${onOpenDashboard}>${t.viewDashboard}</button>
+            <button className="btn-ghost" onClick=${onClose}>${t.continueBtn}</button>
+          </div>
         </div></div>`
 
       : bag.length === 0 ? html`
@@ -1560,38 +2088,105 @@ function BagDrawer({ t, bag, setQty, removeItem, onClose, onBrowse, onOrderCompl
       : html`
         <div className="drawer-body" style=${{ paddingTop: "18px" }}>
           <button className="back-link" onClick=${() => setStep("bag")}>${t.back}</button>
-          <div className="field" style=${{ marginTop: "14px" }}>
-            <label for="co-name">${t.name}</label>
+
+          ${user
+            ? html`<div className="ordering-as"><span className="acc-dot" aria-hidden="true"></span>
+                <span>${t.orderingAs} <b>${user.name}</b> · ${user.phone}</span></div>`
+            : html`<div className="ordering-as"><span>${t.guestAccountNote}</span></div>`}
+
+          <div className="field">
+            <label htmlFor="co-name">${t.name}</label>
             <input id="co-name" value=${form.name} autoComplete="name"
               onInput=${e => setForm({ ...form, name: e.target.value })} />
           </div>
           <div className="field">
-            <label for="co-phone">${t.phone}</label>
+            <label htmlFor="co-phone">${t.mobileNumber}</label>
             <input id="co-phone" value=${form.phone} autoComplete="tel" inputMode="tel"
-              placeholder="01XXX-XXXXXX"
+              placeholder=${t.mobilePh}
               onInput=${e => setForm({ ...form, phone: e.target.value })} />
           </div>
           <div className="field">
-            <label for="co-addr">${t.address}</label>
+            <label htmlFor="co-addr">${t.address}</label>
             <textarea id="co-addr" value=${form.address} autoComplete="street-address" placeholder=${t.addressPh}
               onInput=${e => setForm({ ...form, address: e.target.value })}></textarea>
           </div>
+
           <div className="field">
             <label>${t.payment}</label>
-            <div className="pay-opts">
-              ${t.payOpts.map((o, i) => html`
-                <button key=${o} className=${form.pay === i ? "on" : ""}
-                  onClick=${() => setForm({ ...form, pay: i })}>${o}</button>`)}
+            <div className="pay-type-grid">
+              <button type="button" className=${"pay-card" + (payType === "cod" ? " on" : "")}
+                aria-pressed=${payType === "cod"} onClick=${() => pickPayType("cod")}>
+                <b>${t.cod}</b><span>${t.codDesc}</span>
+                <span className="pay-amt">${t.advanceNow}: ৳200–৳500</span>
+              </button>
+              <button type="button" className=${"pay-card" + (payType === "full" ? " on" : "")}
+                aria-pressed=${payType === "full"} onClick=${() => pickPayType("full")}>
+                <b>${t.fullPay}</b><span>${t.fullPayDesc}</span>
+                <span className="pay-amt">${t.payNow}: ${taka(subtotal)}</span>
+              </button>
             </div>
           </div>
-          ${error && html`<p style=${{ color: "#ff8a8a", fontSize: "14px" }} role="alert">${error}</p>`}
+
+          ${payType === "cod" && html`
+          <div className="field">
+            <label htmlFor="co-advance">${t.advanceAmount}</label>
+            <div className="advance-chips">
+              ${[200, 300, 500].map(a => html`
+                <button key=${a} type="button" className=${advanceNum === a ? "on" : ""}
+                  onClick=${() => setAdvance(String(a))}>৳${a}</button>`)}
+            </div>
+            <input id="co-advance" value=${advance} inputMode="numeric" autoComplete="off"
+              aria-describedby="advance-hint"
+              onInput=${e => setAdvance(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))} />
+            <p id="advance-hint" className=${"field-hint" + (advance && !advanceValid ? " bad" : "")}>
+              ${advance && !advanceValid ? t.advanceRange : t.advanceHint}</p>
+          </div>`}
+
+          <div className="field">
+            <label>${payType === "cod" ? t.advanceVia : t.payFullVia}</label>
+            <div className="channel-grid">
+              ${channelsFor(payType).map(c => html`
+                <button key=${c} type="button" className=${"channel-btn" + (channel === c ? " on" : "")}
+                  style=${{ "--brand": PAYMENT_CONFIG[c].color }} aria-pressed=${channel === c}
+                  onClick=${() => setChannel(c)}>
+                  <span className="channel-dot" aria-hidden="true"></span>${t.channels[c]}
+                </button>`)}
+            </div>
+          </div>
+
+          <div className="pay-instructions" style=${{ "--brand": payInfo.color }}>
+            <p className="send-label">${t.sendTo(taka(amountNow), t.channels[channel])}</p>
+            <p className="pay-number">${payInfo.number}</p>
+            <p className="pay-sub">${payInfo.sub[lang]}</p>
+            <p className="placeholder-note">${t.placeholderNote}</p>
+            <ol className="pay-steps">
+              ${t.paySteps.map((s, i) => html`<li key=${i}>${s}</li>`)}
+            </ol>
+          </div>
+
+          <div className="field">
+            <label htmlFor="co-trx">${t.trxLabel}</label>
+            <input id="co-trx" value=${trxId} autoComplete="off" placeholder=${t.trxPh}
+              style=${{ fontFamily: "var(--mono)", letterSpacing: ".08em", textTransform: "uppercase" }}
+              onInput=${e => setTrxId(e.target.value.toUpperCase())} />
+          </div>
+          <div className="field">
+            <label htmlFor="co-sender">${t.senderLabel}</label>
+            <input id="co-sender" value=${sender} autoComplete="tel" inputMode="tel" placeholder=${t.senderPh}
+              onInput=${e => setSender(e.target.value)} />
+          </div>
         </div>
         <div className="drawer-foot">
+          ${error && html`<p className="form-error" role="alert">${error}</p>`}
           <div className="totals">
-            <div className="grand" style=${{ borderTop: "0", marginTop: "0", paddingTop: "0" }}>
-              <span>${t.total}</span><span>${taka(subtotal)}</span></div>
+            <div><span>${t.subtotal}</span><span>${taka(subtotal)}</span></div>
+            <div><span>${t.delivery}</span><span>${t.free}</span></div>
+            <div><span>${payType === "cod" ? t.advanceNow : t.payNow}</span><span>${taka(amountNow)}</span></div>
+            <div><span>${t.dueAfter}</span><span>${taka(due)}</span></div>
+            <div className="grand"><span>${t.total}</span><span>${taka(subtotal)}</span></div>
           </div>
-          <button className="checkout-btn" onClick=${placeOrder}>${t.place} · ${taka(subtotal)}</button>
+          <button className="checkout-btn" onClick=${placeOrder}>
+            ${t.submitPayment} · ${taka(amountNow)}</button>
           <p className="drawer-note">${t.drawerNote}</p>
         </div>`}
     </aside>
@@ -1636,6 +2231,22 @@ function App() {
   const [bagOpen, setBagOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState("");
+  /* ---- demo account + order store ----
+     Persisted in localStorage for the demo so register / login /
+     checkout / dashboard survive a reload. Shapes mirror the PHP API
+     exactly: accounts keyed by mobile number, orders carrying
+     payment_status. In the PHP phase each api* function below becomes
+     a fetch() to the endpoint named in its comment and this local
+     store goes away; nothing in the UI changes. */
+  const [accounts, setAccounts] = useState(() => loadDemo(DEMO_KEYS.accounts, {}));
+  const [orders, setOrders] = useState(() => loadDemo(DEMO_KEYS.orders, []));
+  const [userPhone, setUserPhone] = useState(() => loadDemo(DEMO_KEYS.session, ""));
+  useEffect(() => { saveDemo(DEMO_KEYS.accounts, accounts); }, [accounts]);
+  useEffect(() => { saveDemo(DEMO_KEYS.orders, orders); }, [orders]);
+  useEffect(() => { saveDemo(DEMO_KEYS.session, userPhone); }, [userPhone]);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const user = userPhone ? accounts[userPhone] : null;
+  const myOrders = user ? orders.filter(o => o.phone === user.phone) : [];
   const t = STR[lang];
 
   useEffect(() => {
@@ -1661,15 +2272,15 @@ function App() {
 
   useEffect(() => {
     const onKey = e => {
-      if (e.key === "Escape") { setViewing(null); setBagOpen(false); setSearchOpen(false); }
+      if (e.key === "Escape") { setViewing(null); setBagOpen(false); setSearchOpen(false); setAccountOpen(false); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   useEffect(() => {
-    document.body.style.overflow = (viewing || bagOpen || searchOpen) ? "hidden" : "";
-  }, [viewing, bagOpen, searchOpen]);
+    document.body.style.overflow = (viewing || bagOpen || searchOpen || accountOpen) ? "hidden" : "";
+  }, [viewing, bagOpen, searchOpen, accountOpen]);
 
   /* scroll/pointer parallax for the ambient depth layer + deco rings */
   useEffect(() => {
@@ -1713,6 +2324,61 @@ function App() {
                            : prev.map(i => i.key === key ? { ...i, qty } : i));
   const removeItem = key => setBag(prev => prev.filter(i => i.key !== key));
 
+  /* POST /api/auth/register { name, phone } — no email, ever.
+     PHP phase: create the account, SMS an OTP to the mobile and
+     only mark it verified once the OTP comes back. */
+  const apiRegister = (name, phoneRaw) => {
+    const phone = normalizePhone(phoneRaw);
+    if (!validPhone(phone)) return { error: t.invalidPhone };
+    if (accounts[phone]) return { error: t.accountExists };
+    const account = { name: name.trim(), phone, createdAt: new Date().toISOString() };
+    setAccounts(prev => ({ ...prev, [phone]: account }));
+    setUserPhone(phone);
+    showToast(account.name + " — " + t.dashboard);
+    return { ok: true, account };
+  };
+
+  /* POST /api/auth/login { phone } — mobile number only.
+     PHP phase: SMS OTP to the mobile, verify, start the session. */
+  const apiLogin = phoneRaw => {
+    const phone = normalizePhone(phoneRaw);
+    if (!validPhone(phone)) return { error: t.invalidPhone };
+    if (!accounts[phone]) return { error: t.accountNotFound };
+    setUserPhone(phone);
+    showToast(accounts[phone].name + " — " + t.dashboard);
+    return { ok: true, account: accounts[phone] };
+  };
+
+  /* POST /api/auth/logout */
+  const apiLogout = () => setUserPhone("");
+
+  /* POST /api/orders { name, phone, address, items,
+                       payment: { type, channel, amount_now, trx_id, sender } }
+     Server side (PHP phase): validate the advance (COD: 200–500),
+     create/link the account by mobile number, store the order with
+     payment_status = "pending" and order_status = "pending_verification".
+     Admin verifies the TrxID against the bKash / Nagad / bank statement
+     and flips payment_status to "verified" (dashboard updates on
+     GET /api/orders). Guest checkout auto-creates the account here too,
+     so every order is always keyed to a mobile number. */
+  const apiPlaceOrder = draft => {
+    const order = {
+      ...draft,
+      id: "SM-" + Math.floor(100000 + Math.random() * 900000),
+      createdAt: new Date().toISOString(),
+      paymentStatus: "pending",              /* -> "verified" after TrxID check */
+      orderStatus: "pending_verification"    /* -> "confirmed" -> "delivered" */
+    };
+    if (!accounts[draft.phone]) {
+      setAccounts(prev => prev[draft.phone] ? prev
+        : { ...prev, [draft.phone]: { name: draft.name, phone: draft.phone, createdAt: order.createdAt } });
+    }
+    setUserPhone(draft.phone);
+    setOrders(prev => [order, ...prev]);
+    setBag([]);
+    return order;
+  };
+
   return html`
   <div>
     <${DepthBg} />
@@ -1720,7 +2386,8 @@ function App() {
     <${Nav} t=${t} lang=${lang} setLang=${setLang} theme=${theme}
       toggleTheme=${() => setTheme(theme === "dark" ? "light" : "dark")}
       bagCount=${bag.reduce((s, i) => s + i.qty, 0)}
-      onBag=${() => setBagOpen(true)} onSearch=${() => setSearchOpen(true)} />
+      onBag=${() => setBagOpen(true)} onSearch=${() => setSearchOpen(true)}
+      user=${user} onAccount=${() => setAccountOpen(true)} />
     <${Hero} t=${t} lang=${lang} theme=${theme} featured=${featured} setFeatured=${setFeatured}
       onAdd=${p => addToBag(p)} onView=${setViewing} />
     <${Marquee} t=${t} />
@@ -1728,13 +2395,18 @@ function App() {
       onAdd=${p => addToBag(p)} onView=${setViewing} />
     <${Authenticity} t=${t} />
     <${Services} t=${t} />
-    <${Footer} t=${t} />
+    <${Footer} t=${t} user=${user} onAccount=${() => setAccountOpen(true)} />
 
     ${viewing && html`<${ProductModal} key=${viewing.id} t=${t} lang=${lang} p=${viewing}
       onClose=${() => setViewing(null)} onAdd=${addToBag} />`}
-    ${bagOpen && html`<${BagDrawer} t=${t} bag=${bag} setQty=${setItemQty} removeItem=${removeItem}
-      onClose=${() => setBagOpen(false)} onOrderComplete=${() => setBag([])}
+    ${bagOpen && html`<${BagDrawer} t=${t} lang=${lang} user=${user} bag=${bag} setQty=${setItemQty} removeItem=${removeItem}
+      onClose=${() => setBagOpen(false)} onPlaceOrder=${apiPlaceOrder}
+      onOpenDashboard=${() => { setBagOpen(false); setAccountOpen(true); }}
       onBrowse=${() => { setBagOpen(false); document.getElementById("collection").scrollIntoView({ behavior: "smooth" }); }} />`}
+    ${accountOpen && html`<${AccountOverlay} t=${t} lang=${lang} user=${user} orders=${myOrders}
+      onClose=${() => setAccountOpen(false)}
+      onRegister=${apiRegister} onLogin=${apiLogin} onLogout=${apiLogout}
+      onBrowse=${() => { setAccountOpen(false); document.getElementById("collection").scrollIntoView({ behavior: "smooth" }); }} />`}
     ${searchOpen && html`<${SearchOverlay} t=${t} onClose=${() => setSearchOpen(false)}
       onView=${p => { setSearchOpen(false); setViewing(p); }} />`}
     ${toast && html`<div className="toast" role="status"><i>✓</i> ${toast}</div>`}
