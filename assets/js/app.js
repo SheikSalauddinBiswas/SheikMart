@@ -134,12 +134,19 @@ function App() {
       if (el) el.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth" });
     }, 60);
   };
-  /* Back / forward / a pasted #sale link. Anchor clicks on the home
-     page already land on the right page, so only page changes act. */
+  /* Back / forward / a pasted #sale or #admin link. Anchor clicks on
+     the home page already land on the right page, so only page
+     changes act. BOTH events are needed: hashchange covers #sale /
+     #admin, but leaving the panel ("View store", logo) pushStates
+     "/" over "/admin" with no hash change — pressing Back then
+     restores the /admin address and fires ONLY popstate. Listening
+     to hashchange alone left the address bar saying /admin while
+     the homepage stayed on screen, so the panel looked unreachable
+     until a full reload. */
   useEffect(() => {
-    const onHash = () => {
+    const syncRoute = () => {
       const hash = window.location.hash;
-      if (hash === "#admin" || hash.indexOf("#admin/") === 0) {
+      if (isAdminRoute()) {
         if (pageRef.current !== "admin") { closeOverlays(); showPage("admin"); window.scrollTo(0, 0); }
       } else if (hash === "#sale") {
         if (pageRef.current !== "sale") { closeOverlays(); showPage("sale"); scrollTop(); }
@@ -154,8 +161,12 @@ function App() {
         }, 60);
       }
     };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    window.addEventListener("hashchange", syncRoute);
+    window.addEventListener("popstate", syncRoute);
+    return () => {
+      window.removeEventListener("hashchange", syncRoute);
+      window.removeEventListener("popstate", syncRoute);
+    };
   }, []);
   useEffect(() => {
     document.title = page === "admin" ? "Admin — SheikMart"

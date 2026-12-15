@@ -10,3 +10,17 @@ DirectoryIndex index.html
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^ index.html [L]
 </IfModule>
+
+# Cache control. The host's default sends JS/CSS with
+# "Cache-Control: public, max-age=604800" (7 days), so after an
+# update returning browsers kept running the old files — /admin
+# showed the homepage because the cached app.js predated the
+# admin panel, while incognito (no cache) worked. HTML must
+# always revalidate so new ?v= asset URLs are picked up at once;
+# JS/CSS revalidate too (cheap 304 via ETag when unchanged).
+# Images keep the host's long cache.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>
