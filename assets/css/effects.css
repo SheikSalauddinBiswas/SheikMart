@@ -1,0 +1,310 @@
+/* SheikMart — scroll reveal, badge aura, ambient depth, 3D depth,
+   logo, product-image watermark. Loaded after the layout sheets:
+   these rules intentionally override them. */
+  /* ---------- scroll reveal ---------- */
+  /* transform-only reveal: content is never hidden, so a missed
+     IntersectionObserver trigger can never leave a blank section */
+  .reveal{transform:translateY(16px);transition:transform .55s cubic-bezier(.22,1,.36,1)}
+  .reveal.in{transform:none}
+  @media(min-width:861px){
+    .card.reveal{transform:translateY(18px)}
+    .card.reveal:nth-child(even){transform:translateY(82px)}
+    .card.reveal.in{transform:none}
+    .card.reveal.in:nth-child(even){transform:translateY(64px)}
+  }
+
+
+  /* ============================================================
+     Badge aura effect + site-wide 3D depth
+     Badges: coloured blobs drift BEHIND the text inside the pill,
+     a satellite light orbits the border, hot badges shed embers.
+     No white shine-bar sweep anywhere.
+     ============================================================ */
+  @property --badge-angle{syntax:"<angle>";initial-value:0deg;inherits:false}
+  .badge{--badge-hue:var(--accent);--badge-hue2:var(--accent);--d:0s;
+    position:relative;display:inline-flex;align-items:center;gap:7px;
+    padding:8px 13px 8px 11px;border-radius:999px;overflow:hidden;isolation:isolate;
+    color:var(--glass-ink);background:color-mix(in srgb,var(--glass) 84%,transparent);
+    border:1px solid color-mix(in srgb,var(--badge-hue) 52%,var(--glass-line));
+    font-size:12px;font-weight:700;letter-spacing:.02em;line-height:1.15;
+    white-space:nowrap;
+    box-shadow:0 12px 26px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.2),inset 0 -2px 0 rgba(0,0,0,.14);
+    animation:badgeFloat 4.6s ease-in-out var(--d) infinite alternate}
+  @keyframes badgeFloat{from{transform:translateY(-1.5px) rotate(-.7deg)}to{transform:translateY(1.5px) rotate(.7deg)}}
+  /* satellite light travelling around the pill border */
+  .badge::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;z-index:2;pointer-events:none;
+    background:conic-gradient(from var(--badge-angle),transparent 0 66%,var(--badge-hue) 82%,transparent 97%);
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+    animation:badgeOrbit 3.4s linear var(--d) infinite}
+  @keyframes badgeOrbit{to{--badge-angle:360deg}}
+  /* the moving elements behind the text */
+  .badge-aura{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none}
+  .badge-aura i{position:absolute;border-radius:50%;opacity:.78;will-change:transform}
+  :root[data-theme="light"] .badge-aura i{opacity:.5}
+  .badge-aura i:nth-child(1){width:52px;height:52px;left:-14px;top:-24px;
+    background:radial-gradient(circle,color-mix(in srgb,var(--badge-hue) 85%,transparent),transparent 68%);
+    animation:badgeDrift1 3.8s ease-in-out var(--d) infinite alternate}
+  .badge-aura i:nth-child(2){width:40px;height:40px;right:-10px;bottom:-22px;
+    background:radial-gradient(circle,color-mix(in srgb,var(--badge-hue2) 80%,transparent),transparent 68%);
+    animation:badgeDrift2 4.4s ease-in-out var(--d) infinite alternate}
+  .badge-aura i:nth-child(3){width:16px;height:16px;left:42%;top:8px;
+    background:radial-gradient(circle,color-mix(in srgb,var(--badge-hue) 90%,transparent),transparent 70%);
+    animation:badgeDrift3 3.1s ease-in-out var(--d) infinite alternate}
+  @keyframes badgeDrift1{from{transform:translate(0,7px) scale(1)}to{transform:translate(46px,-5px) scale(1.3)}}
+  @keyframes badgeDrift2{from{transform:translate(0,-5px) scale(1.15)}to{transform:translate(-42px,6px) scale(.9)}}
+  @keyframes badgeDrift3{from{transform:translate(-16px,4px) scale(.8);opacity:.45}to{transform:translate(20px,-4px) scale(1.25);opacity:.9}}
+  /* embers (hot) / sparkles (new) rising behind the words */
+  .badge-aura b{display:none;position:absolute;bottom:3px;width:3.5px;height:3.5px;border-radius:50%;
+    background:#ffd166;box-shadow:0 0 6px 1px rgba(255,150,40,.75);opacity:0;will-change:transform,opacity}
+  .badge-hot .badge-aura b{display:block;animation:emberRise 2.3s ease-in infinite}
+  .badge-hot .badge-aura b:nth-child(4){left:20%}
+  .badge-hot .badge-aura b:nth-child(5){left:50%;animation-delay:.75s}
+  .badge-hot .badge-aura b:nth-child(6){left:78%;animation-delay:1.45s}
+  @keyframes emberRise{0%{transform:translate(0,0) scale(1);opacity:0}22%{opacity:1}
+    100%{transform:translate(5px,-19px) scale(.45);opacity:0}}
+  .badge-new .badge-aura b{display:block;bottom:auto;top:6px;background:#efe6ff;
+    box-shadow:0 0 7px 1px rgba(170,120,255,.8);animation:twinkle 2.6s ease-in-out infinite}
+  .badge-new .badge-aura b:nth-child(4){left:16%}
+  .badge-new .badge-aura b:nth-child(5){left:48%;animation-delay:.85s}
+  .badge-new .badge-aura b:nth-child(6){left:80%;animation-delay:1.6s}
+  @keyframes twinkle{0%,100%{transform:scale(.4);opacity:.15}50%{transform:scale(1.35);opacity:1}}
+  .badge-dot{position:relative;z-index:3;width:7px;height:7px;border-radius:50%;flex:none;
+    background:var(--badge-hue)}
+  .badge-dot::after{content:"";position:absolute;inset:-1.5px;border-radius:50%;
+    border:1.5px solid var(--badge-hue);animation:badgePulse 2s ease-out var(--d) infinite}
+  @keyframes badgePulse{0%{transform:scale(.65);opacity:.75}
+    75%,100%{transform:scale(2.15);opacity:0}}
+  .badge-text{position:relative;z-index:3;text-shadow:0 1px 10px color-mix(in srgb,var(--bg) 60%,transparent)}
+  .badge-hot{--badge-hue:#ff6a1e;--badge-hue2:#ffb02e}
+  .badge-low{--badge-hue:#ffb02e;--badge-hue2:#ff7847}
+  .badge-low .badge-aura i{animation-duration:2.1s}
+  .badge-low .badge-dot::after{animation-duration:1.15s}
+  .badge-low::before{animation-duration:2.2s}
+  .badge-best{--badge-hue:#9ede2e;--badge-hue2:#2ec5a0}
+  :root[data-theme="light"] .badge-best{--badge-hue:#6d9c0d;--badge-hue2:#0d8a6d}
+  .badge-new{--badge-hue:#9a6cff;--badge-hue2:#ff6ad5}
+  /* aura inside other floating labels (stage tag, index, hero chip) */
+  .has-aura{overflow:hidden;isolation:isolate}
+  .has-aura>*:not(.badge-aura){position:relative;z-index:3}
+  .card-index.has-aura{--badge-hue:var(--accent);--badge-hue2:#2ec5a0}
+  .stage-tag.has-aura{--badge-hue:var(--accent);--badge-hue2:#2ec5a0}
+  .badge-stock{--badge-hue:var(--accent);--badge-hue2:#2ec5a0}
+
+  /* ---------- ambient depth layer behind the whole site ---------- */
+  .depth-bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:clip;contain:paint;max-width:100vw;transform:translateZ(0)}
+  .app-shell{position:relative;z-index:1}
+  .depth-orb{position:absolute;border-radius:50%}
+  .depth-orb.o1{width:52vw;height:52vw;left:-16vw;top:-20vw;opacity:.16;
+    background:radial-gradient(circle,var(--accent),transparent 70%);
+}
+  .depth-orb.o2{width:46vw;height:46vw;right:-16vw;top:34vh;opacity:.14;
+    background:radial-gradient(circle,#7a5cff,transparent 70%);
+}
+  .depth-orb.o3{width:42vw;height:42vw;left:24vw;bottom:-24vw;opacity:.11;
+    background:radial-gradient(circle,#ff8a1e,transparent 70%);
+}
+  :root[data-theme="light"] .depth-orb{opacity:.2}
+  .depth-ring{position:absolute;right:4vw;top:16vh;width:330px;height:330px;border-radius:50%;
+    border:1px solid var(--line);opacity:.65;
+    transform:rotateX(68deg) rotateZ(-18deg)}
+  .depth-ring::before{content:"";position:absolute;inset:14%;border-radius:50%;border:1px dashed var(--line)}
+  .depth-ring::after{content:"";position:absolute;top:-4px;left:50%;width:8px;height:8px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 12px 2px color-mix(in srgb,var(--accent) 65%,transparent)}
+  section{position:relative;overflow-x:clip}
+  html,body{overflow-x:clip}
+  .chip.has-aura b{color:color-mix(in srgb,var(--badge-hue) 68%,var(--glass-ink))}
+  section .wrap{position:relative;z-index:1}
+  .deco-ring{position:absolute;width:320px;height:320px;border-radius:50%;border:1px solid var(--line);
+    pointer-events:none;opacity:.7;z-index:0;transform:rotateX(68deg) rotateZ(-22deg)}
+  .deco-ring::before{content:"";position:absolute;inset:16%;border-radius:50%;border:1px dashed var(--line)}
+  .deco-ring::after{content:"";position:absolute;top:-4px;left:50%;width:8px;height:8px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 12px 2px color-mix(in srgb,var(--accent) 65%,transparent)}
+  .deco-a{right:-110px;top:30px}
+  .deco-b{left:-120px;bottom:10px;transform:rotateX(68deg) rotateZ(26deg)}
+
+  /* ---------- typography + controls get physical depth ---------- */
+  h1,h2{text-shadow:0 2px 0 color-mix(in srgb,var(--ink) 7%,transparent)}
+  .nav{box-shadow:0 18px 42px rgba(0,0,0,.16)}
+  .brand{text-shadow:0 2px 0 color-mix(in srgb,var(--ink) 10%,transparent)}
+  .nav-actions{perspective:600px}
+  .icon-btn{box-shadow:0 8px 18px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.14);
+    transition:transform .3s cubic-bezier(.22,1,.36,1),border-color .2s,background .2s}
+  .icon-btn:hover{transform:translateY(-2px) rotateY(16deg)}
+  .icon-btn:active{transform:translateY(1px) scale(.96)}
+  .btn-primary,.btn-add,.stage-add,.bag-btn,.checkout-btn,.modal-add{
+    box-shadow:0 12px 26px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -3px 0 rgba(0,0,0,.2);
+    transition:transform .18s ease,box-shadow .18s ease,background .2s}
+  .btn-primary:hover,.btn-add:hover,.stage-add:hover,.checkout-btn:hover,.modal-add:hover{
+    transform:translateY(-2px);box-shadow:0 18px 34px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.3),inset 0 -3px 0 rgba(0,0,0,.2)}
+  .btn-primary:active,.btn-add:active,.stage-add:active,.bag-btn:active,.checkout-btn:active,.modal-add:active{
+    transform:translateY(1px);box-shadow:0 5px 12px rgba(0,0,0,.24),inset 0 2px 6px rgba(0,0,0,.24)}
+  .btn-ghost,.btn-view,.filters button,.pills button,.pay-opts button{
+    box-shadow:0 8px 18px rgba(0,0,0,.13),inset 0 1px 0 rgba(255,255,255,.1);
+    transition:transform .25s cubic-bezier(.22,1,.36,1),border-color .2s,color .2s,background .2s}
+  .btn-ghost:hover,.btn-view:hover,.filters button:hover,.pills button:hover,.pay-opts button:hover{
+    transform:perspective(600px) rotateX(7deg) translateY(-2px)}
+  .filters button.on{transform:translateY(-1px);
+    box-shadow:0 12px 26px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.25),inset 0 -3px 0 rgba(0,0,0,.22)}
+  .hero-stats div{transition:transform .35s cubic-bezier(.22,1,.36,1)}
+  .hero-stats div:hover{transform:translateY(-5px) rotateX(8deg)}
+  .marquee{perspective:700px}
+
+  /* ---------- cards: floating badge layer over a tilting face ---------- */
+  .card-plinth{background:transparent;overflow:visible}
+  .card-plinth::after{content:none}
+  .plinth-face{position:absolute;inset:0;display:block;border-radius:var(--radius);overflow:hidden;
+    box-shadow:0 26px 54px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.35)}
+  .plinth-face::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+    opacity:var(--glare,0);transition:opacity .3s;
+    background:radial-gradient(560px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.3),transparent 46%)}
+  .card-shadow{position:absolute;left:8%;right:8%;bottom:-20px;height:38px;z-index:-1;border-radius:50%;
+    background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent 72%);
+    transform:translateZ(-60px);opacity:.5;transition:opacity .35s,transform .35s;pointer-events:none}
+  :root[data-theme="light"] .card-shadow{background:radial-gradient(closest-side,rgba(20,26,38,.4),transparent)}
+  .card:hover .card-shadow{opacity:.72;transform:translateZ(-60px) scaleX(.94)}
+  .card-index{transform:translateZ(44px)}
+  .card-badge{position:absolute;top:16px;right:16px;z-index:3;transform:translateZ(54px)}
+  .card-body{transition:transform .4s cubic-bezier(.22,1,.36,1)}
+  .card:hover .card-body{transform:translateY(-3px)}
+
+  /* ---------- reveal + tilt panels (auth steps, services, checker) ---------- */
+  /* (reveal transform lives in the scroll-reveal block above;
+     kept flat so scrolling never repaints tilted cards) */
+  [data-tilt]{transform:perspective(950px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(var(--lift,0px));
+    transform-style:preserve-3d}
+  [data-tilt]:hover{--lift:-6px}
+  .reveal.in[data-tilt]{transform:perspective(950px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(var(--lift,0px));
+    transition:transform .3s cubic-bezier(.22,1,.36,1)}
+  .auth-steps{border-top:0}
+  .auth-step{background:color-mix(in srgb,var(--panel) 72%,transparent);border:1px solid var(--line);
+    border-radius:20px;padding:20px 22px;margin-bottom:14px;
+    box-shadow:0 18px 40px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.08)}
+  .auth-step .n,.service .n{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;
+    padding-top:0;color:var(--accent-ink);font-weight:700;
+    background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--accent) 55%,#fff),var(--accent) 62%);
+    box-shadow:0 10px 22px color-mix(in srgb,var(--accent) 38%,transparent),inset 0 -3px 6px rgba(0,0,0,.24),inset 0 2px 3px rgba(255,255,255,.5);
+    transform:translateZ(36px);transition:transform .7s cubic-bezier(.22,1,.36,1)}
+  .auth-step:hover .n,.service:hover .n{transform:translateZ(36px) rotateY(360deg)}
+  .services{border-top:0;gap:18px}
+  .service{background:color-mix(in srgb,var(--panel) 62%,transparent);border:1px solid var(--line);
+    border-radius:20px;padding:26px 24px;margin-right:0;
+    box-shadow:0 18px 40px rgba(0,0,0,.15),inset 0 1px 0 rgba(255,255,255,.08)}
+  .service:last-child{border-right:1px solid var(--line)}
+  .service b{transform:translateZ(24px)}
+  .checker{position:relative;overflow:hidden;
+    background:linear-gradient(160deg,color-mix(in srgb,var(--panel) 88%,var(--accent) 6%),var(--panel));
+    box-shadow:0 34px 70px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.1)}
+  .checker-seal{position:absolute;top:22px;right:22px;width:52px;height:52px;border-radius:50%;
+    display:grid;place-items:center;font-size:21px;font-weight:800;color:var(--accent-ink);
+    background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--accent) 55%,#fff),var(--accent) 64%);
+    box-shadow:0 16px 32px color-mix(in srgb,var(--accent) 42%,transparent),inset 0 -4px 8px rgba(0,0,0,.26),inset 0 2px 4px rgba(255,255,255,.55);
+    transform:translateZ(44px);animation:sealFloat 4.8s ease-in-out infinite alternate;pointer-events:none}
+  .checker-seal::after{content:"";position:absolute;inset:-7px;border-radius:50%;padding:1.5px;
+    background:conic-gradient(from var(--badge-angle),transparent 0 62%,var(--accent) 82%,transparent 97%);
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+    animation:badgeOrbit 4.2s linear infinite}
+  @keyframes sealFloat{from{transform:translateZ(44px) translateY(-3px) rotateY(-14deg)}
+    to{transform:translateZ(44px) translateY(3px) rotateY(14deg)}}
+  .checker input,.field input,.field textarea,.search-panel input{
+    box-shadow:inset 0 3px 10px rgba(0,0,0,.2),0 1px 0 rgba(255,255,255,.06);
+    transition:transform .25s,border-color .2s,box-shadow .25s}
+  .checker input:focus,.field input:focus,.field textarea:focus,.search-panel input:focus{
+    transform:translateY(-1px);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+  .verify-result .seal,.success .seal{
+    background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--accent) 55%,#fff),var(--accent) 64%);
+    box-shadow:0 14px 28px color-mix(in srgb,var(--accent) 40%,transparent),inset 0 -4px 8px rgba(0,0,0,.26),inset 0 2px 4px rgba(255,255,255,.55)}
+
+  /* ---------- overlays enter in 3D ---------- */
+  .modal-box{animation:rise3d .55s cubic-bezier(.22,1,.36,1);transform-origin:50% 62%;
+    box-shadow:0 44px 100px rgba(0,0,0,.45)}
+  @keyframes rise3d{from{opacity:0;transform:perspective(1150px) rotateX(8deg) translateY(38px) scale(.965)}}
+  .modal-img img.prod{transition:transform .6s cubic-bezier(.22,1,.36,1)}
+  .modal-box:hover .modal-img img.prod{transform:scale(1.045)}
+  .modal-meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-right:52px}
+  .swatch{transition:transform .3s cubic-bezier(.22,1,.36,1),border-color .2s}
+  .swatch i{box-shadow:inset 0 -4px 7px rgba(0,0,0,.28),inset 0 2px 3px rgba(255,255,255,.45),0 6px 14px rgba(0,0,0,.22)}
+  .swatch:hover{transform:translateY(-3px) scale(1.07)}
+  .swatch.on{transform:translateY(-2px)}
+  .qty{box-shadow:inset 0 3px 9px rgba(0,0,0,.18),0 1px 0 rgba(255,255,255,.06)}
+  .qty button{transition:transform .15s}
+  .qty button:active{transform:scale(.86)}
+  .drawer{animation:drawer3d .55s cubic-bezier(.22,1,.36,1);transform-origin:right center;
+    box-shadow:-34px 0 80px rgba(0,0,0,.4)}
+  @keyframes drawer3d{from{transform:perspective(1250px) translateX(84px) rotateY(-8deg);opacity:0}}
+  .bag-item .thumb{transform:perspective(500px) rotateY(-9deg) rotateX(4deg);
+    box-shadow:10px 14px 26px rgba(0,0,0,.26);transition:transform .4s cubic-bezier(.22,1,.36,1)}
+  .bag-item:hover .thumb{transform:perspective(500px) rotateY(0deg) rotateX(0deg) scale(1.05)}
+  .search-panel{animation:rise3d .5s cubic-bezier(.22,1,.36,1);transform-origin:50% 0;
+    box-shadow:0 44px 100px rgba(0,0,0,.45)}
+  .search-hit{transition:transform .3s cubic-bezier(.22,1,.36,1)}
+  .search-hit:hover{transform:translateX(5px)}
+  .search-hit .thumb{transform:perspective(420px) rotateY(-10deg);box-shadow:7px 10px 20px rgba(0,0,0,.24);
+    transition:transform .35s cubic-bezier(.22,1,.36,1)}
+  .search-hit:hover .thumb{transform:perspective(420px) rotateY(0deg) scale(1.06)}
+  .toast{box-shadow:0 22px 52px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -3px 0 rgba(0,0,0,.2)}
+
+  /* ---------- footer brand: layered extruded outline ---------- */
+  .foot-brand{position:relative;z-index:0}
+  .foot-brand::before{content:attr(data-text);position:absolute;inset:0;z-index:-1;
+    color:transparent;-webkit-text-stroke:1px color-mix(in srgb,var(--accent) 62%,transparent);
+    opacity:.4;transform:translate(7px,7px)}
+  .foot-grid a{transition:transform .3s cubic-bezier(.22,1,.36,1),color .2s}
+  .foot-grid a:hover{transform:translateX(5px)}
+
+  /* ---------- SheikMart logo (navy+gold on light, white+gold on dark) ---------- */
+  .brand{display:flex;align-items:center;gap:9px;letter-spacing:-.01em;font-size:18.5px}
+  .brand-mark{height:32px;width:auto;aspect-ratio:280/215;flex:none;
+    transition:transform .45s cubic-bezier(.22,1,.36,1)}
+  .brand:hover .brand-mark{transform:rotateY(18deg) translateY(-1px)}
+  .brand-word{font-weight:800;white-space:nowrap}
+  .brand-word b{color:#c9a24b;font-weight:800}
+  .foot-logo{height:158px;width:auto;aspect-ratio:520/420;margin-bottom:30px;
+    transition:transform .45s cubic-bezier(.22,1,.36,1)}
+  /* every logo is a link home (brand.js LogoHome): nav, footer,
+     authenticity seal, account header, bag drawer, success seal */
+  .logo-home{text-decoration:none;cursor:pointer}
+  .logo-home:hover img{transform:scale(1.06)}
+  .foot-home{display:block}
+  .foot-home .foot-brand{display:block}
+  .checker-seal{pointer-events:auto}
+  .auth-head .logo-home{display:inline-block}
+  .foot-grid a.foot-sale{color:var(--accent);font-weight:700}
+  .foot-brand{text-transform:uppercase;font-size:clamp(44px,10.2vw,148px)}
+  .checker-seal{background:radial-gradient(circle at 32% 28%,#1d3358,#0b1830 66%)}
+  .checker-seal img{width:36px;height:auto}
+  .success .seal{background:radial-gradient(circle at 32% 28%,#1d3358,#0b1830 66%)}
+  .success .seal img{width:52px;height:auto}
+  .drawer-brand{display:flex;align-items:center;gap:9px;margin-left:auto}
+  .drawer-brand img{height:30px;width:auto}
+  .drawer-head .x-btn{margin-left:0}
+
+  /* ---------- product-image watermark ----------
+     Two layers, both many small SheikMart SM marks tiled across the
+     WHOLE photo — no single centred mark, no clean area to crop out:
+     (1) baked into every product photo file itself, so a copied or
+     downloaded image still carries the marks; (2) this CSS overlay
+     from ProductImage, so any future product photo is watermarked
+     automatically too. A second, half-step offset layer (::after)
+     staggers the grid so the marks cover the gaps. The slate mark
+     with its pale halo at this strength is plainly visible on the
+     light product shots and the dark ones alike, in either theme,
+     while the gadget itself stays clearly visible underneath.
+     (At the old .17 opacity the marks were too faint to notice.) */
+  .wm-wrap{position:absolute;inset:0;display:block;overflow:hidden;user-select:none;-webkit-user-select:none}
+  .wm-wrap img.prod{-webkit-user-drag:none}
+  .wm-tile{position:absolute;inset:-40px;z-index:2;pointer-events:none;opacity:.26;
+    background-image:url(../img/logo/logo-watermark-tile.webp);
+    background-size:80px auto;background-repeat:repeat;background-position:center}
+  .wm-tile::after{content:"";position:absolute;inset:0;opacity:.65;
+    background-image:url(../img/logo/logo-watermark-tile.webp);
+    background-size:80px auto;background-repeat:repeat;
+    background-position:calc(50% + 40px) calc(50% + 33px)}
+  .wm-md .wm-tile{background-size:64px auto;opacity:.25}
+  .wm-md .wm-tile::after{background-size:64px auto;
+    background-position:calc(50% + 32px) calc(50% + 26px)}
+  .wm-sm .wm-tile{background-size:32px auto;opacity:.28}
+  .wm-sm .wm-tile::after{background-size:32px auto;
+    background-position:calc(50% + 16px) calc(50% + 13px)}
+  .bag-item .thumb,.search-hit .thumb{position:relative}

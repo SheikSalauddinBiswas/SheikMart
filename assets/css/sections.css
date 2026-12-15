@@ -1,0 +1,43 @@
+/* SheikMart — authenticity checker, services, footer */
+  /* ---------- authenticity ---------- */
+  .auth{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .auth-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(32px,5vw,80px);align-items:start}
+  .auth-steps{margin-top:40px;border-top:1px solid var(--line)}
+  .auth-step{display:flex;gap:22px;padding:22px 0;border-bottom:1px solid var(--line)}
+  .auth-step .n{font-family:var(--mono);color:var(--accent);font-size:13px;padding-top:3px}
+  .auth-step b{display:block;font-size:17px;margin-bottom:5px}
+  .auth-step p{color:var(--muted);margin:0;line-height:1.6;font-size:14.5px}
+  .checker{background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:clamp(24px,3vw,36px)}
+  .checker h3{margin:0 0 8px;font-size:22px;font-weight:800;letter-spacing:-.01em}
+  .checker p{color:var(--muted);line-height:1.65;font-size:14.5px;margin:0 0 24px}
+  .checker-row{display:flex;gap:10px}
+  .checker input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:14px;
+    color:var(--ink);padding:15px 16px;font-family:var(--mono);font-size:14px;letter-spacing:.06em;text-transform:uppercase}
+  .checker input::placeholder{color:var(--faint)}
+  .checker .hint{color:var(--faint);font-size:12.5px;margin:14px 0 0}
+  .checker .hint button{background:none;border:0;color:var(--accent);font:inherit;padding:4px 2px;min-height:32px;text-decoration:underline;text-underline-offset:3px}
+  .verify-result{margin-top:22px;border-radius:16px;padding:18px;display:flex;gap:14px;align-items:flex-start;animation:stageIn .45s ease}
+  .verify-result.ok{background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+  .verify-result.bad{background:rgba(255,90,90,.08);border:1px solid rgba(255,90,90,.35)}
+  .verify-result .seal{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:18px}
+  .verify-result.ok .seal{background:var(--accent);color:var(--accent-ink)}
+  .verify-result.bad .seal{background:#ff5a5a;color:#fff}
+  .verify-result b{display:block;margin-bottom:4px}
+  .verify-result span{color:var(--muted);font-size:13.5px;line-height:1.55;display:block}
+
+  /* ---------- services / footer ---------- */
+  .services{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
+  .service{padding:34px 26px 10px 0;border-right:1px solid var(--line);margin-right:26px}
+  .service:last-child{border-right:0;margin-right:0}
+  .service .n{font-family:var(--mono);color:var(--accent);font-size:12px;letter-spacing:.16em}
+  .service b{display:block;font-size:18px;margin:14px 0 8px}
+  .service p{color:var(--muted);line-height:1.65;font-size:14px;margin:0}
+  footer{border-top:1px solid var(--line);padding:64px 0 40px;overflow:hidden}
+  .foot-brand{font-size:clamp(64px,13vw,190px);font-weight:800;letter-spacing:.06em;line-height:.95;
+    color:transparent;-webkit-text-stroke:1px var(--foot-stroke);white-space:nowrap}
+  .foot-grid{display:flex;justify-content:space-between;gap:28px;flex-wrap:wrap;margin-top:44px;color:var(--muted);font-size:14px;line-height:1.8}
+  .foot-grid b{color:var(--ink);display:block;margin-bottom:6px}
+  .foot-grid a{color:var(--muted);text-decoration:none;display:block;padding:3px 0}
+  .foot-grid a:hover{color:var(--accent)}
+  .foot-base{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line);
+    margin-top:40px;padding-top:22px;color:var(--faint);font-size:12.5px}

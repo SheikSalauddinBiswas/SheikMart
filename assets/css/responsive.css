@@ -1,0 +1,72 @@
+/* SheikMart — responsive breakpoints, reduced motion, perf pauses.
+   Loaded last so breakpoints win. */
+  @media(max-width:960px){
+    .hero-grid{grid-template-columns:1fr}
+    .stage-plinth{aspect-ratio:4/3.7}
+    .chip.spec{right:-2%}.chip.stock{left:-2%}
+    .auth-grid{grid-template-columns:1fr}
+    .services{grid-template-columns:1fr 1fr}
+    .service{border-right:0;margin-right:0;padding-right:18px}
+    .nav-links{display:none}
+  }
+  @media(max-width:680px){
+    .grid{grid-template-columns:1fr}
+    .topbar .right{display:none}
+    .sale-wrap{gap:10px}
+    .sale-offer{text-align:left;font-size:12.5px;line-height:1.35}
+    .sale-cta{display:none}
+    .hero-stats div{padding-right:16px;margin-right:16px}
+    .hero-stats b{font-size:21px}
+    .modal-box{grid-template-columns:1fr}
+    .modal-img{min-height:210px;aspect-ratio:4/2.7}
+    .modal-img img.prod{position:absolute}
+    .checker-row{flex-direction:column}
+    .checker-row .btn-primary{width:100%}
+    .services{grid-template-columns:1fr}
+    .card-foot{flex-wrap:wrap}
+    .stage-card .name{font-size:15px}
+    .stage-card .btn-view{display:none}
+    .stage-main{width:90%}
+    .peek{width:42%;top:14%}
+    .peek.prev{left:-9%}.peek.next{right:-9%}
+    .chip.stock{display:none}
+    .chip.spec{top:12%;right:-1%;padding:8px 11px}
+    .chip b{font-size:13px}
+    .orbit-arrow{width:38px;height:38px;top:auto;bottom:118px}
+    .drag-hint{display:none}
+    .nav .wrap{gap:10px}
+    .brand{font-size:13.5px;letter-spacing:-.01em;gap:5px}
+    .brand-mark{height:24px}
+    .foot-logo{height:122px}
+    .nav-actions{gap:7px}
+    .badge{font-size:11px;padding:7px 11px 7px 9px}
+    .card-badge{top:12px;right:12px}
+    .deco-ring{width:210px;height:210px}
+    .checker-seal{width:42px;height:42px;font-size:17px;top:16px;right:16px}
+    .service{padding:22px 20px}
+    .icon-btn{width:36px;height:36px}
+    .lang-btn{width:auto;padding:0 9px;font-size:11.5px}
+    .bag-btn{padding:0 11px;height:36px;font-size:13px;gap:6px}
+
+  }
+  @media(prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+    html{scroll-behavior:auto}
+    .marquee-track{animation:none}
+    .stage-float,.chip.spec,.chip.stock,.stage-shadow,.checker .seal,.badge,.badge::before,.badge-aura i,.badge-aura b,.badge-dot,.deco-ring,.marquee b,.checker-seal,.checker-seal::after,.brand sup,.sale-dot,.sale-offer{animation:none}
+    .depth-bg{display:none}
+    .reveal{transform:none}
+    .stage-dots button.on .bar{animation:none;transform:none}
+  }
+  /* ---------- performance: pause looping animation offscreen ----------
+     App toggles .anim-paused via IntersectionObserver, so badges /
+     marquee / hero float cost nothing while scrolled past. */
+  .anim-paused,.anim-paused *, .anim-paused::before,.anim-paused::after,
+  .anim-paused *::before,.anim-paused *::after{animation-play-state:paused!important}
+  @media(max-width:680px){.depth-ring{display:none}}
+  @media(prefers-reduced-motion:reduce){
+    .orbit-ring{animation:none}
+    .orbit-ring.r1{transform:translate(-50%,-50%) rotateX(72deg) rotate(-18deg)}
+    .orbit-ring.r2{transform:translate(-50%,-50%) rotateX(64deg) rotate(38deg)}
+    .orbit-ring.r3{transform:translate(-50%,-50%) rotateX(78deg) rotate(70deg)}
+  }

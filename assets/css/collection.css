@@ -1,0 +1,38 @@
+/* SheikMart — section heads, filters, product grid + cards */
+  /* ---------- sections ---------- */
+  section{padding:clamp(60px,8vw,110px) 0}
+  .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-bottom:14px}
+  h2{font-size:clamp(36px,4.6vw,62px);line-height:1.04;letter-spacing:-.02em;font-weight:800;margin:14px 0 0;text-transform:uppercase}
+  h2 .serif-i{text-transform:none;color:var(--accent)}
+  .sec-sub{color:var(--muted);max-width:460px;line-height:1.65;margin:0;font-size:15.5px}
+  .filters{display:flex;gap:10px;flex-wrap:wrap;margin:34px 0 44px}
+  .filters button{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;
+    padding:11px 22px;font-size:14px;font-weight:600;transition:border-color .2s,color .2s,background .2s}
+  .filters button:hover{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 42%,transparent)}
+  .filters button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+  /* ---------- product editorial grid ---------- */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(22px,3.4vw,48px)}
+  .card{position:relative}
+  @media(min-width:861px){.card:nth-child(even){transform:translateY(64px)}.grid{padding-bottom:64px}}
+  .card{perspective:1100px}
+  .card-plinth{background:var(--plinth);border-radius:var(--radius);aspect-ratio:4/3.4;overflow:hidden;position:relative;cursor:pointer;border:0;padding:0;width:100%;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transform-style:preserve-3d;transition:transform .35s cubic-bezier(.22,1,.36,1),box-shadow .35s}
+  .card-plinth:hover{box-shadow:var(--shadow)}
+  .card-plinth::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:var(--glare,0);transition:opacity .3s;background:radial-gradient(560px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.34),transparent 46%)}
+  .card-plinth img.prod{width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.22,1,.36,1)}
+  .card:hover .card-plinth img.prod{transform:scale(1.07) translate(var(--tx,0px),var(--ty,0px))}
+  .card-index{z-index:2;position:absolute;top:16px;left:18px;color:var(--plinth-ink);font-family:var(--mono);
+    font-size:12px;letter-spacing:.16em;background:rgba(239,237,232,.85);padding:6px 10px;border-radius:999px}
+  .card-body{padding:22px 4px 0}
+  .card-cat{color:var(--faint)}
+  .card-name{font-size:clamp(24px,2.6vw,32px);font-weight:800;letter-spacing:-.015em;margin:8px 0 8px}
+  .card-line{color:var(--muted);line-height:1.6;margin:0 0 20px;font-size:15px;max-width:440px}
+  .card-foot{display:flex;align-items:center;gap:14px;border-top:1px solid var(--line);padding-top:18px}
+  .card-price{font-family:var(--mono);font-size:17px}
+  .card-price small{display:block;color:var(--faint);font-size:11px;letter-spacing:.1em;margin-top:3px;text-transform:uppercase}
+  .card-actions{margin-left:auto;display:flex;gap:10px}
+  .btn-view{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:12px 22px;font-weight:600;font-size:14px}
+  .btn-view:hover{border-color:color-mix(in srgb,var(--ink) 48%,transparent)}
+  .btn-add{background:var(--ink);border:0;color:var(--bg);border-radius:999px;padding:12px 22px;font-weight:700;font-size:14px;transition:background .2s}
+  .btn-add:hover{background:var(--accent)}
+  .empty{color:var(--muted);padding:60px 0;text-align:center;font-size:16px}
