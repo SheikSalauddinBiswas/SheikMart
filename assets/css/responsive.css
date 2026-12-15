@@ -12,8 +12,7 @@
   @media(max-width:680px){
     .grid{grid-template-columns:1fr}
     .topbar .right{display:none}
-    .sale-wrap{gap:10px}
-    .sale-offer{text-align:left;font-size:12.5px;line-height:1.35}
+    .sale-offer{text-align:left;font-size:12.5px;line-height:1.35;min-width:0}
     .sale-cta{display:none}
     .hero-stats div{padding-right:16px;margin-right:16px}
     .hero-stats b{font-size:21px}
@@ -34,19 +33,37 @@
     .chip b{font-size:13px}
     .orbit-arrow{width:38px;height:38px;top:auto;bottom:118px}
     .drag-hint{display:none}
-    .nav .wrap{gap:10px}
-    .brand{font-size:13.5px;letter-spacing:-.01em;gap:5px}
-    .brand-mark{height:24px}
+    /* top strip: one centred line, never broken mid-phrase */
+    .topbar .wrap{justify-content:center;padding-top:8px;padding-bottom:8px}
+    .topbar .mono{font-size:10px;letter-spacing:.1em;text-align:center}
+    body.bn .topbar .mono{font-family:"Hind Siliguri",sans-serif;font-size:12.5px;
+      letter-spacing:.01em;text-transform:none}
+    .sale-wrap{gap:9px;padding-top:7px;padding-bottom:7px}
+    .sale-chip{padding:2px 9px;font-size:10px}
+    .sale-side{white-space:nowrap;font-size:10px}
+    /* navbar: logo left, one neat row of round icon buttons right —
+       login is icon-only, the bag becomes a cart icon with its count */
+    .nav .wrap{gap:8px;height:60px;padding-left:14px;padding-right:14px}
+    .brand{font-size:13.5px;letter-spacing:-.01em;gap:5px;flex:none}
+    .brand-mark{height:28px}
     .foot-logo{height:122px}
-    .nav-actions{gap:7px}
+    .nav-actions{gap:6px;margin-left:auto;flex:none}
+    .nav .icon-btn{width:38px;height:38px;flex:none}
+    .nav .lang-btn{width:auto;padding:0 12px;height:38px}
+    .nav .account-btn{width:38px;height:38px;padding:0;justify-content:center;position:relative}
+    .nav .account-btn .acc-name{display:none}
+    .nav .account-btn .acc-dot{position:absolute;top:7px;right:7px;width:7px;height:7px}
+    .nav .bag-btn{height:38px;padding:0 12px;gap:7px;flex:none}
+    .nav .bag-word{display:none}
+    .nav .bag-ic{display:block}
+    .nav .bag-count{min-width:20px;height:20px;font-size:11.5px}
+    .hero-kicker{font-size:10px;letter-spacing:.1em;line-height:1.6}
+    .hero-kicker::before{width:22px;flex:none}
     .badge{font-size:11px;padding:7px 11px 7px 9px}
     .card-badge{top:12px;right:12px}
     .deco-ring{width:210px;height:210px}
     .checker-seal{width:42px;height:42px;font-size:17px;top:16px;right:16px}
     .service{padding:22px 20px}
-    .icon-btn{width:36px;height:36px}
-    .lang-btn{width:auto;padding:0 9px;font-size:11.5px}
-    .bag-btn{padding:0 11px;height:36px;font-size:13px;gap:6px}
 
   }
   @media(prefers-reduced-motion:reduce){
@@ -69,4 +86,17 @@
     .orbit-ring.r1{transform:translate(-50%,-50%) rotateX(72deg) rotate(-18deg)}
     .orbit-ring.r2{transform:translate(-50%,-50%) rotateX(64deg) rotate(38deg)}
     .orbit-ring.r3{transform:translate(-50%,-50%) rotateX(78deg) rotate(70deg)}
+  }
+
+  /* very small phones: same arrangement, one size down so nothing wraps */
+  @media(max-width:380px){
+    .topbar .mono{font-size:9.5px;letter-spacing:.06em}
+    body.bn .topbar .mono{font-size:12px}
+    .nav .wrap{padding-left:12px;padding-right:12px;gap:6px}
+    .brand-mark{height:25px}
+    .nav-actions{gap:5px}
+    .nav .icon-btn,.nav .account-btn{width:34px;height:34px}
+    .nav .lang-btn{width:auto;padding:0 9px;height:34px;font-size:11.5px}
+    .nav .bag-btn{height:34px;padding:0 10px;gap:6px}
+    .sale-chip{display:none}
   }

@@ -200,12 +200,14 @@ function Nav({ t, lang, setLang, theme, toggleTheme, bagCount, onBag, onSearch, 
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         </button>
         <button className="account-btn" onClick=${onAccount}
-          aria-label=${user ? t.dashboard : t.account}>
-          ${user
-            ? html`<span className="acc-dot" aria-hidden="true"></span><span className="acc-name">${user.name.split(" ")[0]}</span>`
-            : html`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><span className="acc-name">${t.login}</span>`}
+          aria-label=${user ? t.dashboard : t.account} title=${user ? t.dashboard : t.login}>
+          <svg className="acc-ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+          ${user && html`<span className="acc-dot" aria-hidden="true"></span>`}
+          <span className="acc-name">${user ? user.name.split(" ")[0] : t.login}</span>
         </button>
-        <button className="bag-btn" onClick=${onBag}>${t.bag} <span className="bag-count">${bagCount}</span></button>
+        <button className="bag-btn" onClick=${onBag} aria-label=${t.bag + " (" + bagCount + ")"} title=${t.bag}>
+          <svg className="bag-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 3h2l2.6 12.4a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L21.5 7H6"/><circle cx="10" cy="20.6" r="1.5"/><circle cx="18" cy="20.6" r="1.5"/></svg>
+          <span className="bag-word">${t.bag}</span> <span className="bag-count">${bagCount}</span></button>
       </div>
     </div></header>
   </div>`;

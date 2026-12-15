@@ -81,6 +81,9 @@
   .bag-btn:hover{background:var(--accent)}
   .bag-count{background:var(--bg);color:var(--accent);border-radius:999px;min-width:22px;height:22px;
     display:grid;place-items:center;font-size:12px;font-family:var(--mono);padding:0 6px}
+  /* cart icon replaces the "Bag" word on phones (responsive.css) */
+  .bag-ic{display:none;flex:none}
+  .topbar .mono{white-space:nowrap}
 
   /* ---------- theme button (one small button, sun <-> moon) ---------- */
   .theme-btn{position:relative;overflow:hidden;flex:none}

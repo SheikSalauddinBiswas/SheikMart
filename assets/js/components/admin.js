@@ -1197,7 +1197,7 @@ function AdmProducts({ A, onAdd, onEdit }) {
             <span className="price">${p.salePrice && p.salePrice < p.price
               ? html`${taka(p.salePrice)}<s>${taka(p.price)}</s>` : taka(p.price)}</span>
           </div>
-          <div style=${{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <div className="adm-row-actions">
             <button className="adm-btn small" onClick=${() => onEdit(p.id)}>${a.edit}</button>
             <button className="adm-btn small" onClick=${() => toggleHidden(p)}>
               ${p.hidden ? a.show : a.hide}</button>
@@ -1251,7 +1251,7 @@ function AdmCategories({ A, onAdd, onEdit }) {
                 </b>
                 <span>${c.en} · ${c.bn} · ${count} ${a.catProducts} · ${a.fSort}: ${c.sort}</span>
               </div>
-              <div style=${{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+              <div className="adm-row-actions">
                 <button type="button" className=${"adm-switch" + (c.active ? " on" : "")}
                   role="switch" aria-checked=${c.active} aria-label=${a.fCatActive}
                   onClick=${() => toggleActive(c)}></button>
@@ -1428,7 +1428,7 @@ function AdmUsers({ A }) {
                 <span>${u.phone}${u.createdAt ? " · " + a.joined + " " + admDate(u.createdAt, lang) : ""}</span>
                 <span>${mine.length} ${a.ordersWord} · ${a.spent}: ${taka(spent)} · ${a.dueWord}: ${taka(due)}</span>
               </div>
-              <div style=${{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <div className="adm-row-actions">
                 <a className="adm-btn small" href=${"tel:" + u.phone} style=${{ textDecoration: "none" }}>
                   ${a.callWord}</a>
                 ${mine.length > 0 && html`
@@ -1895,7 +1895,7 @@ function AdmAdminUsers({ A }) {
               · ${a.roles[u.role] || u.role}
               · ${a.lastLogin}: ${u.lastLoginAt ? admDate(u.lastLoginAt, lang) : a.neverWord}</span>
           </div>
-          <div style=${{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <div className="adm-row-actions">
             <select className="adm-role-select" value=${u.role} aria-label=${a.fRole}
               onChange=${e => patch(u, { role: e.target.value })}>
               <option value="super">${a.roles.super}</option>
@@ -2261,10 +2261,8 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
         <button className="icon-btn adm-menu-btn" onClick=${() => setDrawer(true)}
           aria-label=${a.menuWord} title=${a.menuWord}>
           <${AdmIcon} name="menu" size=${19} /></button>
-        <div>
-          <h2>${title}</h2>
-          <p>${a.sub[section]}</p>
-        </div>
+        <div className="adm-top-title"><h2>${title}</h2></div>
+        <p className="adm-top-sub">${a.sub[section]}</p>
         <div className="adm-top-actions">
           <span className="adm-chip"><span className="acc-dot" aria-hidden="true"></span>
             ${me ? me.name + " · " + (a.roles[me.role] || me.role) : ""}</span>

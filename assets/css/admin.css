@@ -58,12 +58,17 @@
   .adm-side-foot button.danger:hover{color:#ff8a8a}
 
   .adm-main{min-width:0;padding:0 clamp(16px,3.4vw,40px) 56px}
-  .adm-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;
+  .adm-top{position:sticky;top:0;z-index:20;display:grid;align-items:center;
+    grid-template-areas:"menu title actions" "menu sub actions";
+    grid-template-columns:auto minmax(0,1fr) auto;column-gap:14px;row-gap:3px;
     padding:18px 0 14px;background:color-mix(in srgb,var(--bg) 88%,transparent);
     backdrop-filter:blur(12px);border-bottom:1px solid var(--line);margin-bottom:24px}
-  .adm-top h2{font-size:clamp(21px,3vw,27px);margin:0;letter-spacing:-.01em}
-  .adm-top p{color:var(--muted);font-size:13.5px;margin:3px 0 0;line-height:1.5}
-  .adm-top-actions{margin-left:auto;display:flex;align-items:center;gap:9px;flex:none}
+  .adm-menu-btn{grid-area:menu}
+  .adm-top-title{grid-area:title;min-width:0}
+  .adm-top h2{font-size:clamp(21px,3vw,27px);margin:0;letter-spacing:-.01em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .adm-top-sub{grid-area:sub;color:var(--muted);font-size:13.5px;margin:0;line-height:1.5;min-width:0}
+  .adm-top-actions{grid-area:actions;display:flex;align-items:center;gap:9px;flex:none}
   .adm-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);
     border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700;color:var(--muted)}
   .adm-chip .acc-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);
@@ -107,12 +112,22 @@
   .adm-toggle-row .grow{flex:1;min-width:0}
   .adm-toggle-row b{display:block;font-size:15px}
   .adm-toggle-row span{color:var(--muted);font-size:13.5px;line-height:1.55;display:block;margin-top:2px}
-  .adm-switch{position:relative;width:54px;height:31px;flex:none;border-radius:999px;
-    border:1px solid var(--line);background:var(--ghost);transition:background .25s,border-color .25s;padding:0}
-  .adm-switch::after{content:"";position:absolute;top:3px;left:3px;width:23px;height:23px;border-radius:50%;
-    background:var(--muted);transition:transform .25s cubic-bezier(.22,1,.36,1),background .25s}
+  .adm-switch{position:relative;width:56px;height:32px;min-height:32px;flex:none;border-radius:999px;
+    border:1px solid color-mix(in srgb,var(--ink) 26%,transparent);
+    background:color-mix(in srgb,var(--ink) 14%,transparent);
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.28);
+    transition:background .25s,border-color .25s;padding:0;-webkit-tap-highlight-color:transparent}
+  .adm-switch::after{content:"";position:absolute;top:50%;left:3px;width:24px;height:24px;border-radius:50%;
+    background:color-mix(in srgb,var(--ink) 62%,var(--bg));
+    box-shadow:0 2px 6px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35);
+    transform:translateY(-50%);
+    transition:transform .25s cubic-bezier(.22,1,.36,1),background .25s}
   .adm-switch.on{background:var(--accent);border-color:var(--accent)}
-  .adm-switch.on::after{transform:translateX(23px);background:var(--accent-ink)}
+  .adm-switch.on::after{transform:translate(24px,-50%);background:var(--accent-ink)}
+  .adm-switch:active::after{transform:translateY(-50%) scale(.9)}
+  .adm-switch.on:active::after{transform:translate(24px,-50%) scale(.9)}
+  .adm-switch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  .adm-row-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 
   /* ---------- dashboard ---------- */
   .adm-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:14px}
@@ -176,6 +191,7 @@
   .adm-prod-meta span{color:var(--muted);font-size:13px;line-height:1.6;display:block;margin-top:2px}
   .adm-prod-meta .price{color:var(--ink);font-weight:800;font-size:15px}
   .adm-prod-meta .price s{color:var(--faint);font-weight:500;margin-left:7px}
+  .adm-prod-meta .adm-tag{display:inline-flex}
   .adm-tag{display:inline-flex;align-items:center;border-radius:999px;padding:3px 10px;font-size:11.5px;
     font-weight:700;border:1px solid var(--line);color:var(--muted);margin-left:8px;vertical-align:2px}
   .adm-tag.sale{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);
@@ -197,7 +213,7 @@
   .adm-note{color:var(--faint);font-size:13px;line-height:1.7;margin:16px 0 0}
   .adm-toast{position:fixed;left:50%;transform:translateX(-50%);z-index:80;
     bottom:calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
-    background:var(--ink);color:var(--bg);border-radius:999px;padding:13px 22px;font-weight:700;
+    background:var(--ink);color:var(--bg);border-radius:999px;padding:13px 22px;font-weight:700;width:max-content;
     font-size:14px;box-shadow:var(--shadow);max-width:calc(100vw - 32px);text-align:center}
 
   /* ---------- mobile: bottom tab bar ---------- */
@@ -209,13 +225,18 @@
     .adm-top{padding-top:14px}
     .adm-chip{display:none}
     .adm-grid2{grid-template-columns:1fr}
-    .adm-tabs{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;z-index:70;
-      background:var(--nav-bg);border-top:1px solid var(--line);
-      padding:6px 4px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
-    .adm-tabs button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;
-      background:transparent;border:0;color:var(--muted);font-size:10.5px;font-weight:700;
-      padding:7px 2px 5px;border-radius:14px;min-height:52px}
-    .adm-tabs button.on{color:var(--accent)}
+    .adm-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;
+      position:fixed;left:0;right:0;bottom:0;z-index:70;
+      background:color-mix(in srgb,var(--nav-bg) 94%,transparent);
+      backdrop-filter:blur(14px);border-top:1px solid var(--line);
+      padding:7px 8px calc(7px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    .adm-tabs button{position:relative;display:flex;flex-direction:column;align-items:center;
+      justify-content:center;gap:4px;min-width:0;
+      background:transparent;border:0;color:var(--muted);font-size:11px;font-weight:700;
+      padding:8px 2px 7px;border-radius:16px;min-height:56px;transition:background .2s,color .2s}
+    .adm-tabs button span{white-space:nowrap;line-height:1.2;max-width:100%;
+      overflow:hidden;text-overflow:ellipsis}
+    .adm-tabs button.on{color:var(--accent);background:var(--accent-soft)}
     .adm-tabs .adm-count{position:absolute;top:2px;right:calc(50% - 22px);background:var(--accent);
       color:var(--accent-ink);border-radius:999px;min-width:19px;height:19px;display:grid;
       place-items:center;font-size:10.5px;font-family:var(--mono);font-weight:700;padding:0 5px}
@@ -330,7 +351,6 @@
   .adm-drawer-x{margin-left:auto}
   @media(max-width:920px){
     .adm-menu-btn{display:grid}
-    .adm-tabs{grid-template-columns:repeat(5,1fr)}
     .adm-edit-grid{grid-template-columns:minmax(0,1fr)}
     .adm-edit-side{position:static;order:-1}
     .adm-preview-plinth{height:170px}
@@ -348,4 +368,30 @@
     .adm-top>div{min-width:0;flex:1}
     .adm-top-store,.adm-top-logout{display:none}
     .adm-save-bar .adm-btn{flex:1}
+  }
+
+  /* ---------- phones: top bar text arranged, never squeezed ---------- */
+  @media(max-width:920px){
+    .adm-top{grid-template-areas:"menu title actions" "sub sub sub";
+      column-gap:10px;row-gap:5px;align-items:center;padding:12px 0 12px;margin-bottom:20px}
+    .adm-top h2{font-size:20px}
+    .adm-top-sub{font-size:13px;line-height:1.55}
+    .adm-top-actions{gap:7px}
+    .adm-top .icon-btn{width:38px;height:38px;flex:none}
+    .adm-top .lang-btn{width:auto;padding:0 12px;height:38px}
+    .adm-menu-btn{width:38px;height:38px;flex:none}
+  }
+  @media(max-width:620px){
+    .adm-top h2{font-size:19px}
+    .adm-top-sub{font-size:12.5px}
+    .adm-main{padding-left:16px;padding-right:16px}
+    .adm-sec-head{gap:10px}
+    .adm-sec-head .grow{min-width:0;flex:1 1 auto}
+    .adm-prod-row{gap:12px}
+    .adm-prod-meta{min-width:0;flex:1 1 calc(100% - 82px)}
+    .adm-prod-meta b{line-height:1.35}
+    .adm-row-actions{flex:1 1 100%;justify-content:flex-end;
+      border-top:1px solid var(--line);padding-top:13px}
+    .adm-row-actions .adm-switch{margin-right:auto}
+    .adm-toggle-row{gap:16px}
   }
