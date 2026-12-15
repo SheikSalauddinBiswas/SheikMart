@@ -1,0 +1,637 @@
+<?php
+/**
+ * SheikMart — PHP API (single file) for the MySQL database in
+ * sheikmart_database.sql.
+ *
+ *   GET  api.php?action=health          backend + DB check
+ *   GET  api.php?action=products        public catalogue
+ *   GET  api.php?action=categories      public categories
+ *   GET  api.php?action=site            site texts / sale / payments
+ *   GET  api.php?action=verify_serial&serial=SM-2026-001
+ *   POST api.php?action=order_create    place an order (JSON)
+ *   POST api.php?action=setup           first super-admin (only while
+ *                                       admin_users is empty; no default
+ *                                       password ships with the site)
+ *   POST api.php?action=login           admin login {username,password}
+ *   POST api.php?action=logout
+ *   GET  api.php?action=me              current admin + CSRF token
+ *   GET  api.php?action=admin_products  all products incl. hidden
+ *   POST api.php?action=product_save    create / update a product
+ *   POST api.php?action=product_delete  {id}
+ *   POST api.php?action=category_save   create / update a category
+ *   POST api.php?action=category_delete {id}
+ *   POST api.php?action=site_save       {key, value} site settings
+ *   GET  api.php?action=admin_users
+ *   POST api.php?action=admin_user_save / admin_user_delete
+ *   GET  api.php?action=orders / customers
+ *   POST api.php?action=order_update    {id, payment_status, order_status}
+ *   POST api.php?action=upload_image    multipart photo upload —
+ *        resized + compressed with GD before saving, so hosting
+ *        storage stays small (see compressUploadedImage below).
+ *
+ * Setup: create the MySQL database, import the SQL, fill in
+ * config.php. Full guide: README.md in this folder.
+ */
+
+declare(strict_types=1);
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+
+$config = require __DIR__ . '/config.php';
+
+session_set_cookie_params([
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure'   => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+]);
+session_start();
+
+function respond($data, int $status = 200): void {
+    http_response_code($status);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+function fail(string $message, int $status = 400): void {
+    respond(['ok' => false, 'error' => $message], $status);
+}
+function body(): array {
+    $raw = file_get_contents('php://input');
+    $data = json_decode($raw ?: '', true);
+    return is_array($data) ? $data : [];
+}
+function db(array $config): PDO {
+    static $pdo = null;
+    if ($pdo instanceof PDO) return $pdo;
+    if (strpos($config['db_name'], 'CHANGE_ME') === 0) {
+        fail('Database is not configured yet — fill in assets/backend/config.php', 503);
+    }
+    try {
+        $pdo = new PDO(
+            'mysql:host=' . $config['db_host'] . ';dbname=' . $config['db_name'] .
+            ';charset=utf8mb4',
+            $config['db_user'],
+            $config['db_pass'],
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+        );
+    } catch (PDOException $e) {
+        fail('Database connection failed. Check config.php.', 503);
+    }
+    return $pdo;
+}
+function slugify(string $text): string {
+    $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $text), '-'));
+    return $slug !== '' ? $slug : 'item-' . time();
+}
+function currentAdmin(PDO $pdo): ?array {
+    if (empty($_SESSION['admin_id'])) return null;
+    $stmt = $pdo->prepare(
+        'SELECT id, name, username, role, is_active FROM admin_users WHERE id = ?');
+    $stmt->execute([$_SESSION['admin_id']]);
+    $user = $stmt->fetch();
+    return ($user && (int)$user['is_active'] === 1) ? $user : null;
+}
+function requireAdmin(PDO $pdo, array $roles = ['super', 'admin', 'editor']): array {
+    $user = currentAdmin($pdo);
+    if (!$user) fail('Please log in first.', 401);
+    if (!in_array($user['role'], $roles, true)) {
+        fail('Your role cannot do this.', 403);
+    }
+    return $user;
+}
+function requireCsrf(): void {
+    $sent = $_SERVER['HTTP_X_CSRF'] ?? '';
+    if (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $sent)) {
+        fail('Security token mismatch. Reload the panel and try again.', 403);
+    }
+}
+function verifyPassword(string $plain, string $hash): bool {
+    if (password_verify($plain, $hash)) return true;
+    // Seed hash was generated as $2b$; some PHP builds want $2y$.
+    if (strpos($hash, '$2b$') === 0) {
+        return password_verify($plain, '$2y$' . substr($hash, 4));
+    }
+    return false;
+}
+
+/**
+ * Compress an uploaded photo before saving it:
+ *  - long side resized to at most image_max_dim (default 1200px)
+ *  - re-encoded as WebP (JPEG when WebP is unavailable),
+ *    stepping quality — then size — down until it fits
+ *    image_target_kb (default ~180 KB)
+ * A 4–8 MB phone photo becomes roughly 100–180 KB, so the
+ * hosting storage does not fill up.
+ */
+function compressUploadedImage(array $file, array $config): array {
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        fail('Photo upload failed. Please try again.');
+    }
+    $info = @getimagesize($file['tmp_name']);
+    if ($info === false) fail('That file is not an image.');
+    [$origW, $origH, $type] = $info;
+    $src = null;
+    if ($type === IMAGETYPE_JPEG)     $src = @imagecreatefromjpeg($file['tmp_name']);
+    elseif ($type === IMAGETYPE_PNG)  $src = @imagecreatefrompng($file['tmp_name']);
+    elseif ($type === IMAGETYPE_WEBP && function_exists('imagecreatefromwebp')) {
+        $src = @imagecreatefromwebp($file['tmp_name']);
+    } elseif ($type === IMAGETYPE_GIF) $src = @imagecreatefromgif($file['tmp_name']);
+    if (!$src) fail('This image format is not supported. Use JPG, PNG or WebP.');
+
+    $maxDim   = (int)($config['image_max_dim'] ?? 1200);
+    $targetKb = (int)($config['image_target_kb'] ?? 180);
+    $useWebp  = function_exists('imagewebp');
+    $scale    = min(1.0, $maxDim / max($origW, $origH));
+    $blob = null; $w = 0; $h = 0;
+
+    for ($round = 0; $round < 5; $round++) {
+        $w = max(1, (int)round($origW * $scale));
+        $h = max(1, (int)round($origH * $scale));
+        $canvas = imagecreatetruecolor($w, $h);
+        if ($useWebp) {
+            imagealphablending($canvas, false);
+            imagesavealpha($canvas, true);
+            $clear = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
+            imagefilledrectangle($canvas, 0, 0, $w, $h, $clear);
+        } else {
+            $white = imagecolorallocate($canvas, 255, 255, 255);
+            imagefilledrectangle($canvas, 0, 0, $w, $h, $white);
+        }
+        imagecopyresampled($canvas, $src, 0, 0, 0, 0, $w, $h, $origW, $origH);
+        foreach ([85, 78, 70, 62, 54, 46] as $quality) {
+            ob_start();
+            if ($useWebp) imagewebp($canvas, null, $quality);
+            else imagejpeg($canvas, null, $quality);
+            $blob = ob_get_clean();
+            if ($blob !== false && strlen($blob) <= $targetKb * 1024) break;
+        }
+        imagedestroy($canvas);
+        if ($blob !== false && strlen($blob) <= $targetKb * 1024) break;
+        $scale *= 0.82; // still too heavy — shrink and retry
+    }
+    imagedestroy($src);
+    if ($blob === false || $blob === null || $blob === '') {
+        fail('The photo could not be compressed.');
+    }
+
+    $dir = $config['upload_dir'];
+    if (!is_dir($dir)) mkdir($dir, 0755, true);
+    $name = 'product-' . date('Ymd-His') . '-' . bin2hex(random_bytes(4)) .
+            ($useWebp ? '.webp' : '.jpg');
+    if (file_put_contents($dir . '/' . $name, $blob) === false) {
+        fail('Could not save the photo. Check the uploads folder permission (755).', 500);
+    }
+    return [
+        'path'              => rtrim($config['upload_url'], '/') . '/' . $name,
+        'original_size_kb'  => (int)round(($file['size'] ?? 0) / 1024),
+        'compressed_size_kb' => (int)round(strlen($blob) / 1024),
+        'width'             => $w,
+        'height'            => $h,
+    ];
+}
+
+function productPayload(PDO $pdo, array $p): array {
+    $id = (int)$p['id'];
+    $images = $pdo->prepare(
+        'SELECT image_path, is_main FROM product_images
+         WHERE product_id = ? ORDER BY is_main DESC, sort_order, id');
+    $images->execute([$id]);
+    $specs = $pdo->prepare(
+        'SELECT spec_key, spec_value FROM product_specs
+         WHERE product_id = ? ORDER BY sort_order, id');
+    $specs->execute([$id]);
+    $finishes = $pdo->prepare(
+        'SELECT name, color_hex FROM product_finishes
+         WHERE product_id = ? ORDER BY sort_order, id');
+    $finishes->execute([$id]);
+    $variants = $pdo->prepare(
+        'SELECT name, extra_price FROM product_variants
+         WHERE product_id = ? ORDER BY sort_order, id');
+    $variants->execute([$id]);
+    $p['images']   = $images->fetchAll();
+    $p['specs']    = $specs->fetchAll();
+    $p['finishes'] = $finishes->fetchAll();
+    $p['variants'] = $variants->fetchAll();
+    return $p;
+}
+
+$action = $_GET['action'] ?? 'health';
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+/* ---------- public ---------- */
+if ($action === 'health') {
+    $pdo = db($config);
+    $pdo->query('SELECT 1');
+    $admins = (int)$pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
+    respond(['ok' => true, 'service' => 'SheikMart API',
+             'database' => 'connected', 'setup_required' => $admins === 0]);
+}
+$pdo = db($config);
+
+if ($action === 'categories') {
+    $rows = $pdo->query(
+        'SELECT id, slug, name_en, name_bn, sort_order, is_active
+         FROM categories ORDER BY sort_order, id')->fetchAll();
+    respond(['ok' => true, 'categories' => $rows]);
+}
+
+if ($action === 'products' || $action === 'admin_products') {
+    if ($action === 'admin_products') requireAdmin($pdo);
+    $where = $action === 'products' ? 'WHERE p.is_hidden = 0 AND c.is_active = 1' : '';
+    $rows = $pdo->query(
+        "SELECT p.*, c.slug AS category_slug, c.name_en AS category_en,
+                c.name_bn AS category_bn
+         FROM products p JOIN categories c ON c.id = p.category_id
+         $where ORDER BY p.sort_order, p.id")->fetchAll();
+    respond(['ok' => true,
+             'products' => array_map(fn($p) => productPayload($pdo, $p), $rows)]);
+}
+
+if ($action === 'site') {
+    $rows = $pdo->query('SELECT setting_key, setting_value FROM site_settings')
+        ->fetchAll();
+    $settings = [];
+    foreach ($rows as $row) {
+        $settings[$row['setting_key']] = json_decode($row['setting_value'] ?? 'null', true);
+    }
+    respond(['ok' => true, 'settings' => $settings]);
+}
+
+if ($action === 'verify_serial') {
+    $serial = strtoupper(trim($_GET['serial'] ?? ''));
+    $stmt = $pdo->prepare(
+        "SELECT device_label FROM serials WHERE serial = ? AND status = 'active'");
+    $stmt->execute([$serial]);
+    $row = $stmt->fetch();
+    respond(['ok' => true, 'found' => (bool)$row,
+             'device' => $row['device_label'] ?? null]);
+}
+
+if ($action === 'order_create' && $method === 'POST') {
+    $d = body();
+    $name = trim($d['name'] ?? '');
+    $phone = preg_replace('/\D/', '', $d['phone'] ?? '');
+    if (strlen($phone) === 13 && strpos($phone, '880') === 0) $phone = substr($phone, 3);
+    $address = trim($d['address'] ?? '');
+    $items = is_array($d['items'] ?? null) ? $d['items'] : [];
+    $payType = ($d['payment']['type'] ?? 'cod') === 'full' ? 'full' : 'cod';
+    $channel = $d['payment']['channel'] ?? 'bkash_send';
+    if (!in_array($channel, ['bkash_send', 'bkash_payment', 'nagad', 'bank'], true)) {
+        $channel = 'bkash_send';
+    }
+    $amountNow = (int)($d['payment']['amount_now'] ?? 0);
+    $trxId = trim($d['payment']['trx_id'] ?? '');
+    if ($name === '' || !preg_match('/^01[3-9]\d{8}$/', $phone) ||
+        $address === '' || !$items || $trxId === '') {
+        fail('Please fill in name, a valid mobile number, address and the TrxID.');
+    }
+    if ($payType === 'cod' && ($amountNow < 200 || $amountNow > 500)) {
+        fail('Cash on Delivery advance must be between ৳200 and ৳500.');
+    }
+    $total = 0;
+    foreach ($items as $item) {
+        $total += (int)($item['unit'] ?? 0) * max(1, (int)($item['qty'] ?? 1));
+    }
+    if ($payType === 'full') $amountNow = $total;
+    $due = max(0, $total - $amountNow);
+
+    $pdo->beginTransaction();
+    $pdo->prepare(
+        'INSERT INTO customers (name, phone) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE name = VALUES(name)')->execute([$name, $phone]);
+    $stmt = $pdo->prepare('SELECT id FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $customerId = (int)$stmt->fetchColumn();
+    $code = 'SM-' . random_int(100000, 999999);
+    $pdo->prepare(
+        'INSERT INTO orders
+           (order_code, customer_id, name, phone, address, payment_type,
+            channel, amount_now, due, total, trx_id, sender_number)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$code, $customerId, $name, $phone, $address, $payType,
+                   $channel, $amountNow, $due, $total, $trxId,
+                   trim($d['payment']['sender'] ?? '') ?: null]);
+    $orderId = (int)$pdo->lastInsertId();
+    $insertItem = $pdo->prepare(
+        'INSERT INTO order_items
+           (order_id, product_id, product_name, finish, variant, unit_price, qty)
+         VALUES (?, ?, ?, ?, ?, ?, ?)');
+    foreach ($items as $item) {
+        $insertItem->execute([
+            $orderId,
+            isset($item['product_id']) ? (int)$item['product_id'] : null,
+            trim($item['name'] ?? 'Gadget'),
+            $item['finish'] ?? null,
+            $item['variant'] ?? null,
+            (int)($item['unit'] ?? 0),
+            max(1, (int)($item['qty'] ?? 1)),
+        ]);
+    }
+    $pdo->commit();
+    respond(['ok' => true, 'order_code' => $code,
+             'payment_status' => 'pending', 'due' => $due, 'total' => $total]);
+}
+
+/* ---------- first-run setup + admin auth ---------- */
+if ($action === 'setup' && $method === 'POST') {
+    $count = (int)$pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
+    if ($count > 0) fail('Setup is already complete. Please log in.', 409);
+    $d = body();
+    $name = trim($d['name'] ?? '');
+    $username = trim($d['username'] ?? '');
+    $password = $d['password'] ?? '';
+    if ($name === '' || $username === '' || strlen($password) < 8) {
+        fail('Please give your name, a username and a password of at least 8 characters.');
+    }
+    $pdo->prepare(
+        'INSERT INTO admin_users (name, username, password_hash, role, last_login_at)
+         VALUES (?, ?, ?, \'super\', NOW())')
+        ->execute([$name, $username, password_hash($password, PASSWORD_DEFAULT)]);
+    session_regenerate_id(true);
+    $_SESSION['admin_id'] = (int)$pdo->lastInsertId();
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    respond(['ok' => true, 'csrf' => $_SESSION['csrf'], 'user' => [
+        'id' => $_SESSION['admin_id'], 'name' => $name,
+        'username' => $username, 'role' => 'super',
+    ]]);
+}
+if ($action === 'login' && $method === 'POST') {
+    $d = body();
+    $stmt = $pdo->prepare(
+        'SELECT * FROM admin_users WHERE username = ? AND is_active = 1');
+    $stmt->execute([trim($d['username'] ?? '')]);
+    $user = $stmt->fetch();
+    if (!$user || !verifyPassword($d['password'] ?? '', $user['password_hash'])) {
+        fail('Wrong username or password.', 401);
+    }
+    session_regenerate_id(true);
+    $_SESSION['admin_id'] = (int)$user['id'];
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    $pdo->prepare('UPDATE admin_users SET last_login_at = NOW() WHERE id = ?')
+        ->execute([$user['id']]);
+    respond(['ok' => true, 'csrf' => $_SESSION['csrf'], 'user' => [
+        'id' => (int)$user['id'], 'name' => $user['name'],
+        'username' => $user['username'], 'role' => $user['role'],
+    ]]);
+}
+if ($action === 'logout' && $method === 'POST') {
+    $_SESSION = [];
+    session_destroy();
+    respond(['ok' => true]);
+}
+if ($action === 'me') {
+    $user = requireAdmin($pdo);
+    if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    respond(['ok' => true, 'csrf' => $_SESSION['csrf'], 'user' => $user]);
+}
+
+/* ---------- admin: photo upload (compressed) ---------- */
+if ($action === 'upload_image' && $method === 'POST') {
+    requireAdmin($pdo);
+    requireCsrf();
+    if (empty($_FILES['photo'])) fail('No photo was uploaded.');
+    $saved = compressUploadedImage($_FILES['photo'], $config);
+    respond(['ok' => true, 'image' => $saved]);
+}
+
+/* ---------- admin: products & categories ---------- */
+if ($action === 'product_save' && $method === 'POST') {
+    requireAdmin($pdo);
+    requireCsrf();
+    $d = body();
+    $name = trim($d['name'] ?? '');
+    $price = (int)($d['price'] ?? 0);
+    $categoryId = (int)($d['category_id'] ?? 0);
+    if ($name === '' || $price <= 0 || $categoryId <= 0) {
+        fail('Please give the product a name, a category and a price above 0.');
+    }
+    $salePrice = isset($d['sale_price']) && $d['sale_price'] !== null
+        ? (int)$d['sale_price'] : null;
+    if ($salePrice !== null && ($salePrice <= 0 || $salePrice >= $price)) {
+        fail('Sale price must be lower than the regular price (or empty).');
+    }
+    $fields = [
+        $categoryId,
+        trim($d['sku'] ?? '') ?: null,
+        slugify($d['slug'] ?? $name),
+        $name,
+        trim($d['brand'] ?? '') ?: 'SheikMart',
+        $price, $salePrice,
+        max(0, (int)($d['stock'] ?? 0)),
+        in_array($d['badge'] ?? null, ['hot', 'best', 'new'], true) ? $d['badge'] : null,
+        trim($d['line_en'] ?? '') ?: null,
+        trim($d['line_bn'] ?? '') ?: null,
+        !empty($d['is_hidden']) ? 1 : 0,
+        max(1, (int)($d['sort_order'] ?? 1)),
+    ];
+    $pdo->beginTransaction();
+    if (!empty($d['id'])) {
+        $productId = (int)$d['id'];
+        $fields[] = $productId;
+        $pdo->prepare(
+            'UPDATE products SET category_id=?, sku=?, slug=?, name=?, brand=?,
+             price=?, sale_price=?, stock=?, badge=?, line_en=?, line_bn=?,
+             is_hidden=?, sort_order=? WHERE id=?')->execute($fields);
+    } else {
+        $pdo->prepare(
+            'INSERT INTO products
+               (category_id, sku, slug, name, brand, price, sale_price, stock,
+                badge, line_en, line_bn, is_hidden, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($fields);
+        $productId = (int)$pdo->lastInsertId();
+    }
+    // Main photo + gallery (paths returned by upload_image).
+    if (isset($d['images']) && is_array($d['images'])) {
+        $pdo->prepare('DELETE FROM product_images WHERE product_id = ?')
+            ->execute([$productId]);
+        $insert = $pdo->prepare(
+            'INSERT INTO product_images
+               (product_id, image_path, is_main, sort_order,
+                original_size_kb, compressed_size_kb, width, height)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        foreach (array_values($d['images']) as $i => $img) {
+            $path = is_array($img) ? ($img['path'] ?? '') : (string)$img;
+            if ($path === '') continue;
+            $insert->execute([$productId, $path, $i === 0 ? 1 : 0, $i + 1,
+                is_array($img) ? ($img['original_size_kb'] ?? null) : null,
+                is_array($img) ? ($img['compressed_size_kb'] ?? null) : null,
+                is_array($img) ? ($img['width'] ?? null) : null,
+                is_array($img) ? ($img['height'] ?? null) : null]);
+        }
+    }
+    foreach (['specs' => ['product_specs', 'spec_key', 'spec_value'],
+              'finishes' => ['product_finishes', 'name', 'color_hex'],
+              'variants' => ['product_variants', 'name', 'extra_price']] as $key => $map) {
+        if (!isset($d[$key]) || !is_array($d[$key])) continue;
+        [$table, $colA, $colB] = $map;
+        $pdo->prepare("DELETE FROM $table WHERE product_id = ?")->execute([$productId]);
+        $insert = $pdo->prepare(
+            "INSERT INTO $table (product_id, $colA, $colB, sort_order)
+             VALUES (?, ?, ?, ?)");
+        foreach (array_values($d[$key]) as $i => $row) {
+            $a = is_array($row) ? ($row[0] ?? '') : '';
+            $b = is_array($row) ? ($row[1] ?? '') : '';
+            if (trim((string)$a) === '' && trim((string)$b) === '') continue;
+            $insert->execute([$productId, $a, $b, $i + 1]);
+        }
+    }
+    $pdo->commit();
+    respond(['ok' => true, 'id' => $productId]);
+}
+if ($action === 'product_delete' && $method === 'POST') {
+    requireAdmin($pdo);
+    requireCsrf();
+    $pdo->prepare('DELETE FROM products WHERE id = ?')
+        ->execute([(int)(body()['id'] ?? 0)]);
+    respond(['ok' => true]);
+}
+if ($action === 'category_save' && $method === 'POST') {
+    requireAdmin($pdo);
+    requireCsrf();
+    $d = body();
+    $nameEn = trim($d['name_en'] ?? '');
+    if ($nameEn === '') fail('Please give the category an English name.');
+    $values = [slugify($d['slug'] ?? $nameEn), $nameEn,
+               trim($d['name_bn'] ?? '') ?: $nameEn,
+               max(1, (int)($d['sort_order'] ?? 1)),
+               isset($d['is_active']) ? (!empty($d['is_active']) ? 1 : 0) : 1];
+    if (!empty($d['id'])) {
+        $values[] = (int)$d['id'];
+        $pdo->prepare(
+            'UPDATE categories SET slug=?, name_en=?, name_bn=?,
+             sort_order=?, is_active=? WHERE id=?')->execute($values);
+        respond(['ok' => true, 'id' => (int)$d['id']]);
+    }
+    $pdo->prepare(
+        'INSERT INTO categories (slug, name_en, name_bn, sort_order, is_active)
+         VALUES (?, ?, ?, ?, ?)')->execute($values);
+    respond(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+}
+if ($action === 'category_delete' && $method === 'POST') {
+    requireAdmin($pdo);
+    requireCsrf();
+    $id = (int)(body()['id'] ?? 0);
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM products WHERE category_id = ?');
+    $stmt->execute([$id]);
+    if ((int)$stmt->fetchColumn() > 0) {
+        fail('This category still has products — move them first.');
+    }
+    $pdo->prepare('DELETE FROM categories WHERE id = ?')->execute([$id]);
+    respond(['ok' => true]);
+}
+
+/* ---------- admin: site settings, admin users, orders ---------- */
+if ($action === 'site_save' && $method === 'POST') {
+    requireAdmin($pdo, ['super', 'admin']);
+    requireCsrf();
+    $d = body();
+    $key = trim($d['key'] ?? '');
+    if (!in_array($key, ['site_texts', 'sale', 'payments', 'logo'], true)) {
+        fail('Unknown setting.');
+    }
+    $pdo->prepare(
+        'INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
+        ->execute([$key, json_encode($d['value'] ?? null, JSON_UNESCAPED_UNICODE)]);
+    respond(['ok' => true]);
+}
+if ($action === 'admin_users') {
+    requireAdmin($pdo, ['super', 'admin']);
+    $rows = $pdo->query(
+        'SELECT id, name, username, role, is_active, last_login_at, created_at
+         FROM admin_users ORDER BY id')->fetchAll();
+    respond(['ok' => true, 'admin_users' => $rows]);
+}
+if ($action === 'admin_user_save' && $method === 'POST') {
+    $me = requireAdmin($pdo, ['super', 'admin']);
+    requireCsrf();
+    $d = body();
+    $name = trim($d['name'] ?? '');
+    $username = trim($d['username'] ?? '');
+    $role = in_array($d['role'] ?? '', ['super', 'admin', 'editor'], true)
+        ? $d['role'] : 'admin';
+    $active = isset($d['is_active']) ? (!empty($d['is_active']) ? 1 : 0) : 1;
+    if ($name === '' || $username === '') fail('Please give a name and a username.');
+    if (!empty($d['id'])) {
+        $id = (int)$d['id'];
+        if ($id === (int)$me['id'] && $active === 0) {
+            fail('You cannot deactivate your own login.');
+        }
+        if (!empty($d['password'])) {
+            if (strlen($d['password']) < 4) fail('Password must be at least 4 characters.');
+            $pdo->prepare(
+                'UPDATE admin_users SET name=?, username=?, role=?, is_active=?,
+                 password_hash=? WHERE id=?')
+                ->execute([$name, $username, $role, $active,
+                           password_hash($d['password'], PASSWORD_DEFAULT), $id]);
+        } else {
+            $pdo->prepare(
+                'UPDATE admin_users SET name=?, username=?, role=?, is_active=?
+                 WHERE id=?')->execute([$name, $username, $role, $active, $id]);
+        }
+        respond(['ok' => true, 'id' => $id]);
+    }
+    if (strlen($d['password'] ?? '') < 4) {
+        fail('Please give a password of at least 4 characters.');
+    }
+    $pdo->prepare(
+        'INSERT INTO admin_users (name, username, password_hash, role, is_active)
+         VALUES (?, ?, ?, ?, ?)')
+        ->execute([$name, $username,
+                   password_hash($d['password'], PASSWORD_DEFAULT), $role, $active]);
+    respond(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+}
+if ($action === 'admin_user_delete' && $method === 'POST') {
+    $me = requireAdmin($pdo, ['super', 'admin']);
+    requireCsrf();
+    $id = (int)(body()['id'] ?? 0);
+    if ($id === (int)$me['id']) fail('You cannot delete your own login.');
+    $stmt = $pdo->prepare(
+        "SELECT COUNT(*) FROM admin_users
+         WHERE role = 'super' AND is_active = 1 AND id <> ?");
+    $stmt->execute([$id]);
+    $target = $pdo->prepare('SELECT role FROM admin_users WHERE id = ?');
+    $target->execute([$id]);
+    if ($target->fetchColumn() === 'super' && (int)$stmt->fetchColumn() < 1) {
+        fail('At least one active super admin must remain.');
+    }
+    $pdo->prepare('DELETE FROM admin_users WHERE id = ?')->execute([$id]);
+    respond(['ok' => true]);
+}
+if ($action === 'orders') {
+    requireAdmin($pdo);
+    $orders = $pdo->query('SELECT * FROM orders ORDER BY id DESC')->fetchAll();
+    foreach ($orders as &$order) {
+        $stmt = $pdo->prepare('SELECT * FROM order_items WHERE order_id = ?');
+        $stmt->execute([$order['id']]);
+        $order['items'] = $stmt->fetchAll();
+    }
+    respond(['ok' => true, 'orders' => $orders]);
+}
+if ($action === 'order_update' && $method === 'POST') {
+    requireAdmin($pdo);
+    requireCsrf();
+    $d = body();
+    $id = (int)($d['id'] ?? 0);
+    if (isset($d['payment_status']) &&
+        in_array($d['payment_status'], ['pending', 'verified', 'rejected'], true)) {
+        $pdo->prepare('UPDATE orders SET payment_status = ? WHERE id = ?')
+            ->execute([$d['payment_status'], $id]);
+    }
+    if (isset($d['order_status']) &&
+        in_array($d['order_status'],
+            ['pending_verification', 'confirmed', 'delivered', 'cancelled'], true)) {
+        $dueSql = $d['order_status'] === 'delivered' ? ', due = 0' : '';
+        $pdo->prepare("UPDATE orders SET order_status = ? $dueSql WHERE id = ?")
+            ->execute([$d['order_status'], $id]);
+    }
+    respond(['ok' => true]);
+}
+if ($action === 'customers') {
+    requireAdmin($pdo, ['super', 'admin']);
+    $rows = $pdo->query('SELECT * FROM customers ORDER BY id DESC')->fetchAll();
+    respond(['ok' => true, 'customers' => $rows]);
+}
+
+fail('Unknown action.', 404);

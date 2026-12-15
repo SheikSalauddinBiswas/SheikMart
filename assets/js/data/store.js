@@ -9,9 +9,10 @@ function normalizePhone(v) {
 function validPhone(v) { return /^01[3-9]\d{8}$/.test(normalizePhone(v)); }
 /* Demo-only persistence so the account / order / dashboard flow can be
    tested end-to-end (including after a reload) before the PHP backend
-   exists. In the PHP phase this whole store is replaced by the API
-   endpoints listed at the top of this script — accounts and orders
-   then live server-side, keyed by mobile number. */
+   is connected. In the PHP phase this whole store is replaced by the
+   API in assets/backend/api.php (MySQL schema:
+   assets/backend/sheikmart_database.sql) — accounts and orders then
+   live server-side, keyed by mobile number. */
 const DEMO_KEYS = { accounts:"sheikmart_demo_accounts_v1",
                     orders:"sheikmart_demo_orders_v1",
                     session:"sheikmart_demo_session_v1" };
@@ -24,7 +25,8 @@ function loadDemo(key, fallback) {
   } catch (e) { return fallback; }
 }
 function saveDemo(key, value) {
-  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  try { window.localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch (e) { return false; }
 }
 function initialsOf(name) {
   const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
@@ -36,51 +38,194 @@ const taka = n => "৳" + n.toLocaleString("en-IN");
 
 /* ---------------- admin panel (demo) ----------------
    The admin panel lives at /admin (or #admin) — deliberately no
-   button anywhere on the storefront links to it. Demo login:
-   username "admin", password "admin" (changeable in Admin →
-   Settings; the changed credential is kept in this browser).
-   Everything the admin edits — products, the sale, payment
-   numbers — is saved as an override in this browser and applied
-   over catalog.js on load, so the storefront the admin sees
-   really does change. PHP phase: POST /api/admin/login (hashed
-   password, server session) and the same edits become API calls;
-   this local override layer then goes away. */
+   button anywhere on the storefront links to it.
+   - Admin Users: several people can hold an admin login (name,
+     username, password, role: super / admin / editor). There is
+     no shipped default password: the first visit to /admin asks
+     the owner to create their own super-admin login, and more
+     users are added in Admin → Admin Users.
+   - Site Edit: every storefront text (EN + বাংলা), the logo,
+     categories, products, sale and payment numbers are editable
+     from the panel and saved as overrides in this browser, applied
+     over catalog.js / strings.js on load, so the storefront the
+     admin sees really does change.
+   PHP/MySQL phase: assets/backend/api.php + the `admin_users`,
+   `categories`, `products`, `site_settings` … tables replace this
+   local override layer; the panel UI stays the same. */
 const ADMIN_KEYS = { cred: "sheikmart_admin_cred_v1",
+                     users: "sheikmart_admin_users_v1",
                      session: "sheikmart_admin_session_v1",
                      catalog: "sheikmart_admin_catalog_v1" };
-function adminCred() {
-  const saved = loadDemo(ADMIN_KEYS.cred, null);
-  return saved && saved.user && saved.pass ? saved : { user: "admin", pass: "admin" };
-}
-function saveAdminCred(cred) { saveDemo(ADMIN_KEYS.cred, cred); }
-function adminLoggedIn() { return loadDemo(ADMIN_KEYS.session, "") === adminCred().user; }
-function setAdminSession(on) { saveDemo(ADMIN_KEYS.session, on ? adminCred().user : ""); }
 
-/* Apply the admin's saved catalogue / sale / payment overrides over
-   the sample data in catalog.js (runs once, before first render). */
+/* ---- admin users (multiple logins, roles) ---- */
+function adminUsers() {
+  const saved = loadDemo(ADMIN_KEYS.users, null);
+  if (Array.isArray(saved) && saved.length) return saved;
+  /* migrate a credential the owner set in the older panel version */
+  const legacy = loadDemo(ADMIN_KEYS.cred, null);
+  if (legacy && legacy.user && legacy.pass) {
+    return [{ id: "adm-1", name: "Main Admin", user: legacy.user,
+              pass: legacy.pass, role: "super", active: true,
+              createdAt: null, lastLoginAt: null }];
+  }
+  return []; /* no admin yet — first visit shows the setup form */
+}
+function hasAdminUsers() { return adminUsers().length > 0; }
+/* First-run setup: the owner creates their own super-admin login.
+   No default username or password ships with the site. */
+function createFirstAdmin(name, username, password) {
+  if (hasAdminUsers()) return null;
+  const user = { id: "adm-" + Date.now().toString(36),
+                 name: String(name || "").trim() || "Main Admin",
+                 user: String(username || "").trim(), pass: password,
+                 role: "super", active: true,
+                 createdAt: new Date().toISOString(),
+                 lastLoginAt: new Date().toISOString() };
+  if (!user.user || !password || password.length < 4) return null;
+  saveAdminUsers([user]);
+  saveDemo(ADMIN_KEYS.session, user.user);
+  return user;
+}
+function saveAdminUsers(list) { saveDemo(ADMIN_KEYS.users, list); }
+function currentAdmin() {
+  const sessionUser = loadDemo(ADMIN_KEYS.session, "");
+  if (!sessionUser) return null;
+  return adminUsers().find(u => u.user === sessionUser && u.active) || null;
+}
+function adminLoggedIn() { return !!currentAdmin(); }
+function setAdminSession(on, username) {
+  saveDemo(ADMIN_KEYS.session, on ? (username || (currentAdmin() || {}).user || "") : "");
+}
+/* Returns the admin user on success (and starts the session). */
+function adminLogin(username, password) {
+  const list = adminUsers();
+  const found = list.find(u => u.user === String(username || "").trim()
+    && u.pass === password && u.active);
+  if (!found) return null;
+  found.lastLoginAt = new Date().toISOString();
+  saveAdminUsers(list);
+  saveDemo(ADMIN_KEYS.session, found.user);
+  return found;
+}
+/* Back-compat helpers (Settings → change my login). */
+function adminCred() {
+  const me = currentAdmin() || adminUsers()[0];
+  return me ? { user: me.user, pass: me.pass } : { user: "", pass: "" };
+}
+function saveAdminCred(cred) {
+  const list = adminUsers();
+  const me = currentAdmin();
+  const target = list.find(u => me && u.id === me.id) || list[0];
+  if (!target) return;
+  target.user = cred.user;
+  target.pass = cred.pass;
+  saveAdminUsers(list);
+  saveDemo(ADMIN_KEYS.session, target.user);
+}
+/* Which panel sections each role may open. Editors run the shop
+   day-to-day (orders, products, categories, sale); Site Edit,
+   Admin Users and Settings stay with admins. */
+function adminCan(section) {
+  const me = currentAdmin();
+  if (!me) return false;
+  if (me.role === "super" || me.role === "admin") return true;
+  return ["dashboard", "orders", "products", "productEdit",
+          "categories", "categoryEdit", "sale"].includes(section);
+}
+
+/* ---- categories ---- */
+function sortedCategories() {
+  return CATEGORIES.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0));
+}
+/* Rebuild the storefront filter list + category labels (EN/বাংলা)
+   from the admin-managed categories. */
+function syncCats() {
+  const active = sortedCategories().filter(c => c.active);
+  CATS.length = 0;
+  CATS.push("all");
+  active.forEach(c => CATS.push(c.id));
+  CATEGORIES.forEach(c => {
+    STR.en.cats[c.id] = c.en;
+    STR.bn.cats[c.id] = c.bn || c.en;
+  });
+}
+function catLabel(t, id) {
+  if (t && t.cats && t.cats[id]) return t.cats[id];
+  const c = CATEGORIES.find(x => x.id === id);
+  return c ? c.en : id;
+}
+function slugify(text) {
+  const slug = String(text || "").toLowerCase().trim()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug || "cat-" + Date.now().toString(36);
+}
+
+/* ---- site-edit assets (uploaded logo) ---- */
+const SITE_ASSETS = { logo: "", logoFull: "" };
+
+/* Apply the admin's saved catalogue / categories / site texts /
+   sale / payment overrides over the sample data (runs once,
+   before first render). */
 (function applyAdminOverrides() {
   const saved = loadDemo(ADMIN_KEYS.catalog, null);
-  if (!saved) return;
-  if (Array.isArray(saved.products) && saved.products.length) {
-    PRODUCTS.length = 0;
-    saved.products.forEach(p => PRODUCTS.push(p));
+  if (saved) {
+    if (Array.isArray(saved.products) && saved.products.length) {
+      PRODUCTS.length = 0;
+      saved.products.forEach(p => PRODUCTS.push(p));
+    }
+    if (Array.isArray(saved.categories) && saved.categories.length) {
+      CATEGORIES.length = 0;
+      saved.categories.forEach(c => CATEGORIES.push(c));
+    }
+    if (saved.sale && typeof saved.sale === "object") Object.assign(SALE, saved.sale);
+    if (saved.payments && typeof saved.payments === "object") {
+      Object.keys(saved.payments).forEach(k => {
+        if (PAYMENT_CONFIG[k]) PAYMENT_CONFIG[k].number = saved.payments[k];
+      });
+    }
+    if (saved.site && typeof saved.site === "object") {
+      ["en", "bn"].forEach(lang => {
+        const patch = saved.site[lang];
+        if (!patch || typeof patch !== "object") return;
+        Object.keys(patch).forEach(k => {
+          /* never overwrite the function-valued strings */
+          if (typeof STR[lang][k] !== "function") STR[lang][k] = patch[k];
+        });
+      });
+    }
+    if (saved.serials && typeof saved.serials === "object") {
+      Object.keys(SAMPLE_SERIALS).forEach(k => delete SAMPLE_SERIALS[k]);
+      Object.assign(SAMPLE_SERIALS, saved.serials);
+    }
+    if (saved.assets && typeof saved.assets === "object") {
+      SITE_ASSETS.logo = saved.assets.logo || "";
+      SITE_ASSETS.logoFull = saved.assets.logoFull || "";
+    }
   }
-  if (saved.sale && typeof saved.sale === "object") Object.assign(SALE, saved.sale);
-  if (saved.payments && typeof saved.payments === "object") {
-    Object.keys(saved.payments).forEach(k => {
-      if (PAYMENT_CONFIG[k]) PAYMENT_CONFIG[k].number = saved.payments[k];
-    });
-  }
+  syncCats();
 })();
-/* Save the admin's current catalogue / sale / payment numbers so
-   they survive a reload and show on the storefront. */
-function persistAdminCatalog() {
+/* The site texts exactly as Site Edit last saved them (so the form
+   opens with the admin's words, not the sample defaults). */
+function savedSiteTexts() {
+  const saved = loadDemo(ADMIN_KEYS.catalog, null);
+  return saved && saved.site ? saved.site : { en: {}, bn: {} };
+}
+/* Save everything the admin controls so it survives a reload and
+   shows on the storefront. Returns false when the browser storage
+   is full (too many / too large uploaded photos) so the panel can
+   warn instead of silently losing the edit. */
+function persistAdminCatalog(siteTexts) {
   const payments = {};
   Object.keys(PAYMENT_CONFIG).forEach(k => { payments[k] = PAYMENT_CONFIG[k].number; });
-  saveDemo(ADMIN_KEYS.catalog, {
+  const previous = loadDemo(ADMIN_KEYS.catalog, {}) || {};
+  return saveDemo(ADMIN_KEYS.catalog, {
     products: PRODUCTS,
+    categories: CATEGORIES,
     sale: { active: SALE.active, label: SALE.label, offers: SALE.offers, endsAt: SALE.endsAt },
-    payments
+    payments,
+    site: siteTexts || previous.site || { en: {}, bn: {} },
+    serials: SAMPLE_SERIALS,
+    assets: { logo: SITE_ASSETS.logo, logoFull: SITE_ASSETS.logoFull }
   });
 }
 function clearAdminCatalog() {
@@ -91,4 +236,79 @@ function clearAdminCatalog() {
 function visibleProducts() {
   const list = PRODUCTS.filter(p => !p.hidden);
   return list.length ? list : PRODUCTS.slice(0, 1);
+}
+
+/* ---------------- image compression ----------------
+   Every photo the admin uploads is compressed in the browser
+   BEFORE it is saved: resized to at most `maxDim` px on the long
+   side and re-encoded as WebP (JPEG fallback), stepping the
+   quality — then the size — down until it fits `targetKB`.
+   A 4–8 MB phone photo becomes roughly 100–180 KB, so the
+   hosting storage does not fill up. The PHP backend does the
+   same on the server (GD) for uploads that reach it directly:
+   see compressUploadedImage() in assets/backend/api.php. */
+function formatBytes(bytes) {
+  if (!bytes && bytes !== 0) return "—";
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " KB";
+  return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+}
+function compressImageFile(file, options) {
+  const opts = Object.assign({ maxDim: 1200, targetKB: 180, keepAlpha: false }, options || {});
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\//.test(file.type)) {
+      reject(new Error("not-image"));
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const origW = img.naturalWidth, origH = img.naturalHeight;
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+      const encode = (w, h, quality, type) => new Promise(res => {
+        canvas.width = w; canvas.height = h;
+        ctx.clearRect(0, 0, w, h);
+        if (type === "image/jpeg") { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h); }
+        ctx.drawImage(img, 0, 0, w, h);
+        if (canvas.toBlob) canvas.toBlob(res, type, quality);
+        else res(null);
+      });
+      (async () => {
+        let scale = Math.min(1, opts.maxDim / Math.max(origW, origH));
+        let blob = null, w = 0, h = 0, type = "image/webp";
+        for (let round = 0; round < 5; round++) {
+          w = Math.max(1, Math.round(origW * scale));
+          h = Math.max(1, Math.round(origH * scale));
+          for (const q of [0.85, 0.78, 0.7, 0.62, 0.54, 0.46]) {
+            blob = await encode(w, h, q, type);
+            if (blob && blob.type !== "image/webp" && !opts.keepAlpha) {
+              /* browser cannot write WebP — fall back to JPEG */
+              type = "image/jpeg";
+              blob = await encode(w, h, q, type);
+            }
+            if (blob && blob.size <= opts.targetKB * 1024) break;
+          }
+          if (blob && blob.size <= opts.targetKB * 1024) break;
+          scale *= 0.82; /* still too heavy — shrink and retry */
+        }
+        if (!blob) { reject(new Error("compress-failed")); return; }
+        const reader = new FileReader();
+        reader.onload = () => resolve({
+          dataUrl: reader.result,
+          originalSize: file.size,
+          compressedSize: blob.size,
+          savedPct: file.size ? Math.max(0, Math.round((1 - blob.size / file.size) * 100)) : 0,
+          origWidth: origW, origHeight: origH,
+          width: w, height: h,
+          type: blob.type || type
+        });
+        reader.onerror = () => reject(new Error("read-failed"));
+        reader.readAsDataURL(blob);
+      })().catch(reject);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("load-failed")); };
+    img.src = url;
+  });
 }

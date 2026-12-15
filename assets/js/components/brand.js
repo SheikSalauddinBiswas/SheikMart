@@ -49,14 +49,15 @@ function useTheme() {
 }
 function LogoMark({ variant }) {
   const theme = useTheme();
-  const src = (variant === "onDark" || theme !== "light")
-    ? "assets/img/logo/logo-sm-dark.webp" : "assets/img/logo/logo-sm.webp";
+  /* A logo uploaded in Admin → Site Edit replaces the built-in mark. */
+  const src = SITE_ASSETS.logo || ((variant === "onDark" || theme !== "light")
+    ? "assets/img/logo/logo-sm-dark.webp" : "assets/img/logo/logo-sm.webp");
   return html`<img className="brand-mark" src=${src} alt="" width="168" height="129" decoding="async" />`;
 }
 function LogoFull() {
   const theme = useTheme();
-  const src = theme !== "light"
-    ? "assets/img/logo/logo-full-dark.webp" : "assets/img/logo/logo-full.webp";
+  const src = SITE_ASSETS.logoFull || SITE_ASSETS.logo || (theme !== "light"
+    ? "assets/img/logo/logo-full-dark.webp" : "assets/img/logo/logo-full.webp");
   return html`<img className="foot-logo" src=${src} width="416" height="336" loading="lazy" decoding="async"
     alt="SheikMart — Premium Gadgets, Chattogram" />`;
 }
@@ -179,7 +180,7 @@ function Nav({ t, lang, setLang, theme, toggleTheme, bagCount, onBag, onSearch, 
           <span className="mono right">${t.topR}</span>
         </div></div>`}
     <header className="nav"><div className="wrap">
-      <a className="brand" href="#top" onClick=${onHome} aria-label=${t.homeLabel}><${LogoMark} /><span className="brand-word">Sheik<b>Mart</b></span></a>
+      <a className="brand" href="#top" onClick=${onHome} aria-label=${t.homeLabel}><${LogoMark} /><span className="brand-word">${t.brandA}<b>${t.brandB}</b></span></a>
       <nav className="nav-links">
         <a href="#collection" onClick=${e => onSection(e, "collection")}>${t.nav[0]}</a>
         ${saleLive && html`<a className=${"nav-sale" + (page === "sale" ? " on" : "")}

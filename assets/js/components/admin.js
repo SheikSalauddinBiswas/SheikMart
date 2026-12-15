@@ -2,29 +2,44 @@
 /* SheikMart — admin panel. Opens ONLY from the address bar:
    sheikmart.cu.ma/admin (or #admin). There is deliberately no
    button or link to it anywhere on the storefront.
-   Demo login: admin / admin (change it in Settings — the new
-   credential is kept in this browser). Dashboard, orders (with
-   TrxID verification), products, sale, users and settings all
-   work on the same demo store the storefront uses, so edits made
-   here really show on the site. PHP phase: POST /api/admin/login
-   + /api/admin/* endpoints replace the local store; UI unchanged. */
+   First visit asks the owner to create their admin login
+   (no shipped default password). Sections: Dashboard, Orders & Sales,
+   Products (add / edit opens its own page, with photo upload that
+   is compressed before saving), Categories, Sale & Offers,
+   Site Edit (every storefront text EN + বাংলা, logo, serials),
+   Users, Admin Users (several admin logins with roles) and
+   Settings (payment numbers, database / PHP backend, demo data).
+   Everything works on the same demo store the storefront uses, so
+   edits made here really show on the site. PHP/MySQL phase:
+   assets/backend/api.php + sheikmart_database.sql replace the
+   local store; this UI stays unchanged. */
 
 const ADM_STR = {
   en: {
     panel: "Admin panel", loginH: "Welcome back", loginP: "Log in to manage SheikMart — sales, products, users, everything.",
     username: "Username", password: "Password", loginBtn: "Log in to admin",
     wrongCred: "Wrong username or password. Please try again.",
-    demoHint: "Demo login — user", demoHint2: "password", demoHint3: "Change it later in Settings.",
+    setupH: "Create your admin login",
+    setupP: "First time here — create the main (super admin) account with your own name, username and password. You can add more admin users later inside the panel.",
+    setupBtn: "Create admin account & enter",
+    setupNote: "Choose a password only you know. It is kept in this browser in demo mode; with the PHP/MySQL backend it is stored hashed on the server.",
     backStore: "← Back to the store", viewStore: "View store", logout: "Log out",
     showPass: "Show password", hidePass: "Hide password",
     nav: { dashboard: "Dashboard", orders: "Orders & Sales", products: "Products",
-           sale: "Sale & Offers", users: "Users", settings: "Settings" },
+           categories: "Categories", sale: "Sale & Offers", site: "Site Edit",
+           users: "Users", adminUsers: "Admin Users", settings: "Settings",
+           productEdit: "Product", categoryEdit: "Category" },
     sub: { dashboard: "The whole shop at a glance — sales, payments waiting, stock.",
            orders: "Every order, its TrxID and payment — verify, confirm, deliver.",
-           products: "Prices, stock and visibility — changes show on the storefront.",
+           products: "Add or edit a gadget on its own page — photo, category, price, stock.",
+           categories: "Group gadgets category-wise — add, rename, reorder, hide.",
            sale: "The sale bar above the navbar and the sale page, controlled from here.",
+           site: "Edit the whole site A to Z — every text in English and বাংলা, logo, contact, serials.",
            users: "Everyone who created an account or ordered, by mobile number.",
-           settings: "Payment numbers, admin login and demo data." },
+           adminUsers: "Who can log in to this panel — add admin users with their own name and password.",
+           settings: "Payment numbers, your login, the MySQL database and demo data.",
+           productEdit: "Fill in the details and upload the photo — it is compressed automatically.",
+           categoryEdit: "Category name in English and বাংলা, order and visibility." },
     totalSales: "Total sales", todaySales: "Sales today", ordersWord: "Orders",
     pendingVerify: "Payments to verify", dueTotal: "Due on delivery",
     collected: "Collected (verified)", usersWord: "Users", productsWord: "Products live",
@@ -82,23 +97,107 @@ const ADM_STR = {
     danger: "Demo data", dangerSub: "Reset the catalogue, sale and payment numbers back to the sample defaults, or clear demo orders and users.",
     resetCatalog: "Reset catalogue & sale to defaults", resetDemo: "Clear demo orders & users",
     sureReset: "Tap again to confirm", resetting: "Resetting…",
+    backToProducts: "← Back to products", backToCategories: "← Back to categories",
+    addProductPage: "Add a new product", editProductPage: "Edit product",
+    basicInfo: "Basic information", priceStock: "Price & stock",
+    photoH: "Product photo", photoSub: "Upload a photo — it is resized and compressed automatically before saving, so hosting storage stays small. The watermark grid is added over it on the site.",
+    uploadPhoto: "Upload photo", replacePhoto: "Replace photo", removePhoto: "Remove",
+    dropPhoto: "Tap to choose a photo, or drop it here",
+    dropPhotoSub: "JPG, PNG or WebP — big phone photos are fine, they shrink automatically.",
+    compressing: "Compressing photo…", compressed: "Compressed",
+    originalWord: "Original", savedWord: "saved",
+    photoTooBig: "That file is not an image. Please choose a JPG, PNG or WebP photo.",
+    compressFailed: "The photo could not be compressed. Please try another photo.",
+    galleryH: "More photos (optional)", gallerySub: "Up to 4 extra photos, each compressed the same way. They appear in the product window.",
+    addGallery: "＋ Add photos",
+    descH: "Description", specsH: "Specifications", specsSub: "Shown in the product window, e.g. Camera — 4K/100fps.",
+    specKey: "Name", specVal: "Value", addRow: "＋ Add row",
+    finishesH: "Finishes / colours", finishName: "Finish name",
+    variantsH: "Variants", variantName: "Variant name", variantExtra: "Extra price (৳)",
+    chipEn: "Hero chip (English, two short lines)", chipBn: "Hero chip (বাংলা)",
+    fSku: "SKU / code (optional)", fHue: "Accent colour", fFit: "Photo fit",
+    fitContain: "Whole gadget visible", fitCover: "Fill the frame",
+    fHidden: "Hide from the storefront", fHiddenSub: "Hidden gadgets stay in the panel but leave the site.",
+    newCategoryQuick: "＋ New category", catNameEn: "Category name (English)",
+    catNameBn: "Category name (বাংলা)", createCategory: "Create category",
+    categoryCreated: "Category created and selected",
+    needCatName: "Please give the category an English name.",
+    searchProducts: "Search product, brand or category…",
+    allCats: "All categories",
+    storageFull: "Browser storage is full — the edit could not be saved. Remove a large photo or reset demo data in Settings.",
+    addCategory: "＋ Add category", editCategoryPage: "Edit category",
+    addCategoryPage: "Add a new category",
+    categoriesSub: "Products are filed category-wise. The order below is the order of the filter buttons on the site.",
+    catProducts: "products", catVisible: "Visible on site", catHiddenTag: "Hidden",
+    fSort: "Order (1 = first)", fCatActive: "Show on the storefront",
+    fCatActiveSub: "Hidden categories keep their products but leave the filter buttons.",
+    categorySaved: "Category saved", categoryDeleted: "Category deleted",
+    catInUse: "This category still has products — move them to another category first.",
+    catLastOne: "At least one category must stay.",
+    noCategories: "No categories yet", noCategoriesP: "Add your first category, then file products under it.",
+    siteTabs: { general: "Header & general", hero: "Hero", collection: "Collection",
+                authenticity: "Authenticity", services: "Services",
+                salePage: "Sale page", footer: "Footer & contact", serials: "Serials" },
+    siteSave: "Save site changes", siteSaved: "Site updated — open the store to see it",
+    siteReset: "Reset all site texts to defaults",
+    siteNote: "Every text on the storefront lives here, in English and বাংলা side by side. Save, then View store to check. Products, categories, sale and payment numbers have their own sections.",
+    enWord: "English", bnWord: "বাংলা",
+    logoH: "Logo", logoSub: "Upload a new logo — it is compressed automatically and replaces the mark in the navbar, footer and panel. A transparent PNG or WebP looks best.",
+    uploadLogo: "Upload logo", removeLogo: "Use built-in logo", logoSaved: "Logo updated",
+    serialsH: "Serial checker", serialsSub: "Serials customers can verify in the Authenticity section. One per row: serial, then what it belongs to.",
+    serialWord: "Serial", serialDevice: "Device", addSerial: "＋ Add serial",
+    marqueeHint: "One item per line — they scroll in the strip under the hero.",
+    addAdminUser: "＋ Add admin user", adminUsersSub: "Each person logs in with their own username and password. Editors can run orders, products, categories and sale; admins can also edit the site, settings and admin users.",
+    fFullName: "Full name", fRole: "Role",
+    roles: { super: "Super admin", admin: "Admin", editor: "Editor" },
+    roleDesc: { super: "Everything, including admin users", admin: "Everything, including admin users",
+                editor: "Orders, products, categories, sale" },
+    youWord: "You", activeWord: "Active", inactiveWord: "Inactive",
+    lastLogin: "Last login", neverWord: "never",
+    resetPass: "Reset password", newPassFor: "New password",
+    adminUserAdded: "Admin user added — they can log in now",
+    adminUserSaved: "Admin user saved", adminUserDeleted: "Admin user deleted",
+    needAdminFields: "Please give a name, a username and a password of at least 4 characters.",
+    userTaken: "That username is already taken. Choose another one.",
+    cannotDeleteSelf: "You cannot delete or deactivate your own login.",
+    cannotDeleteLastSuper: "At least one active super admin must remain.",
+    deactivate: "Deactivate", activate: "Activate",
+    dbH: "Database & PHP backend (MySQL)",
+    dbSub: "The full MySQL database and PHP API are ready in the site files. Create a database in your hosting panel, import the SQL file, put the database name / user / password into assets/backend/config.php — then the panel data lives on the server for every visitor.",
+    dbDownloadSql: "Download database (SQL)", dbReadme: "Setup guide (README)",
+    dbApiFile: "PHP API file", dbHealth: "Test backend connection",
+    dbChecking: "Checking…",
+    dbOk: "Backend is connected — the PHP API answered.",
+    dbNotYet: "Backend not connected yet (this is the demo panel). Upload the site to PHP hosting and finish the setup guide, then test again.",
+    dbTables: "Tables ready in the schema",
+    moreWord: "More", menuWord: "Menu",
     demoNote: "Demo panel: everything is saved in this browser only, so the storefront on this device reflects your edits. With the PHP backend, the same panel will control the live site for every visitor."
   },
   bn: {
     panel: "অ্যাডমিন প্যানেল", loginH: "আবার স্বাগতম", loginP: "SheikMart পরিচালনা করতে লগইন করুন — সেলস, প্রোডাক্ট, ইউজার, সবকিছু।",
     username: "ইউজারনেম", password: "পাসওয়ার্ড", loginBtn: "অ্যাডমিনে লগইন করুন",
     wrongCred: "ইউজারনেম বা পাসওয়ার্ড ভুল। আবার চেষ্টা করুন।",
-    demoHint: "ডেমো লগইন — ইউজার", demoHint2: "পাসওয়ার্ড", demoHint3: "পরে Settings থেকে বদলে নিন।",
+    setupH: "আপনার অ্যাডমিন লগইন তৈরি করুন",
+    setupP: "প্রথমবার এসেছেন — নিজের নাম, ইউজারনেম আর পাসওয়ার্ড দিয়ে মূল (সুপার অ্যাডমিন) অ্যাকাউন্ট তৈরি করুন। পরে প্যানেলের ভেতর থেকে আরও অ্যাডমিন ইউজার যোগ করতে পারবেন।",
+    setupBtn: "অ্যাডমিন অ্যাকাউন্ট তৈরি করে ঢুকুন",
+    setupNote: "শুধু আপনার জানা পাসওয়ার্ড দিন। ডেমো mode-এ এটি এই ব্রাউজারে থাকে; PHP/MySQL backend এলে সার্ভারে hash করে সংরক্ষিত হবে।",
     backStore: "← স্টোরে ফিরুন", viewStore: "স্টোর দেখুন", logout: "লগ আউট",
     showPass: "পাসওয়ার্ড দেখুন", hidePass: "পাসওয়ার্ড লুকান",
     nav: { dashboard: "ড্যাশবোর্ড", orders: "অর্ডার ও সেলস", products: "প্রোডাক্ট",
-           sale: "সেল ও অফার", users: "ইউজার", settings: "সেটিংস" },
+           categories: "ক্যাটাগরি", sale: "সেল ও অফার", site: "সাইট এডিট",
+           users: "ইউজার", adminUsers: "অ্যাডমিন ইউজার", settings: "সেটিংস",
+           productEdit: "প্রোডাক্ট", categoryEdit: "ক্যাটাগরি" },
     sub: { dashboard: "পুরো দোকান এক নজরে — সেলস, যাচাই বাকি পেমেন্ট, স্টক।",
            orders: "প্রতিটি অর্ডার, তার TrxID ও পেমেন্ট — যাচাই, নিশ্চিত, ডেলিভারি।",
-           products: "দাম, স্টক আর দৃশ্যমানতা — বদলালেই স্টোরফ্রন্টে দেখা যাবে।",
+           products: "নতুন পেজে গ্যাজেট যোগ বা এডিট করুন — ছবি, ক্যাটাগরি, দাম, স্টক।",
+           categories: "ক্যাটাগরি অনুযায়ী গ্যাজেট সাজান — যোগ, নাম বদল, ক্রম, লুকানো।",
            sale: "Navbar-এর উপরের সেল বার আর সেল পেজ — এখান থেকে নিয়ন্ত্রণ করুন।",
+           site: "পুরো সাইট A থেকে Z এডিট করুন — English ও বাংলার সব লেখা, লোগো, যোগাযোগ, সিরিয়াল।",
            users: "মোবাইল নম্বর অনুযায়ী অ্যাকাউন্ট খোলা বা অর্ডার করা সবাই।",
-           settings: "পেমেন্ট নম্বর, অ্যাডমিন লগইন আর ডেমো ডেটা।" },
+           adminUsers: "কারা এই প্যানেলে লগইন করতে পারবেন — নিজের নাম ও পাসওয়ার্ড দিয়ে অ্যাডমিন ইউজার যোগ করুন।",
+           settings: "পেমেন্ট নম্বর, আপনার লগইন, MySQL ডেটাবেস আর ডেমো ডেটা।",
+           productEdit: "বিবরণ দিন আর ছবি আপলোড করুন — ছবি নিজে থেকেই compress হয়ে ছোট হবে।",
+           categoryEdit: "English ও বাংলায় ক্যাটাগরির নাম, ক্রম আর দৃশ্যমানতা।" },
     totalSales: "মোট সেলস", todaySales: "আজকের সেলস", ordersWord: "অর্ডার",
     pendingVerify: "যাচাই বাকি পেমেন্ট", dueTotal: "ডেলিভারির সময় বকেয়া",
     collected: "সংগৃহীত (যাচাইকৃত)", usersWord: "ইউজার", productsWord: "লাইভ প্রোডাক্ট",
@@ -156,6 +255,80 @@ const ADM_STR = {
     danger: "ডেমো ডেটা", dangerSub: "ক্যাটালগ, সেল আর পেমেন্ট নম্বর নমুনা ডিফল্টে ফিরিয়ে নিন, অথবা ডেমো অর্ডার ও ইউজার মুছে ফেলুন।",
     resetCatalog: "ক্যাটালগ ও সেল ডিফল্টে ফেরান", resetDemo: "ডেমো অর্ডার ও ইউজার মুছুন",
     sureReset: "নিশ্চিত করতে আবার চাপুন", resetting: "রিসেট হচ্ছে…",
+    backToProducts: "← প্রোডাক্টে ফিরুন", backToCategories: "← ক্যাটাগরিতে ফিরুন",
+    addProductPage: "নতুন প্রোডাক্ট যোগ করুন", editProductPage: "প্রোডাক্ট এডিট করুন",
+    basicInfo: "মূল তথ্য", priceStock: "দাম ও স্টক",
+    photoH: "প্রোডাক্টের ছবি", photoSub: "ছবি আপলোড করুন — সংরক্ষণের আগে নিজে থেকেই resize ও compress হয়ে ছোট হবে, তাই হোস্টিংয়ের জায়গা কম লাগবে। সাইটে ছবির উপর watermark grid বসবে।",
+    uploadPhoto: "ছবি আপলোড করুন", replacePhoto: "ছবি বদলান", removePhoto: "বাদ দিন",
+    dropPhoto: "ছবি বেছে নিতে চাপুন, অথবা এখানে drop করুন",
+    dropPhotoSub: "JPG, PNG বা WebP — বড় ফোনের ছবিও চলবে, নিজে থেকেই ছোট হয়ে যাবে।",
+    compressing: "ছবি compress হচ্ছে…", compressed: "Compress হয়েছে",
+    originalWord: "আসল", savedWord: "সাশ্রয়",
+    photoTooBig: "এটি ছবির ফাইল নয়। JPG, PNG বা WebP ছবি বেছে নিন।",
+    compressFailed: "ছবিটি compress করা যায়নি। অন্য ছবি দিয়ে চেষ্টা করুন।",
+    galleryH: "আরও ছবি (ঐচ্ছিক)", gallerySub: "সর্বোচ্চ ৪টি বাড়তি ছবি, প্রতিটিই একইভাবে compress হবে। প্রোডাক্টের window-তে দেখা যাবে।",
+    addGallery: "＋ ছবি যোগ করুন",
+    descH: "বিবরণ", specsH: "স্পেসিফিকেশন", specsSub: "প্রোডাক্টের window-তে দেখায়, যেমন Camera — 4K/100fps।",
+    specKey: "নাম", specVal: "মান", addRow: "＋ সারি যোগ করুন",
+    finishesH: "ফিনিশ / রঙ", finishName: "ফিনিশের নাম",
+    variantsH: "ভ্যারিয়েন্ট", variantName: "ভ্যারিয়েন্টের নাম", variantExtra: "বাড়তি দাম (৳)",
+    chipEn: "Hero chip (English, ছোট দুটি লাইন)", chipBn: "Hero chip (বাংলা)",
+    fSku: "SKU / কোড (ঐচ্ছিক)", fHue: "Accent রঙ", fFit: "ছবির fit",
+    fitContain: "পুরো গ্যাজেট দেখা যাবে", fitCover: "ফ্রেম ভরে যাবে",
+    fHidden: "স্টোরফ্রন্ট থেকে লুকান", fHiddenSub: "লুকানো গ্যাজেট প্যানেলে থাকবে, কিন্তু সাইটে দেখা যাবে না।",
+    newCategoryQuick: "＋ নতুন ক্যাটাগরি", catNameEn: "ক্যাটাগরির নাম (English)",
+    catNameBn: "ক্যাটাগরির নাম (বাংলা)", createCategory: "ক্যাটাগরি তৈরি করুন",
+    categoryCreated: "ক্যাটাগরি তৈরি হয়ে বেছে নেওয়া হয়েছে",
+    needCatName: "ক্যাটাগরির English নাম দিন।",
+    searchProducts: "প্রোডাক্ট, ব্র্যান্ড বা ক্যাটাগরি খুঁজুন…",
+    allCats: "সব ক্যাটাগরি",
+    storageFull: "ব্রাউজারের জায়গা ভরে গেছে — পরিবর্তন সংরক্ষণ করা যায়নি। বড় ছবি বাদ দিন অথবা Settings থেকে ডেমো ডেটা reset করুন।",
+    addCategory: "＋ ক্যাটাগরি যোগ করুন", editCategoryPage: "ক্যাটাগরি এডিট করুন",
+    addCategoryPage: "নতুন ক্যাটাগরি যোগ করুন",
+    categoriesSub: "প্রোডাক্ট ক্যাটাগরি অনুযায়ী সাজানো থাকে। নিচের ক্রমই সাইটের filter বাটনের ক্রম।",
+    catProducts: "টি প্রোডাক্ট", catVisible: "সাইটে দেখা যাচ্ছে", catHiddenTag: "লুকানো",
+    fSort: "ক্রম (১ = প্রথমে)", fCatActive: "স্টোরফ্রন্টে দেখান",
+    fCatActiveSub: "লুকানো ক্যাটাগরির প্রোডাক্ট থাকবে, কিন্তু filter বাটনে আসবে না।",
+    categorySaved: "ক্যাটাগরি সংরক্ষিত হয়েছে", categoryDeleted: "ক্যাটাগরি মুছে ফেলা হয়েছে",
+    catInUse: "এই ক্যাটাগরিতে এখনো প্রোডাক্ট আছে — আগে সেগুলো অন্য ক্যাটাগরিতে সরান।",
+    catLastOne: "অন্তত একটি ক্যাটাগরি থাকতেই হবে।",
+    noCategories: "এখনো কোনো ক্যাটাগরি নেই", noCategoriesP: "প্রথম ক্যাটাগরি যোগ করুন, তারপর তার অধীনে প্রোডাক্ট রাখুন।",
+    siteTabs: { general: "Header ও সাধারণ", hero: "Hero", collection: "কালেকশন",
+                authenticity: "অথেনটিসিটি", services: "সার্ভিস",
+                salePage: "সেল পেজ", footer: "Footer ও যোগাযোগ", serials: "সিরিয়াল" },
+    siteSave: "সাইটের পরিবর্তন সংরক্ষণ করুন", siteSaved: "সাইট আপডেট হয়েছে — স্টোর খুলে দেখুন",
+    siteReset: "সব সাইটের লেখা ডিফল্টে ফেরান",
+    siteNote: "স্টোরফ্রন্টের প্রতিটি লেখা এখানে আছে, English ও বাংলা পাশাপাশি। সংরক্ষণ করে View store-এ দেখে নিন। প্রোডাক্ট, ক্যাটাগরি, সেল আর পেমেন্ট নম্বরের আলাদা সেকশন আছে।",
+    enWord: "English", bnWord: "বাংলা",
+    logoH: "লোগো", logoSub: "নতুন লোগো আপলোড করুন — নিজে থেকেই compress হবে এবং navbar, footer ও প্যানেলের লোগো বদলে যাবে। Transparent PNG বা WebP সবচেয়ে ভালো দেখায়।",
+    uploadLogo: "লোগো আপলোড করুন", removeLogo: "আগের লোগো ব্যবহার করুন", logoSaved: "লোগো আপডেট হয়েছে",
+    serialsH: "সিরিয়াল যাচাই", serialsSub: "অথেনটিসিটি সেকশনে কাস্টমার যেসব সিরিয়াল যাচাই করতে পারবেন। প্রতি সারিতে সিরিয়াল ও সেটি কোন ডিভাইসের।",
+    serialWord: "সিরিয়াল", serialDevice: "ডিভাইস", addSerial: "＋ সিরিয়াল যোগ করুন",
+    marqueeHint: "প্রতি লাইনে একটি — hero-র নিচের strip-এ ঘুরে ঘুরে দেখায়।",
+    addAdminUser: "＋ অ্যাডমিন ইউজার যোগ করুন", adminUsersSub: "প্রত্যেকে নিজের ইউজারনেম ও পাসওয়ার্ড দিয়ে লগইন করবেন। Editor-রা অর্ডার, প্রোডাক্ট, ক্যাটাগরি ও সেল চালাতে পারবেন; Admin-রা সাইট এডিট, সেটিংস ও অ্যাডমিন ইউজারও পারবেন।",
+    fFullName: "পুরো নাম", fRole: "ভূমিকা (Role)",
+    roles: { super: "সুপার অ্যাডমিন", admin: "অ্যাডমিন", editor: "Editor" },
+    roleDesc: { super: "সবকিছু, অ্যাডমিন ইউজারসহ", admin: "সবকিছু, অ্যাডমিন ইউজারসহ",
+                editor: "অর্ডার, প্রোডাক্ট, ক্যাটাগরি, সেল" },
+    youWord: "আপনি", activeWord: "সক্রিয়", inactiveWord: "নিষ্ক্রিয়",
+    lastLogin: "শেষ লগইন", neverWord: "কখনো নয়",
+    resetPass: "পাসওয়ার্ড reset করুন", newPassFor: "নতুন পাসওয়ার্ড",
+    adminUserAdded: "অ্যাডমিন ইউজার যোগ হয়েছে — এখন লগইন করতে পারবেন",
+    adminUserSaved: "অ্যাডমিন ইউজার সংরক্ষিত হয়েছে", adminUserDeleted: "অ্যাডমিন ইউজার মুছে ফেলা হয়েছে",
+    needAdminFields: "নাম, ইউজারনেম আর অন্তত ৪ অক্ষরের পাসওয়ার্ড দিন।",
+    userTaken: "এই ইউজারনেম ইতিমধ্যে আছে। অন্য একটি বেছে নিন।",
+    cannotDeleteSelf: "নিজের লগইন মুছতে বা নিষ্ক্রিয় করতে পারবেন না।",
+    cannotDeleteLastSuper: "অন্তত একজন সক্রিয় সুপার অ্যাডমিন থাকতেই হবে।",
+    deactivate: "নিষ্ক্রিয় করুন", activate: "সক্রিয় করুন",
+    dbH: "ডেটাবেস ও PHP ব্যাকএন্ড (MySQL)",
+    dbSub: "সম্পূর্ণ MySQL ডেটাবেস আর PHP API সাইটের ফাইলের মধ্যেই তৈরি আছে। হোস্টিং প্যানেলে ডেটাবেস তৈরি করে SQL ফাইল import করুন, তারপর assets/backend/config.php-তে ডেটাবেসের নাম / ইউজার / পাসওয়ার্ড বসান — তাহলেই প্যানেলের ডেটা সার্ভারে থাকবে, সব ভিজিটরের জন্য।",
+    dbDownloadSql: "ডেটাবেস ডাউনলোড করুন (SQL)", dbReadme: "সেটআপ গাইড (README)",
+    dbApiFile: "PHP API ফাইল", dbHealth: "ব্যাকএন্ড সংযোগ পরীক্ষা করুন",
+    dbChecking: "পরীক্ষা হচ্ছে…",
+    dbOk: "ব্যাকএন্ড সংযুক্ত আছে — PHP API সাড়া দিয়েছে।",
+    dbNotYet: "ব্যাকএন্ড এখনো সংযুক্ত নয় (এটি ডেমো প্যানেল)। PHP হোস্টিংয়ে সাইট upload করে সেটআপ গাইড শেষ করুন, তারপর আবার পরীক্ষা করুন।",
+    dbTables: "Schema-তে তৈরি table-গুলো",
+    moreWord: "আরও", menuWord: "মেনু",
     demoNote: "ডেমো প্যানেল: সবকিছু শুধু এই ব্রাউজারেই সংরক্ষিত থাকে, তাই এই ডিভাইসের স্টোরফ্রন্টে আপনার এডিট দেখা যাবে। PHP ব্যাকএন্ড এলে একই প্যানেল সব ভিজিটরের জন্য লাইভ সাইট নিয়ন্ত্রণ করবে।"
   }
 };
@@ -174,7 +347,14 @@ const ADM_ICONS = {
   eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M10.73 5.08a10.43 10.43 0 0 1 11.2 6.57 1 1 0 0 1 0 .7 10.8 10.8 0 0 1-1.91 2.7"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2.07 11.65a1 1 0 0 0 0 .7 10.75 10.75 0 0 0 19.88 0"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="m2 2 20 20"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
-  chart: '<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>'
+  chart: '<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>',
+  categories: '<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+  site: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  adminUsers: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'
 };
 function AdmIcon({ name, size }) {
   return html`<svg width=${size || 19} height=${size || 19} viewBox="0 0 24 24" fill="none"
@@ -204,15 +384,24 @@ function AdmDangerBtn({ label, armedLabel, onConfirm, small }) {
 }
 
 function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit }) {
-  const [form, setForm] = useState({ user: "", pass: "" });
+  /* First visit (no admin user yet): the owner creates their own
+     super-admin login. No default username/password ships. */
+  const setup = !hasAdminUsers();
+  const [form, setForm] = useState({ name: "", user: "", pass: "", confirm: "" });
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [shake, setShake] = useState(0);
-  const cred = adminCred();
   const submit = e => {
     e.preventDefault();
-    if (form.user.trim() === cred.user && form.pass === cred.pass) {
-      setAdminSession(true);
+    if (setup) {
+      if (!form.name.trim() || !form.user.trim()) { setError(a.needAdminFields); return; }
+      if (form.pass.length < 4) { setError(a.passShort); return; }
+      if (form.pass !== form.confirm) { setError(a.passMismatch); return; }
+      if (createFirstAdmin(form.name, form.user, form.pass)) { onLogin(); return; }
+      setError(a.needAdminFields);
+      return;
+    }
+    if (adminLogin(form.user, form.pass)) {
       onLogin();
     } else {
       setError(a.wrongCred);
@@ -224,31 +413,45 @@ function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit }) {
     <div key=${shake} className=${"adm-login-card" + (shake ? " adm-shake" : "")}>
       <div className="adm-login-head">
         <${LogoMark} />
-        <h1>Sheik<b>Mart</b> ${a.panel}</h1>
-        <p>${a.loginP}</p>
+        <h1>${setup ? a.setupH : html`Sheik<b>Mart</b> ${a.panel}`}</h1>
+        <p>${setup ? a.setupP : a.loginP}</p>
       </div>
       <form onSubmit=${submit}>
+        ${setup && html`
+        <div className="field">
+          <label htmlFor="adm-name">${a.fFullName}</label>
+          <input id="adm-name" value=${form.name} autoComplete="name" autoFocus
+            onInput=${e => setForm({ ...form, name: e.target.value })} />
+        </div>`}
         <div className="field">
           <label htmlFor="adm-user">${a.username}</label>
-          <input id="adm-user" value=${form.user} autoComplete="username" autoFocus
+          <input id="adm-user" value=${form.user} autoComplete="username"
+            autoFocus=${!setup}
             onInput=${e => setForm({ ...form, user: e.target.value })} />
         </div>
         <div className="field">
           <label htmlFor="adm-pass">${a.password}</label>
           <div className="adm-pass-wrap">
             <input id="adm-pass" type=${show ? "text" : "password"} value=${form.pass}
-              autoComplete="current-password"
+              autoComplete=${setup ? "new-password" : "current-password"}
               onInput=${e => setForm({ ...form, pass: e.target.value })} />
             <button type="button" className="adm-eye" onClick=${() => setShow(!show)}
               aria-label=${show ? a.hidePass : a.showPass}>
               <${AdmIcon} name=${show ? "eyeOff" : "eye"} size=${19} /></button>
           </div>
         </div>
+        ${setup && html`
+        <div className="field">
+          <label htmlFor="adm-pass2">${a.confirmPass}</label>
+          <input id="adm-pass2" type=${show ? "text" : "password"} value=${form.confirm}
+            autoComplete="new-password"
+            onInput=${e => setForm({ ...form, confirm: e.target.value })} />
+        </div>`}
         ${error && html`<p className="form-error" role="alert">${error}</p>`}
-        <button className="btn-primary adm-login-btn" type="submit">${a.loginBtn}</button>
+        <button className="btn-primary adm-login-btn" type="submit">
+          ${setup ? a.setupBtn : a.loginBtn}</button>
       </form>
-      ${cred.user === "admin" && cred.pass === "admin" && html`
-      <p className="adm-demo-hint">${a.demoHint} <code>admin</code> · ${a.demoHint2} <code>admin</code><br/>${a.demoHint3}</p>`}
+      ${setup && html`<p className="adm-demo-hint">${a.setupNote}</p>`}
       <div style=${{ display: "flex", justifyContent: "center", gap: "10px", marginTop: "18px" }}>
         <button className="icon-btn theme-btn" onClick=${toggleTheme}
           aria-label=${theme === "dark" ? "Light" : "Dark"}>
@@ -396,7 +599,7 @@ function AdmDashboard({ A }) {
             : lowStock.map(p => html`
               <div className="adm-row" key=${p.id}>
                 <span className="adm-thumb"><${ProductImage} p=${p} alt="" size="sm" /></span>
-                <div className="grow"><b>${p.name}</b><span>${p.brand} · ${t.cats[p.cat]}</span></div>
+                <div className="grow"><b>${p.name}</b><span>${p.brand} · ${catLabel(t, p.cat)}</span></div>
                 <span className="adm-tag low">${p.stock} ${a.leftWord}</span>
               </div>`)}
         </section>
@@ -507,22 +710,140 @@ function AdmOrders({ A }) {
   </div>`;
 }
 
-/* ---------------- products ---------------- */
-function AdmProductEditor({ A, product, onDone }) {
+/* ---------------- products ----------------
+   Add / Edit opens its OWN PAGE inside the panel (never an editor
+   unfolding under the list). The photo is uploaded from the
+   device and compressed in the browser before saving
+   (compressImageFile in store.js): resized to max 1200px and
+   re-encoded as WebP until it fits ~180 KB, so a multi-MB phone
+   photo does not eat the hosting storage. PHP phase: the same
+   form POSTs multipart to api.php, which compresses again on the
+   server with GD and stores the file under uploads/products/. */
+function AdmPhotoUpload({ A, img, onPhoto, onRemove }) {
+  const { a } = A;
+  const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState(null);
+  const [error, setError] = useState("");
+  const [drag, setDrag] = useState(false);
+  const handle = async file => {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { setError(a.photoTooBig); return; }
+    setBusy(true); setError("");
+    try {
+      const out = await compressImageFile(file, { maxDim: 1200, targetKB: 180 });
+      setInfo(out);
+      onPhoto(out.dataUrl);
+    } catch (e) {
+      setError(a.compressFailed);
+    }
+    setBusy(false);
+  };
+  return html`
+  <div>
+    <label className=${"adm-drop" + (drag ? " drag" : "") + (busy ? " busy" : "")}
+      onDragOver=${e => { e.preventDefault(); setDrag(true); }}
+      onDragLeave=${() => setDrag(false)}
+      onDrop=${e => { e.preventDefault(); setDrag(false); handle(e.dataTransfer.files[0]); }}>
+      <input type="file" accept="image/*" className="adm-file-hidden"
+        onChange=${e => { handle(e.target.files[0]); e.target.value = ""; }} />
+      ${img
+        ? html`<span className="adm-drop-preview">
+            <${ProductImage} p=${{ img, fit: "contain", alt: "" }} alt="" size="md" /></span>`
+        : html`<span className="adm-drop-ic"><${AdmIcon} name="image" size=${30} /></span>`}
+      <b>${busy ? a.compressing : img ? a.replacePhoto : a.dropPhoto}</b>
+      <span>${a.dropPhotoSub}</span>
+    </label>
+    ${info && html`
+      <p className="adm-compress-info" role="status">
+        ✓ ${a.compressed}: ${a.originalWord} ${formatBytes(info.originalSize)}
+        (${info.origWidth}×${info.origHeight}) → <b>${formatBytes(info.compressedSize)}</b>
+        (${info.width}×${info.height}) · ${info.savedPct}% ${a.savedWord}
+      </p>`}
+    ${error && html`<p className="form-error" role="alert">${error}</p>`}
+    ${img && onRemove && html`
+      <div className="adm-actions" style=${{ marginTop: "10px" }}>
+        <button type="button" className="adm-btn small danger" onClick=${onRemove}>
+          ${a.removePhoto}</button>
+      </div>`}
+  </div>`;
+}
+
+const ADM_BG_PRESETS = [
+  ["light", "linear-gradient(165deg,#ffffff,#eef0f2)"],
+  ["cool", "linear-gradient(165deg,#ffffff,#e9eef2)"],
+  ["sand", "#e9e4da"],
+  ["dark", "#0b0b18"]
+];
+
+function AdmProductEditPage({ A, productId, onBack }) {
   const { a, t, toast, bump } = A;
+  const product = productId ? PRODUCTS.find(p => p.id === productId) : null;
   const isNew = !product;
   const [f, setF] = useState(() => product ? {
     name: product.name, brand: product.brand, cat: product.cat,
-    price: String(product.price), salePrice: product.salePrice ? String(product.salePrice) : "",
-    stock: String(product.stock), tag: product.tag || "", img: product.img,
-    lineEn: product.line.en, lineBn: product.line.bn
+    price: String(product.price),
+    salePrice: product.salePrice ? String(product.salePrice) : "",
+    stock: String(product.stock), tag: product.tag || "",
+    img: product.img, sku: product.sku || "",
+    lineEn: product.line.en, lineBn: product.line.bn,
+    chipEn: (product.chip || ["", ""]).slice(), chipBn: (product.chipBn || ["", ""]).slice(),
+    hue: product.hue || "#c9a24b", fit: product.fit || "contain",
+    bg: product.bg || ADM_BG_PRESETS[0][1], hidden: !!product.hidden,
+    gallery: (product.gallery || []).slice(),
+    specs: (product.specs || []).map(r => r.slice()),
+    finishes: (product.finishes || [["Standard", "#c9c9c7"]]).map(r => r.slice()),
+    variants: (product.variants || [["Standard", 0]]).map(r => [r[0], String(r[1] || 0)])
   } : {
-    name: "", brand: "", cat: "creative", price: "", salePrice: "", stock: "1",
-    tag: "new", img: "assets/img/products/drone.webp", lineEn: "", lineBn: ""
+    name: "", brand: "", cat: (sortedCategories()[0] || {}).id || "creative",
+    price: "", salePrice: "", stock: "1", tag: "new", img: "", sku: "",
+    lineEn: "", lineBn: "", chipEn: ["", ""], chipBn: ["", ""],
+    hue: "#c9a24b", fit: "contain", bg: ADM_BG_PRESETS[0][1], hidden: false,
+    gallery: [], specs: [["", ""]], finishes: [["Standard", "#c9c9c7"]],
+    variants: [["Standard", "0"]]
   });
   const [error, setError] = useState("");
+  const [galleryBusy, setGalleryBusy] = useState(false);
+  const [newCatOpen, setNewCatOpen] = useState(false);
+  const [newCat, setNewCat] = useState({ en: "", bn: "" });
   const set = (k, v) => setF(prev => ({ ...prev, [k]: v }));
-  const preview = { img: f.img || "assets/img/products/drone.webp", fit: "contain", alt: f.name };
+  const setRow = (k, i, j, v) => setF(prev => ({
+    ...prev, [k]: prev[k].map((r, ix) => ix === i ? r.map((c, jx) => jx === j ? v : c) : r)
+  }));
+  const addRow = k => setF(prev => ({
+    ...prev, [k]: prev[k].concat([k === "finishes" ? ["", "#c9c9c7"] : ["", k === "variants" ? "0" : ""]])
+  }));
+  const removeRow = (k, i) => setF(prev => ({
+    ...prev, [k]: prev[k].filter((_, ix) => ix !== i)
+  }));
+
+  const createCategory = () => {
+    if (!newCat.en.trim()) { setError(a.needCatName); return; }
+    let id = slugify(newCat.en);
+    let n = 2;
+    while (CATEGORIES.some(c => c.id === id)) id = slugify(newCat.en) + "-" + (n++);
+    const maxSort = CATEGORIES.reduce((m, c) => Math.max(m, c.sort || 0), 0);
+    CATEGORIES.push({ id, en: newCat.en.trim(), bn: newCat.bn.trim() || newCat.en.trim(),
+                      sort: maxSort + 1, active: true });
+    syncCats(); persistAdminCatalog(); bump();
+    set("cat", id);
+    setNewCat({ en: "", bn: "" }); setNewCatOpen(false); setError("");
+    toast(a.categoryCreated);
+  };
+
+  const addGallery = async files => {
+    const list = Array.from(files || []).slice(0, Math.max(0, 4 - f.gallery.length));
+    if (!list.length) return;
+    setGalleryBusy(true);
+    const added = [];
+    for (const file of list) {
+      try {
+        const out = await compressImageFile(file, { maxDim: 1000, targetKB: 140 });
+        added.push(out.dataUrl);
+      } catch (e) { setError(a.compressFailed); }
+    }
+    if (added.length) setF(prev => ({ ...prev, gallery: prev.gallery.concat(added).slice(0, 4) }));
+    setGalleryBusy(false);
+  };
 
   const save = () => {
     const price = parseInt(f.price, 10);
@@ -532,86 +853,266 @@ function AdmProductEditor({ A, product, onDone }) {
     if (salePrice != null && (!Number.isFinite(salePrice) || salePrice <= 0 || salePrice >= price)) {
       setError(a.salePriceBad); return;
     }
+    const clean = {
+      name: f.name.trim(), brand: f.brand.trim() || "SheikMart", cat: f.cat,
+      price, stock, img: f.img || "assets/img/products/drone.webp",
+      alt: f.name.trim(), fit: f.fit, hue: f.hue, bg: f.bg,
+      sku: f.sku.trim(), hidden: f.hidden, gallery: f.gallery,
+      chip: [f.chipEn[0].trim() || f.brand.trim() || "New", f.chipEn[1].trim() || "Gadget"],
+      chipBn: [f.chipBn[0].trim() || f.chipEn[0].trim() || "নতুন",
+               f.chipBn[1].trim() || f.chipEn[1].trim() || "গ্যাজেট"],
+      line: { en: f.lineEn.trim() || f.name.trim(),
+              bn: f.lineBn.trim() || f.lineEn.trim() || f.name.trim() },
+      finishes: f.finishes.filter(r => r[0].trim()).map(r => [r[0].trim(), r[1] || "#c9c9c7"]),
+      variants: f.variants.filter(r => r[0].trim())
+        .map(r => [r[0].trim(), Math.max(0, parseInt(r[1], 10) || 0)]),
+      specs: f.specs.filter(r => r[0].trim() || r[1].trim()).map(r => [r[0].trim(), r[1].trim()])
+    };
+    if (!clean.finishes.length) clean.finishes = [["Standard", "#c9c9c7"]];
+    if (!clean.variants.length) clean.variants = [["Standard", 0]];
+    if (!clean.specs.length) clean.specs = [[clean.brand, catLabel(t, f.cat)]];
     if (isNew) {
-      const hues = ["#ff8a1e", "#6db9f2", "#7a5cff", "#4d7cff", "#b06cff", "#d8f34e"];
       const maxIndex = PRODUCTS.reduce((m, p) => Math.max(m, parseInt(p.index, 10) || 0), 0);
-      PRODUCTS.push({
-        id: f.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
-          + "-" + Date.now().toString(36),
-        index: String(maxIndex + 1).padStart(2, "0"),
-        cat: f.cat, name: f.name.trim(), brand: f.brand.trim() || "SheikMart",
-        img: preview.img, alt: f.name.trim(), fit: "contain",
-        hue: hues[PRODUCTS.length % hues.length], tag: f.tag || undefined,
-        bg: "linear-gradient(165deg,#ffffff,#eef0f2)",
-        price, salePrice: salePrice || undefined, stock,
-        chip: ["New", "Gadget"], chipBn: ["নতুন", "গ্যাজেট"],
-        line: { en: f.lineEn.trim() || f.name.trim(), bn: f.lineBn.trim() || f.lineEn.trim() || f.name.trim() },
-        finishes: [["Standard", "#c9c9c7"]], variants: [["Standard", 0]],
-        specs: [[f.brand.trim() || "Brand", t.cats[f.cat] || f.cat]]
-      });
-      persistAdminCatalog(); bump(); toast(a.productAdded); onDone();
+      const created = Object.assign({
+        id: slugify(f.name) + "-" + Date.now().toString(36),
+        index: String(maxIndex + 1).padStart(2, "0")
+      }, clean);
+      if (f.tag) created.tag = f.tag;
+      if (salePrice) created.salePrice = salePrice;
+      PRODUCTS.push(created);
     } else {
-      product.name = f.name.trim();
-      product.brand = f.brand.trim() || product.brand;
-      product.cat = f.cat;
-      product.price = price;
-      if (salePrice) product.salePrice = salePrice; else delete product.salePrice;
-      product.stock = stock;
+      Object.assign(product, clean);
       if (f.tag) product.tag = f.tag; else delete product.tag;
-      product.img = preview.img;
-      product.alt = f.name.trim();
-      product.line = { en: f.lineEn.trim() || product.line.en, bn: f.lineBn.trim() || product.line.bn };
-      persistAdminCatalog(); bump(); toast(a.saved); onDone();
+      if (salePrice) product.salePrice = salePrice; else delete product.salePrice;
     }
+    if (!persistAdminCatalog()) { setError(a.storageFull); return; }
+    bump(); toast(isNew ? a.productAdded : a.saved); onBack();
   };
 
+  const preview = { img: f.img || "assets/img/products/drone.webp", fit: f.fit, alt: f.name };
+
   return html`
-  <div className="adm-editor">
-    <div className="adm-editor-preview"><${ProductImage} p=${preview} alt="" size="md" /></div>
-    <div className="adm-field-grid">
-      <div className="field"><label>${a.fName}</label>
-        <input value=${f.name} onInput=${e => set("name", e.target.value)} /></div>
-      <div className="field"><label>${a.fBrand}</label>
-        <input value=${f.brand} onInput=${e => set("brand", e.target.value)} /></div>
-      <div className="field"><label>${a.fCat}</label>
-        <select value=${f.cat} onChange=${e => set("cat", e.target.value)}>
-          ${CATS.filter(c => c !== "all").map(c => html`<option key=${c} value=${c}>${t.cats[c]}</option>`)}
-        </select></div>
-      <div className="field"><label>${a.fTag}</label>
-        <select value=${f.tag} onChange=${e => set("tag", e.target.value)}>
-          <option value="">${a.tagNone}</option>
-          <option value="hot">${t.hot}</option>
-          <option value="best">${t.best}</option>
-          <option value="new">${t.newArrival}</option>
-        </select></div>
-      <div className="field"><label>${a.fPrice}</label>
-        <input value=${f.price} inputMode="numeric"
-          onInput=${e => set("price", e.target.value.replace(/[^0-9]/g, ""))} /></div>
-      <div className="field"><label>${a.fSalePrice}</label>
-        <input value=${f.salePrice} inputMode="numeric"
-          onInput=${e => set("salePrice", e.target.value.replace(/[^0-9]/g, ""))} /></div>
-      <div className="field"><label>${a.fStock}</label>
-        <input value=${f.stock} inputMode="numeric"
-          onInput=${e => set("stock", e.target.value.replace(/[^0-9]/g, ""))} /></div>
-      <div className="field"><label>${a.fImg}</label>
-        <input value=${f.img} onInput=${e => set("img", e.target.value)} />
-        <p className="field-hint">${a.fImgHint}</p></div>
-      <div className="field"><label>${a.fLineEn}</label>
-        <textarea value=${f.lineEn} onInput=${e => set("lineEn", e.target.value)}></textarea></div>
-      <div className="field"><label>${a.fLineBn}</label>
-        <textarea value=${f.lineBn} onInput=${e => set("lineBn", e.target.value)}></textarea></div>
+  <div className="adm-edit-page">
+    <div className="adm-sec-head">
+      <div className="grow">
+        <button className="adm-btn small" onClick=${onBack}>${a.backToProducts}</button>
+        <h3 style=${{ marginTop: "14px", fontSize: "22px" }}>
+          ${isNew ? a.addProductPage : a.editProductPage + " — " + product.name}</h3>
+      </div>
     </div>
+
+    <div className="adm-edit-grid">
+      <div className="adm-edit-main">
+        <section className="adm-card">
+          <h3>${a.photoH}</h3>
+          <p className="adm-card-sub">${a.photoSub}</p>
+          <${AdmPhotoUpload} A=${A} img=${f.img}
+            onPhoto=${dataUrl => set("img", dataUrl)}
+            onRemove=${f.img ? () => set("img", "") : null} />
+          <div className="field" style=${{ marginTop: "16px" }}><label>${a.fImg}</label>
+            <input value=${f.img.startsWith("data:") ? "" : f.img}
+              placeholder="assets/img/products/drone.webp"
+              onInput=${e => set("img", e.target.value)} />
+            <p className="field-hint">${a.fImgHint}</p></div>
+          <h3 style=${{ marginTop: "22px" }}>${a.galleryH}</h3>
+          <p className="adm-card-sub">${a.gallerySub}</p>
+          ${f.gallery.length > 0 && html`
+            <div className="adm-gallery">
+              ${f.gallery.map((g, i) => html`
+                <span className="adm-gallery-item" key=${i}>
+                  <${ProductImage} p=${{ img: g, fit: "contain", alt: "" }} alt="" size="sm" />
+                  <button type="button" aria-label=${a.removePhoto}
+                    onClick=${() => set("gallery", f.gallery.filter((_, ix) => ix !== i))}>✕</button>
+                </span>`)}
+            </div>`}
+          ${f.gallery.length < 4 && html`
+            <label className="adm-btn small" style=${{ cursor: "pointer" }}>
+              ${galleryBusy ? a.compressing : a.addGallery}
+              <input type="file" accept="image/*" multiple className="adm-file-hidden"
+                onChange=${e => { addGallery(e.target.files); e.target.value = ""; }} />
+            </label>`}
+        </section>
+
+        <section className="adm-card">
+          <h3>${a.basicInfo}</h3>
+          <div className="adm-field-grid" style=${{ marginTop: "14px" }}>
+            <div className="field"><label>${a.fName} *</label>
+              <input value=${f.name} onInput=${e => set("name", e.target.value)} /></div>
+            <div className="field"><label>${a.fBrand}</label>
+              <input value=${f.brand} onInput=${e => set("brand", e.target.value)} /></div>
+            <div className="field"><label>${a.fCat} *</label>
+              <select value=${f.cat} onChange=${e => set("cat", e.target.value)}>
+                ${sortedCategories().map(c => html`
+                  <option key=${c.id} value=${c.id}>${A.lang === "bn" ? c.bn : c.en}${c.active ? "" : " (" + a.catHiddenTag + ")"}</option>`)}
+              </select>
+              <button type="button" className="adm-link-btn"
+                onClick=${() => setNewCatOpen(!newCatOpen)}>${a.newCategoryQuick}</button></div>
+            <div className="field"><label>${a.fTag}</label>
+              <select value=${f.tag} onChange=${e => set("tag", e.target.value)}>
+                <option value="">${a.tagNone}</option>
+                <option value="hot">${t.hot}</option>
+                <option value="best">${t.best}</option>
+                <option value="new">${t.newArrival}</option>
+              </select></div>
+            <div className="field"><label>${a.fSku}</label>
+              <input value=${f.sku} onInput=${e => set("sku", e.target.value)} /></div>
+            <div className="field"><label>${a.fFit}</label>
+              <select value=${f.fit} onChange=${e => set("fit", e.target.value)}>
+                <option value="contain">${a.fitContain}</option>
+                <option value="cover">${a.fitCover}</option>
+              </select></div>
+          </div>
+          ${newCatOpen && html`
+            <div className="adm-inline-box">
+              <div className="adm-field-grid">
+                <div className="field"><label>${a.catNameEn} *</label>
+                  <input value=${newCat.en} placeholder="e.g. Smart Home"
+                    onInput=${e => setNewCat({ ...newCat, en: e.target.value })} /></div>
+                <div className="field"><label>${a.catNameBn}</label>
+                  <input value=${newCat.bn} placeholder="যেমন স্মার্ট হোম"
+                    onInput=${e => setNewCat({ ...newCat, bn: e.target.value })} /></div>
+              </div>
+              <button type="button" className="adm-btn small primary" onClick=${createCategory}>
+                ${a.createCategory}</button>
+            </div>`}
+          <div className="adm-toggle-row">
+            <div className="grow"><b>${a.fHidden}</b><span>${a.fHiddenSub}</span></div>
+            <button type="button" className=${"adm-switch" + (f.hidden ? " on" : "")}
+              role="switch" aria-checked=${f.hidden} aria-label=${a.fHidden}
+              onClick=${() => set("hidden", !f.hidden)}></button>
+          </div>
+        </section>
+
+        <section className="adm-card">
+          <h3>${a.priceStock}</h3>
+          <div className="adm-field-grid" style=${{ marginTop: "14px" }}>
+            <div className="field"><label>${a.fPrice} *</label>
+              <input value=${f.price} inputMode="numeric"
+                onInput=${e => set("price", e.target.value.replace(/[^0-9]/g, ""))} /></div>
+            <div className="field"><label>${a.fSalePrice}</label>
+              <input value=${f.salePrice} inputMode="numeric"
+                onInput=${e => set("salePrice", e.target.value.replace(/[^0-9]/g, ""))} /></div>
+            <div className="field"><label>${a.fStock}</label>
+              <input value=${f.stock} inputMode="numeric"
+                onInput=${e => set("stock", e.target.value.replace(/[^0-9]/g, ""))} /></div>
+            <div className="field"><label>${a.fHue}</label>
+              <div className="adm-color-row">
+                <input type="color" value=${/^#[0-9a-f]{6}$/i.test(f.hue) ? f.hue : "#c9a24b"}
+                  onInput=${e => set("hue", e.target.value)} />
+                <input value=${f.hue} onInput=${e => set("hue", e.target.value)} />
+              </div></div>
+          </div>
+        </section>
+
+        <section className="adm-card">
+          <h3>${a.descH}</h3>
+          <div className="adm-field-grid" style=${{ marginTop: "14px" }}>
+            <div className="field"><label>${a.fLineEn}</label>
+              <textarea value=${f.lineEn} onInput=${e => set("lineEn", e.target.value)}></textarea></div>
+            <div className="field"><label>${a.fLineBn}</label>
+              <textarea value=${f.lineBn} onInput=${e => set("lineBn", e.target.value)}></textarea></div>
+            <div className="field"><label>${a.chipEn}</label>
+              <div className="adm-two-inputs">
+                <input value=${f.chipEn[0]} placeholder="4K / 100fps"
+                  onInput=${e => set("chipEn", [e.target.value, f.chipEn[1]])} />
+                <input value=${f.chipEn[1]} placeholder="Camera"
+                  onInput=${e => set("chipEn", [f.chipEn[0], e.target.value])} />
+              </div></div>
+            <div className="field"><label>${a.chipBn}</label>
+              <div className="adm-two-inputs">
+                <input value=${f.chipBn[0]}
+                  onInput=${e => set("chipBn", [e.target.value, f.chipBn[1]])} />
+                <input value=${f.chipBn[1]}
+                  onInput=${e => set("chipBn", [f.chipBn[0], e.target.value])} />
+              </div></div>
+          </div>
+        </section>
+
+        <section className="adm-card">
+          <h3>${a.specsH}</h3>
+          <p className="adm-card-sub">${a.specsSub}</p>
+          ${f.specs.map((r, i) => html`
+            <div className="adm-row-editor" key=${i}>
+              <input value=${r[0]} placeholder=${a.specKey} aria-label=${a.specKey}
+                onInput=${e => setRow("specs", i, 0, e.target.value)} />
+              <input value=${r[1]} placeholder=${a.specVal} aria-label=${a.specVal}
+                onInput=${e => setRow("specs", i, 1, e.target.value)} />
+              <button type="button" className="adm-btn small danger"
+                onClick=${() => removeRow("specs", i)}>${a.removeOffer}</button>
+            </div>`)}
+          <button type="button" className="adm-btn small" onClick=${() => addRow("specs")}>
+            ${a.addRow}</button>
+
+          <h3 style=${{ marginTop: "26px" }}>${a.finishesH}</h3>
+          ${f.finishes.map((r, i) => html`
+            <div className="adm-row-editor" key=${i}>
+              <input value=${r[0]} placeholder=${a.finishName} aria-label=${a.finishName}
+                onInput=${e => setRow("finishes", i, 0, e.target.value)} />
+              <input type="color" className="adm-color-input"
+                value=${/^#[0-9a-f]{6}$/i.test(r[1]) ? r[1] : "#c9c9c7"}
+                aria-label=${a.finishName}
+                onInput=${e => setRow("finishes", i, 1, e.target.value)} />
+              <button type="button" className="adm-btn small danger"
+                onClick=${() => removeRow("finishes", i)}>${a.removeOffer}</button>
+            </div>`)}
+          <button type="button" className="adm-btn small" onClick=${() => addRow("finishes")}>
+            ${a.addRow}</button>
+
+          <h3 style=${{ marginTop: "26px" }}>${a.variantsH}</h3>
+          ${f.variants.map((r, i) => html`
+            <div className="adm-row-editor" key=${i}>
+              <input value=${r[0]} placeholder=${a.variantName} aria-label=${a.variantName}
+                onInput=${e => setRow("variants", i, 0, e.target.value)} />
+              <input value=${r[1]} inputMode="numeric" placeholder=${a.variantExtra}
+                aria-label=${a.variantExtra}
+                onInput=${e => setRow("variants", i, 1, e.target.value.replace(/[^0-9]/g, ""))} />
+              <button type="button" className="adm-btn small danger"
+                onClick=${() => removeRow("variants", i)}>${a.removeOffer}</button>
+            </div>`)}
+          <button type="button" className="adm-btn small" onClick=${() => addRow("variants")}>
+            ${a.addRow}</button>
+        </section>
+      </div>
+
+      <aside className="adm-edit-side">
+        <section className="adm-card adm-preview-card">
+          <div className="adm-preview-plinth" style=${{ background: f.bg }}>
+            <${ProductImage} p=${preview} alt="" size="md" />
+          </div>
+          <span className="mono card-cat">${catLabel(t, f.cat)}</span>
+          <h3 style=${{ margin: "6px 0 4px" }}>${f.name || a.newProduct}</h3>
+          <p className="adm-card-sub" style=${{ margin: 0 }}>
+            ${(A.lang === "bn" ? f.lineBn : f.lineEn) || f.brand}</p>
+          <p className="adm-preview-price">
+            ${f.salePrice && parseInt(f.salePrice, 10) < parseInt(f.price, 10)
+              ? html`${taka(parseInt(f.salePrice, 10) || 0)}<s>${taka(parseInt(f.price, 10) || 0)}</s>`
+              : taka(parseInt(f.price, 10) || 0)}
+          </p>
+          <div className="field"><label>${a.fFit} — background</label>
+            <div className="adm-bg-swatches">
+              ${ADM_BG_PRESETS.map(([key, value]) => html`
+                <button key=${key} type="button" aria-label=${key}
+                  className=${f.bg === value ? "on" : ""}
+                  style=${{ background: value }}
+                  onClick=${() => set("bg", value)}></button>`)}
+            </div></div>
+        </section>
+      </aside>
+    </div>
+
     ${error && html`<p className="form-error" role="alert">${error}</p>`}
-    <div className="adm-actions" style=${{ marginTop: "4px" }}>
-      <button className="adm-btn primary" onClick=${save}>${a.save}</button>
-      <button className="adm-btn" onClick=${onDone}>${a.cancel}</button>
+    <div className="adm-save-bar">
+      <button className="adm-btn primary" onClick=${save}>
+        ${isNew ? a.addProduct : a.save}</button>
+      <button className="adm-btn" onClick=${onBack}>${a.cancel}</button>
     </div>
   </div>`;
 }
 
-function AdmProducts({ A }) {
+function AdmProducts({ A, onAdd, onEdit }) {
   const { a, t, toast, bump } = A;
-  const [editing, setEditing] = useState(""); /* product id | "new" | "" */
+  const [q, setQ] = useState("");
+  const [catFilter, setCatFilter] = useState("all");
   const visibleCount = PRODUCTS.filter(p => !p.hidden).length;
   const toggleHidden = p => {
     if (!p.hidden && visibleCount <= 1) { toast(a.lastVisible); return; }
@@ -625,20 +1126,31 @@ function AdmProducts({ A }) {
     if (ix >= 0) PRODUCTS.splice(ix, 1);
     persistAdminCatalog(); bump(); toast(a.productDeleted);
   };
+  const needle = q.trim().toLowerCase();
+  const list = PRODUCTS.filter(p =>
+    (catFilter === "all" || p.cat === catFilter) &&
+    (!needle || (p.name + " " + p.brand + " " + catLabel(t, p.cat)).toLowerCase().includes(needle)));
   return html`
   <div>
     <div className="adm-sec-head">
       <div className="grow"><h3>${a.nav.products} (${PRODUCTS.length})</h3><p>${a.productsSub}</p></div>
-      <button className="adm-btn primary" onClick=${() => setEditing(editing === "new" ? "" : "new")}>
-        ${a.addProduct}</button>
+      <button className="adm-btn primary" onClick=${onAdd}>${a.addProduct}</button>
     </div>
-    ${editing === "new" && html`
-      <section className="adm-card" style=${{ marginBottom: "14px" }}>
-        <h3>${a.newProduct}</h3>
-        <${AdmProductEditor} A=${A} product=${null} onDone=${() => setEditing("")} />
-      </section>`}
-    <div className="adm-list">
-      ${PRODUCTS.map(p => html`
+    <input className="adm-search" value=${q} placeholder=${a.searchProducts}
+      onInput=${e => setQ(e.target.value)} aria-label=${a.searchProducts} />
+    <div className="adm-filters">
+      <button className=${catFilter === "all" ? "on" : ""}
+        onClick=${() => setCatFilter("all")}>${a.allCats} (${PRODUCTS.length})</button>
+      ${sortedCategories().map(c => html`
+        <button key=${c.id} className=${catFilter === c.id ? "on" : ""}
+          onClick=${() => setCatFilter(c.id)}>
+          ${A.lang === "bn" ? c.bn : c.en} (${PRODUCTS.filter(p => p.cat === c.id).length})
+        </button>`)}
+    </div>
+    ${list.length === 0
+      ? html`<section className="adm-card"><div className="adm-empty">${a.noOrdersP}</div></section>`
+      : html`<div className="adm-list">
+      ${list.map(p => html`
       <article className="adm-card" key=${p.id}>
         <div className="adm-prod-row">
           <span className="adm-thumb"><${ProductImage} p=${p} alt="" size="sm" /></span>
@@ -648,25 +1160,142 @@ function AdmProducts({ A }) {
               ${p.salePrice && p.salePrice < p.price && html`<span className="adm-tag sale">${a.saleTag}</span>`}
               ${!p.hidden && p.stock <= 2 && html`<span className="adm-tag low">${a.lowTag}</span>`}
             </b>
-            <span>${p.index} · ${p.brand} · ${t.cats[p.cat]} · ${a.fStock}: ${p.stock}</span>
+            <span>${p.index} · ${p.brand} · ${catLabel(t, p.cat)} · ${a.fStock}: ${p.stock}${p.sku ? " · " + p.sku : ""}</span>
             <span className="price">${p.salePrice && p.salePrice < p.price
               ? html`${taka(p.salePrice)}<s>${taka(p.price)}</s>` : taka(p.price)}</span>
           </div>
           <div style=${{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-            <button className="adm-btn small"
-              onClick=${() => setEditing(editing === p.id ? "" : p.id)}>${a.edit}</button>
+            <button className="adm-btn small" onClick=${() => onEdit(p.id)}>${a.edit}</button>
             <button className="adm-btn small" onClick=${() => toggleHidden(p)}>
               ${p.hidden ? a.show : a.hide}</button>
             <${AdmDangerBtn} small label=${a.deleteOrder} armedLabel=${a.sureDelete}
               onConfirm=${() => remove(p)} />
           </div>
         </div>
-        ${editing === p.id && html`
-          <${AdmProductEditor} A=${A} product=${p} onDone=${() => setEditing("")} />`}
       </article>`)}
-    </div>
+    </div>`}
   </div>`;
 }
+
+/* ---------------- categories ---------------- */
+function AdmCategories({ A, onAdd, onEdit }) {
+  const { a, toast, bump } = A;
+  const cats = sortedCategories();
+  const toggleActive = c => {
+    c.active = !c.active;
+    syncCats(); persistAdminCatalog(); bump();
+    toast(a.categorySaved);
+  };
+  const remove = c => {
+    if (CATEGORIES.length <= 1) { toast(a.catLastOne); return; }
+    if (PRODUCTS.some(p => p.cat === c.id)) { toast(a.catInUse); return; }
+    const ix = CATEGORIES.indexOf(c);
+    if (ix >= 0) CATEGORIES.splice(ix, 1);
+    syncCats(); persistAdminCatalog(); bump(); toast(a.categoryDeleted);
+  };
+  return html`
+  <div>
+    <div className="adm-sec-head">
+      <div className="grow"><h3>${a.nav.categories} (${cats.length})</h3><p>${a.categoriesSub}</p></div>
+      <button className="adm-btn primary" onClick=${onAdd}>${a.addCategory}</button>
+    </div>
+    ${cats.length === 0
+      ? html`<section className="adm-card"><div className="adm-empty">
+          <b>${a.noCategories}</b>${a.noCategoriesP}</div></section>`
+      : html`<div className="adm-list">
+        ${cats.map(c => {
+          const count = PRODUCTS.filter(p => p.cat === c.id).length;
+          return html`
+          <article className="adm-card" key=${c.id}>
+            <div className="adm-prod-row">
+              <span className="adm-avatar" aria-hidden="true">
+                <${AdmIcon} name="categories" size=${20} /></span>
+              <div className="adm-prod-meta">
+                <b>${A.lang === "bn" ? c.bn : c.en}
+                  ${c.active
+                    ? html`<span className="adm-tag sale">${a.catVisible}</span>`
+                    : html`<span className="adm-tag hidden-tag">${a.catHiddenTag}</span>`}
+                </b>
+                <span>${c.en} · ${c.bn} · ${count} ${a.catProducts} · ${a.fSort}: ${c.sort}</span>
+              </div>
+              <div style=${{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                <button type="button" className=${"adm-switch" + (c.active ? " on" : "")}
+                  role="switch" aria-checked=${c.active} aria-label=${a.fCatActive}
+                  onClick=${() => toggleActive(c)}></button>
+                <button className="adm-btn small" onClick=${() => onEdit(c.id)}>${a.edit}</button>
+                <${AdmDangerBtn} small label=${a.deleteOrder} armedLabel=${a.sureDelete}
+                  onConfirm=${() => remove(c)} />
+              </div>
+            </div>
+          </article>`;
+        })}
+      </div>`}
+  </div>`;
+}
+
+function AdmCategoryEditPage({ A, categoryId, onBack }) {
+  const { a, toast, bump } = A;
+  const category = categoryId ? CATEGORIES.find(c => c.id === categoryId) : null;
+  const isNew = !category;
+  const [f, setF] = useState(() => category
+    ? { en: category.en, bn: category.bn, sort: String(category.sort || 1), active: !!category.active }
+    : { en: "", bn: "", sort: String(CATEGORIES.length + 1), active: true });
+  const [error, setError] = useState("");
+  const set = (k, v) => setF(prev => ({ ...prev, [k]: v }));
+  const save = () => {
+    if (!f.en.trim()) { setError(a.needCatName); return; }
+    const values = {
+      en: f.en.trim(), bn: f.bn.trim() || f.en.trim(),
+      sort: Math.max(1, parseInt(f.sort, 10) || 1), active: f.active
+    };
+    if (isNew) {
+      let id = slugify(f.en);
+      let n = 2;
+      while (CATEGORIES.some(c => c.id === id)) id = slugify(f.en) + "-" + (n++);
+      CATEGORIES.push(Object.assign({ id }, values));
+    } else {
+      Object.assign(category, values);
+    }
+    syncCats();
+    if (!persistAdminCatalog()) { setError(a.storageFull); return; }
+    bump(); toast(a.categorySaved); onBack();
+  };
+  return html`
+  <div className="adm-edit-page">
+    <div className="adm-sec-head">
+      <div className="grow">
+        <button className="adm-btn small" onClick=${onBack}>${a.backToCategories}</button>
+        <h3 style=${{ marginTop: "14px", fontSize: "22px" }}>
+          ${isNew ? a.addCategoryPage : a.editCategoryPage + " — " + (A.lang === "bn" ? category.bn : category.en)}</h3>
+      </div>
+    </div>
+    <section className="adm-card" style=${{ maxWidth: "720px" }}>
+      <div className="adm-field-grid">
+        <div className="field"><label>${a.catNameEn} *</label>
+          <input value=${f.en} placeholder="e.g. Smart Home"
+            onInput=${e => set("en", e.target.value)} /></div>
+        <div className="field"><label>${a.catNameBn}</label>
+          <input value=${f.bn} placeholder="যেমন স্মার্ট হোম"
+            onInput=${e => set("bn", e.target.value)} /></div>
+        <div className="field"><label>${a.fSort}</label>
+          <input value=${f.sort} inputMode="numeric"
+            onInput=${e => set("sort", e.target.value.replace(/[^0-9]/g, ""))} /></div>
+      </div>
+      <div className="adm-toggle-row">
+        <div className="grow"><b>${a.fCatActive}</b><span>${a.fCatActiveSub}</span></div>
+        <button type="button" className=${"adm-switch" + (f.active ? " on" : "")}
+          role="switch" aria-checked=${f.active} aria-label=${a.fCatActive}
+          onClick=${() => set("active", !f.active)}></button>
+      </div>
+      ${error && html`<p className="form-error" role="alert">${error}</p>`}
+      <div className="adm-actions">
+        <button className="adm-btn primary" onClick=${save}>${a.save}</button>
+        <button className="adm-btn" onClick=${onBack}>${a.cancel}</button>
+      </div>
+    </section>
+  </div>`;
+}
+
 
 /* ---------------- sale & offers ---------------- */
 function AdmSale({ A }) {
@@ -795,6 +1424,481 @@ function AdmUsers({ A }) {
   </div>`;
 }
 
+/* ---------------- site edit ----------------
+   The whole storefront A to Z: every text in English and বাংলা
+   (header, hero, collection, authenticity, services, sale page,
+   footer & contact), the logo and the serial checker list.
+   Saved texts override strings.js on load (store.js); in the
+   PHP/MySQL phase they are rows of the `site_settings` table. */
+const SITE_FIELD_GROUPS = [
+  { tab: "general", fields: [
+    ["brandA", "Shop name — first part", "input"],
+    ["brandB", "Shop name — highlighted part", "input"],
+    ["top", "Top bar — left", "input"],
+    ["topR", "Top bar — right", "input"],
+    ["navSale", "Navbar — Sale link", "input"],
+    ["bag", "Navbar — Bag button", "input"],
+    ["search", "Search label", "input"],
+    ["searchPh", "Search placeholder", "input"],
+    ["add", "Add to bag button", "input"],
+    ["view", "View button", "input"],
+    ["inStock", "In stock badge", "input"],
+    ["hot", "Hot badge", "input"],
+    ["best", "Best seller badge", "input"],
+    ["newArrival", "New arrival badge", "input"],
+    ["modalNote", "Product window note", "textarea"]
+  ], navLabels: true },
+  { tab: "hero", fields: [
+    ["kicker", "Hero kicker", "input"],
+    ["h1a", "Headline — line 1 start", "input"],
+    ["h1b", "Headline — line 1 highlighted", "input"],
+    ["h1c", "Headline — line 2 start", "input"],
+    ["h1d", "Headline — line 2 highlighted", "input"],
+    ["heroCopy", "Hero paragraph", "textarea"],
+    ["explore", "Hero button 1", "input"],
+    ["verify", "Hero button 2", "input"],
+    ["featured", "Orbit label", "input"],
+    ["dragHint", "Drag hint", "input"]
+  ], stats: true, marquee: true },
+  { tab: "collection", fields: [
+    ["colKicker", "Collection kicker", "input"],
+    ["colH1", "Collection heading", "input"],
+    ["colH2", "Collection heading — highlighted", "input"],
+    ["colSub", "Collection paragraph", "textarea"],
+    ["noResults", "Empty category text", "input"]
+  ], allCatLabel: true },
+  { tab: "authenticity", fields: [
+    ["authKicker", "Authenticity kicker", "input"],
+    ["authH1", "Authenticity heading", "input"],
+    ["authH2", "Authenticity heading — highlighted", "input"],
+    ["authSub", "Authenticity paragraph", "textarea"],
+    ["checkerH", "Serial checker heading", "input"],
+    ["checkerP", "Serial checker paragraph", "textarea"],
+    ["checkerBtn", "Verify button", "input"]
+  ], steps: true },
+  { tab: "services", fields: [
+    ["svcKicker", "Services kicker", "input"],
+    ["svcH1", "Services heading", "input"],
+    ["svcH2", "Services heading — highlighted", "input"]
+  ], services: true },
+  { tab: "salePage", fields: [
+    ["saleH1", "Sale page heading", "input"],
+    ["saleH2", "Sale page heading — highlighted", "input"],
+    ["saleSub", "Sale page paragraph", "textarea"],
+    ["saleOffersH", "Offers heading", "input"],
+    ["saleCta", "Sale bar button", "input"],
+    ["saleEmpty", "No sale text", "textarea"],
+    ["saleAll", "Browse collection link", "input"]
+  ] },
+  { tab: "footer", fields: [
+    ["footTag", "Footer tagline", "textarea"],
+    ["footVisit", "Address heading", "input"],
+    ["footAddr", "Shop address", "textarea"],
+    ["footContact", "Contact heading", "input"],
+    ["footPhone", "Phone number", "input"],
+    ["footEmail", "Email", "input"],
+    ["footHours", "Opening hours", "input"],
+    ["footLinks", "Links heading", "input"],
+    ["rights", "Copyright line", "input"],
+    ["madeNote", "Footer small note", "input"]
+  ] }
+];
+
+function AdmSiteEdit({ A }) {
+  const { a, toast, bump } = A;
+  const [tab, setTab] = useState("general");
+  /* form state mirrors STR (which already carries saved overrides) */
+  const [form, setForm] = useState(() => {
+    const copy = {};
+    ["en", "bn"].forEach(lang => {
+      copy[lang] = {};
+      SITE_FIELD_GROUPS.forEach(g => g.fields.forEach(([key]) => {
+        copy[lang][key] = STR[lang][key] || "";
+      }));
+      copy[lang].nav = (STR[lang].nav || []).slice();
+      copy[lang].stats = (STR[lang].stats || []).map(r => r.slice());
+      copy[lang].marquee = (STR[lang].marquee || []).join("\n");
+      copy[lang].steps = (STR[lang].steps || []).map(r => r.slice());
+      copy[lang].services = (STR[lang].services || []).map(r => r.slice());
+      copy[lang].catsAll = (STR[lang].cats && STR[lang].cats.all) || "";
+    });
+    return copy;
+  });
+  const [serialRows, setSerialRows] = useState(() =>
+    Object.keys(SAMPLE_SERIALS).map(k => [k, SAMPLE_SERIALS[k]]));
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [error, setError] = useState("");
+  const set = (lang, key, value) =>
+    setForm(prev => ({ ...prev, [lang]: { ...prev[lang], [key]: value } }));
+  const setPair = (lang, key, i, j, value) =>
+    setForm(prev => ({
+      ...prev,
+      [lang]: { ...prev[lang],
+        [key]: prev[lang][key].map((r, ix) => ix === i
+          ? (Array.isArray(r) ? r.map((c, jx) => jx === j ? value : c) : value) : r) }
+    }));
+
+  const uploadLogo = async file => {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { setError(a.photoTooBig); return; }
+    setLogoBusy(true); setError("");
+    try {
+      const out = await compressImageFile(file,
+        { maxDim: 512, targetKB: 70, keepAlpha: true });
+      SITE_ASSETS.logo = out.dataUrl;
+      SITE_ASSETS.logoFull = out.dataUrl;
+      if (!persistAdminCatalog()) setError(a.storageFull);
+      bump(); toast(a.logoSaved + " · " + formatBytes(out.compressedSize));
+    } catch (e) { setError(a.compressFailed); }
+    setLogoBusy(false);
+  };
+  const removeLogo = () => {
+    SITE_ASSETS.logo = ""; SITE_ASSETS.logoFull = "";
+    persistAdminCatalog(); bump(); toast(a.logoSaved);
+  };
+
+  const save = () => {
+    const siteTexts = { en: {}, bn: {} };
+    ["en", "bn"].forEach(lang => {
+      SITE_FIELD_GROUPS.forEach(g => g.fields.forEach(([key]) => {
+        const value = form[lang][key].trim();
+        if (value) { siteTexts[lang][key] = value; STR[lang][key] = value; }
+      }));
+      siteTexts[lang].nav = form[lang].nav.map(v => v.trim()).filter(Boolean);
+      STR[lang].nav = siteTexts[lang].nav;
+      siteTexts[lang].stats = form[lang].stats.map(r => [r[0].trim(), r[1].trim()]);
+      STR[lang].stats = siteTexts[lang].stats;
+      siteTexts[lang].marquee = form[lang].marquee.split("\n")
+        .map(v => v.trim()).filter(Boolean);
+      STR[lang].marquee = siteTexts[lang].marquee;
+      siteTexts[lang].steps = form[lang].steps.map(r => [r[0].trim(), r[1].trim()]);
+      STR[lang].steps = siteTexts[lang].steps;
+      siteTexts[lang].services = form[lang].services.map(r => [r[0].trim(), r[1].trim()]);
+      STR[lang].services = siteTexts[lang].services;
+      if (form[lang].catsAll.trim()) {
+        siteTexts[lang].cats = { all: form[lang].catsAll.trim() };
+        STR[lang].cats.all = form[lang].catsAll.trim();
+      }
+    });
+    Object.keys(SAMPLE_SERIALS).forEach(k => delete SAMPLE_SERIALS[k]);
+    serialRows.forEach(([serial, device]) => {
+      if (serial.trim()) SAMPLE_SERIALS[serial.trim().toUpperCase()] = device.trim();
+    });
+    if (!persistAdminCatalog(siteTexts)) { setError(a.storageFull); return; }
+    setError(""); bump(); toast(a.siteSaved);
+  };
+
+  const pairField = (key, label, kind) => html`
+    <div className="adm-site-field" key=${key}>
+      <span className="adm-site-label">${label}</span>
+      <div className="adm-lang-pair">
+        ${["en", "bn"].map(lang => html`
+          <div className="field" key=${lang}>
+            <label>${lang === "en" ? a.enWord : a.bnWord}</label>
+            ${kind === "textarea"
+              ? html`<textarea value=${form[lang][key]}
+                  onInput=${e => set(lang, key, e.target.value)}></textarea>`
+              : html`<input value=${form[lang][key]}
+                  onInput=${e => set(lang, key, e.target.value)} />`}
+          </div>`)}
+      </div>
+    </div>`;
+
+  const pairRows = (key, title, count) => html`
+    <div className="adm-site-field">
+      <span className="adm-site-label">${title}</span>
+      ${Array.from({ length: count }).map((_, i) => html`
+        <div className="adm-lang-pair" key=${i} style=${{ marginBottom: "10px" }}>
+          ${["en", "bn"].map(lang => html`
+            <div className="adm-pair-row" key=${lang}>
+              <input value=${(form[lang][key][i] || [])[0] || ""}
+                aria-label=${title + " " + (i + 1) + " " + lang}
+                onInput=${e => setPair(lang, key, i, 0, e.target.value)} />
+              <textarea value=${(form[lang][key][i] || [])[1] || ""}
+                aria-label=${title + " " + (i + 1) + " " + lang}
+                onInput=${e => setPair(lang, key, i, 1, e.target.value)}></textarea>
+            </div>`)}
+        </div>`)}
+    </div>`;
+
+  const group = SITE_FIELD_GROUPS.find(g => g.tab === tab);
+
+  return html`
+  <div>
+    <p className="adm-note" style=${{ margin: "0 0 16px" }}>${a.siteNote}</p>
+    <div className="adm-filters adm-site-tabs">
+      ${Object.keys(a.siteTabs).map(k => html`
+        <button key=${k} className=${tab === k ? "on" : ""}
+          onClick=${() => setTab(k)}>${a.siteTabs[k]}</button>`)}
+    </div>
+
+    ${tab === "general" && html`
+    <section className="adm-card" style=${{ marginBottom: "18px" }}>
+      <h3>${a.logoH}</h3>
+      <p className="adm-card-sub">${a.logoSub}</p>
+      <div className="adm-logo-row">
+        <span className="adm-logo-preview"><${LogoMark} /></span>
+        <label className="adm-btn small" style=${{ cursor: "pointer" }}>
+          <${AdmIcon} name="upload" size=${16} /> ${logoBusy ? a.compressing : a.uploadLogo}
+          <input type="file" accept="image/*" className="adm-file-hidden"
+            onChange=${e => { uploadLogo(e.target.files[0]); e.target.value = ""; }} />
+        </label>
+        ${SITE_ASSETS.logo && html`
+          <button className="adm-btn small" onClick=${removeLogo}>${a.removeLogo}</button>`}
+      </div>
+    </section>`}
+
+    ${tab !== "serials" && group && html`
+    <section className="adm-card">
+      <h3>${a.siteTabs[tab]}</h3>
+      <div style=${{ marginTop: "16px" }}>
+        ${group.fields.map(([key, label, kind]) => pairField(key, label, kind))}
+        ${group.navLabels && html`
+          <div className="adm-site-field">
+            <span className="adm-site-label">Navbar links (3)</span>
+            <div className="adm-lang-pair">
+              ${["en", "bn"].map(lang => html`
+                <div className="adm-three-inputs" key=${lang}>
+                  ${[0, 1, 2].map(i => html`
+                    <input key=${i} value=${form[lang].nav[i] || ""}
+                      aria-label=${"Nav " + (i + 1) + " " + lang}
+                      onInput=${e => setPair(lang, "nav", i, 0, e.target.value)} />`)}
+                </div>`)}
+            </div>
+          </div>`}
+        ${group.stats && pairRows("stats", "Hero stats (value + label)", 3)}
+        ${group.marquee && html`
+          <div className="adm-site-field">
+            <span className="adm-site-label">Scrolling strip (marquee)</span>
+            <p className="field-hint">${a.marqueeHint}</p>
+            <div className="adm-lang-pair">
+              ${["en", "bn"].map(lang => html`
+                <div className="field" key=${lang}>
+                  <label>${lang === "en" ? a.enWord : a.bnWord}</label>
+                  <textarea rows="6" value=${form[lang].marquee}
+                    onInput=${e => set(lang, "marquee", e.target.value)}></textarea>
+                </div>`)}
+            </div>
+          </div>`}
+        ${group.allCatLabel && html`
+          <div className="adm-site-field">
+            <span className="adm-site-label">“All” category button</span>
+            <div className="adm-lang-pair">
+              ${["en", "bn"].map(lang => html`
+                <div className="field" key=${lang}>
+                  <label>${lang === "en" ? a.enWord : a.bnWord}</label>
+                  <input value=${form[lang].catsAll}
+                    onInput=${e => set(lang, "catsAll", e.target.value)} />
+                </div>`)}
+            </div>
+          </div>`}
+        ${group.steps && pairRows("steps", "Authenticity steps (title + text)", 3)}
+        ${group.services && pairRows("services", "Services (title + text)", 4)}
+      </div>
+    </section>`}
+
+    ${tab === "serials" && html`
+    <section className="adm-card">
+      <h3>${a.serialsH}</h3>
+      <p className="adm-card-sub">${a.serialsSub}</p>
+      ${serialRows.map((r, i) => html`
+        <div className="adm-row-editor" key=${i}>
+          <input value=${r[0]} placeholder="SM-2026-001" aria-label=${a.serialWord}
+            onInput=${e => setSerialRows(prev =>
+              prev.map((x, ix) => ix === i ? [e.target.value, x[1]] : x))} />
+          <input value=${r[1]} placeholder=${a.serialDevice} aria-label=${a.serialDevice}
+            onInput=${e => setSerialRows(prev =>
+              prev.map((x, ix) => ix === i ? [x[0], e.target.value] : x))} />
+          <button type="button" className="adm-btn small danger"
+            onClick=${() => setSerialRows(prev => prev.filter((_, ix) => ix !== i))}>
+            ${a.removeOffer}</button>
+        </div>`)}
+      <button type="button" className="adm-btn small"
+        onClick=${() => setSerialRows(prev => prev.concat([["", ""]]))}>${a.addSerial}</button>
+    </section>`}
+
+    ${error && html`<p className="form-error" role="alert">${error}</p>`}
+    <div className="adm-save-bar">
+      <button className="adm-btn primary" onClick=${save}>${a.siteSave}</button>
+      <${AdmDangerBtn} label=${a.siteReset} armedLabel=${a.sureReset}
+        onConfirm=${() => { clearAdminCatalog(); toast(a.resetting);
+          setTimeout(() => window.location.reload(), 500); }} />
+    </div>
+  </div>`;
+}
+
+/* ---------------- admin users ----------------
+   Several people, each with their own name, username, password
+   and role. PHP/MySQL phase: rows of the `admin_users` table with
+   hashed passwords (password_hash / password_verify). */
+function AdmAdminUsers({ A }) {
+  const { a, lang, toast, bump } = A;
+  const me = currentAdmin();
+  const [list, setList] = useState(() => adminUsers());
+  const [form, setForm] = useState({ name: "", user: "", pass: "", role: "admin" });
+  const [error, setError] = useState("");
+  const [resetFor, setResetFor] = useState("");
+  const [resetPass, setResetPass] = useState("");
+  const persist = next => { saveAdminUsers(next); setList(next); bump(); };
+  const activeSupers = l => l.filter(u => u.role === "super" && u.active).length;
+
+  const add = () => {
+    const name = form.name.trim(), user = form.user.trim();
+    if (!name || !user || form.pass.length < 4) { setError(a.needAdminFields); return; }
+    if (list.some(u => u.user.toLowerCase() === user.toLowerCase())) {
+      setError(a.userTaken); return;
+    }
+    persist(list.concat([{
+      id: "adm-" + Date.now().toString(36), name, user, pass: form.pass,
+      role: form.role, active: true,
+      createdAt: new Date().toISOString(), lastLoginAt: null
+    }]));
+    setForm({ name: "", user: "", pass: "", role: "admin" });
+    setError(""); toast(a.adminUserAdded);
+  };
+  const patch = (u, changes) => {
+    if (me && u.id === me.id && (changes.active === false || changes.role)) {
+      toast(a.cannotDeleteSelf); return;
+    }
+    const next = list.map(x => x.id === u.id ? { ...x, ...changes } : x);
+    if (activeSupers(next) < 1) { toast(a.cannotDeleteLastSuper); return; }
+    persist(next); toast(a.adminUserSaved);
+  };
+  const remove = u => {
+    if (me && u.id === me.id) { toast(a.cannotDeleteSelf); return; }
+    const next = list.filter(x => x.id !== u.id);
+    if (activeSupers(next) < 1) { toast(a.cannotDeleteLastSuper); return; }
+    persist(next); toast(a.adminUserDeleted);
+  };
+  const doResetPass = u => {
+    if (resetPass.length < 4) { setError(a.passShort); return; }
+    persist(list.map(x => x.id === u.id ? { ...x, pass: resetPass } : x));
+    setResetFor(""); setResetPass(""); setError(""); toast(a.adminUserSaved);
+  };
+
+  return html`
+  <div>
+    <section className="adm-card">
+      <h3>${a.addAdminUser}</h3>
+      <p className="adm-card-sub">${a.adminUsersSub}</p>
+      <div className="adm-field-grid">
+        <div className="field"><label>${a.fFullName} *</label>
+          <input value=${form.name} placeholder="e.g. Rahim Uddin"
+            onInput=${e => setForm({ ...form, name: e.target.value })} /></div>
+        <div className="field"><label>${a.username} *</label>
+          <input value=${form.user} autoComplete="off" placeholder="e.g. rahim"
+            onInput=${e => setForm({ ...form, user: e.target.value })} /></div>
+        <div className="field"><label>${a.password} *</label>
+          <input type="password" value=${form.pass} autoComplete="new-password"
+            onInput=${e => setForm({ ...form, pass: e.target.value })} /></div>
+        <div className="field"><label>${a.fRole}</label>
+          <select value=${form.role} onChange=${e => setForm({ ...form, role: e.target.value })}>
+            <option value="super">${a.roles.super} — ${a.roleDesc.super}</option>
+            <option value="admin">${a.roles.admin} — ${a.roleDesc.admin}</option>
+            <option value="editor">${a.roles.editor} — ${a.roleDesc.editor}</option>
+          </select></div>
+      </div>
+      ${error && html`<p className="form-error" role="alert">${error}</p>`}
+      <button className="adm-btn primary" onClick=${add}>${a.addAdminUser}</button>
+    </section>
+
+    <div className="adm-list" style=${{ marginTop: "18px" }}>
+      ${list.map(u => html`
+      <article className="adm-card" key=${u.id}>
+        <div className="adm-prod-row">
+          <span className="adm-avatar" aria-hidden="true">${initialsOf(u.name)}</span>
+          <div className="adm-prod-meta">
+            <b>${u.name}
+              ${me && u.id === me.id && html`<span className="adm-tag sale">${a.youWord}</span>`}
+              <span className=${"adm-tag" + (u.active ? " sale" : " hidden-tag")}>
+                ${u.active ? a.activeWord : a.inactiveWord}</span>
+            </b>
+            <span>${a.username}: <b style=${{ display: "inline" }}>${u.user}</b>
+              · ${a.roles[u.role] || u.role}
+              · ${a.lastLogin}: ${u.lastLoginAt ? admDate(u.lastLoginAt, lang) : a.neverWord}</span>
+          </div>
+          <div style=${{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+            <select className="adm-role-select" value=${u.role} aria-label=${a.fRole}
+              onChange=${e => patch(u, { role: e.target.value })}>
+              <option value="super">${a.roles.super}</option>
+              <option value="admin">${a.roles.admin}</option>
+              <option value="editor">${a.roles.editor}</option>
+            </select>
+            <button className="adm-btn small"
+              onClick=${() => { setResetFor(resetFor === u.id ? "" : u.id); setResetPass(""); }}>
+              ${a.resetPass}</button>
+            <button className="adm-btn small" onClick=${() => patch(u, { active: !u.active })}>
+              ${u.active ? a.deactivate : a.activate}</button>
+            <${AdmDangerBtn} small label=${a.deleteOrder} armedLabel=${a.sureDelete}
+              onConfirm=${() => remove(u)} />
+          </div>
+        </div>
+        ${resetFor === u.id && html`
+          <div className="adm-inline-box">
+            <div className="field" style=${{ maxWidth: "340px" }}>
+              <label>${a.newPassFor} — ${u.name}</label>
+              <input type="password" value=${resetPass} autoComplete="new-password"
+                onInput=${e => setResetPass(e.target.value)} />
+            </div>
+            <div className="adm-actions" style=${{ marginTop: "2px" }}>
+              <button className="adm-btn small primary" onClick=${() => doResetPass(u)}>
+                ${a.saveLogin}</button>
+              <button className="adm-btn small" onClick=${() => setResetFor("")}>${a.cancel}</button>
+            </div>
+          </div>`}
+      </article>`)}
+    </div>
+  </div>`;
+}
+
+
+
+/* ---------------- database & PHP backend ----------------
+   The MySQL schema + PHP API ship inside the site files
+   (assets/backend/). This card hands the admin the SQL file and
+   the setup guide, and tests whether the backend answers. */
+function AdmDatabaseCard({ A }) {
+  const { a } = A;
+  const [status, setStatus] = useState("");
+  const [checking, setChecking] = useState(false);
+  const tables = ["admin_users", "categories", "products", "product_images",
+    "product_specs", "product_finishes", "product_variants", "customers",
+    "orders", "order_items", "site_settings", "serials"];
+  const check = async () => {
+    setChecking(true); setStatus("");
+    try {
+      const res = await fetch("assets/backend/api.php?action=health",
+        { headers: { "Accept": "application/json" } });
+      const data = await res.json().catch(() => null);
+      setStatus(data && data.ok ? a.dbOk : a.dbNotYet);
+    } catch (e) {
+      setStatus(a.dbNotYet);
+    }
+    setChecking(false);
+  };
+  return html`
+  <section className="adm-card" style=${{ marginTop: "18px" }}>
+    <h3><${AdmIcon} name="database" size=${18} /> ${a.dbH}</h3>
+    <p className="adm-card-sub">${a.dbSub}</p>
+    <div className="adm-actions" style=${{ marginTop: "2px" }}>
+      <a className="adm-btn primary" href="assets/backend/sheikmart_database.sql"
+        download="sheikmart_database.sql" style=${{ textDecoration: "none" }}>
+        ${a.dbDownloadSql}</a>
+      <a className="adm-btn" href="assets/backend/README.md" target="_blank" rel="noreferrer"
+        style=${{ textDecoration: "none" }}>${a.dbReadme}</a>
+      <button className="adm-btn" onClick=${check} disabled=${checking}>
+        ${checking ? a.dbChecking : a.dbHealth}</button>
+    </div>
+    ${status && html`<p className="adm-note" role="status">${status}</p>`}
+    <p className="adm-note" style=${{ marginTop: "14px" }}><b>${a.dbTables}:</b></p>
+    <div className="adm-table-chips">
+      ${tables.map(tname => html`<code key=${tname}>${tname}</code>`)}
+    </div>
+    <p className="adm-note">assets/backend/config.php · assets/backend/api.php ·
+      assets/backend/uploads/products/ (compressed photos)</p>
+  </section>`;
+}
+
 /* ---------------- settings ---------------- */
 function AdmSettings({ A }) {
   const { a, toast, bump, onResetDemo } = A;
@@ -868,6 +1972,8 @@ function AdmSettings({ A }) {
       <button className="adm-btn primary" onClick=${saveLogin}>${a.saveLogin}</button>
     </section>
 
+    <${AdmDatabaseCard} A=${A} />
+
     <section className="adm-card" style=${{ marginTop: "18px" }}>
       <h3>${a.danger}</h3>
       <p className="adm-card-sub">${a.dangerSub}</p>
@@ -882,64 +1988,141 @@ function AdmSettings({ A }) {
   </div>`;
 }
 
-/* ---------------- panel shell ---------------- */
-const ADM_SECTIONS = ["dashboard", "orders", "products", "sale", "users", "settings"];
+/* ---------------- panel shell ----------------
+   Sidebar on desktop with every section; on phones a bottom bar
+   (Dashboard, Orders, Products, Site Edit, More) and the More
+   button opens a menu drawer with the full list. Product and
+   category add/edit are separate pages with their own address
+   (#admin/products/new, #admin/products/edit/<id>,
+   #admin/categories/new, …) so Back returns to the list. */
+const ADM_SECTIONS = ["dashboard", "orders", "products", "categories",
+                      "sale", "site", "users", "adminUsers", "settings"];
+function admRouteFromHash() {
+  const hash = window.location.hash || "";
+  const m = hash.match(/^#admin\/(products|categories)\/(new|edit\/(.+))$/);
+  if (m) {
+    return m[1] === "products"
+      ? { section: "productEdit", id: m[2] === "new" ? "new" : decodeURIComponent(m[3]) }
+      : { section: "categoryEdit", id: m[2] === "new" ? "new" : decodeURIComponent(m[3]) };
+  }
+  const plain = hash.match(/^#admin\/([a-zA-Z]+)$/);
+  if (plain && ADM_SECTIONS.includes(plain[1])) return { section: plain[1], id: null };
+  return { section: "dashboard", id: null };
+}
+function admPushHash(hash) {
+  try { window.history.pushState(null, "", hash); }
+  catch (e) { window.location.hash = hash; }
+}
+
 function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
                       onUpdateOrder, onDeleteOrder, onDeleteUser, onResetDemo, onExit }) {
   const a = ADM_STR[lang];
   const [authed, setAuthed] = useState(() => adminLoggedIn());
-  const [section, setSection] = useState("dashboard");
+  const [route, setRoute] = useState(() => admRouteFromHash());
+  const [drawer, setDrawer] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const [, setTick] = useState(0);
   const toast = msg => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(""), 2800);
   };
-  const go = next => { setSection(next); window.scrollTo(0, 0); };
+  const section = adminCan(route.section) ? route.section : "dashboard";
+  const go = next => {
+    setDrawer(false);
+    setRoute({ section: next, id: null });
+    admPushHash(next === "dashboard" ? "#admin" : "#admin/" + next);
+    window.scrollTo(0, 0);
+  };
+  const openProduct = id => {
+    setRoute({ section: "productEdit", id });
+    admPushHash(id === "new" ? "#admin/products/new"
+      : "#admin/products/edit/" + encodeURIComponent(id));
+    window.scrollTo(0, 0);
+  };
+  const openCategory = id => {
+    setRoute({ section: "categoryEdit", id });
+    admPushHash(id === "new" ? "#admin/categories/new"
+      : "#admin/categories/edit/" + encodeURIComponent(id));
+    window.scrollTo(0, 0);
+  };
+  /* Browser Back / Forward inside the panel. */
+  useEffect(() => {
+    const sync = () => {
+      if (/^#admin/.test(window.location.hash) ||
+          /\/admin\/?$/.test(window.location.pathname)) {
+        setRoute(admRouteFromHash());
+        window.scrollTo(0, 0);
+      }
+    };
+    window.addEventListener("popstate", sync);
+    window.addEventListener("hashchange", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("hashchange", sync);
+    };
+  }, []);
   const pendingCount = orders.filter(o =>
     o.paymentStatus === "pending" && o.orderStatus !== "cancelled").length;
   const A = { a, t, lang, orders, accounts, go, toast,
               onUpdateOrder, onDeleteOrder, onDeleteUser, onResetDemo,
               bump: () => setTick(x => x + 1) };
+  const me = currentAdmin();
+  const visibleSections = ADM_SECTIONS.filter(adminCan);
+  const logout = () => { setAdminSession(false); setDrawer(false); setAuthed(false); };
 
   if (!authed) return html`
     <${AdminLogin} a=${a} lang=${lang} setLang=${setLang} theme=${theme}
       toggleTheme=${toggleTheme} onLogin=${() => setAuthed(true)} onExit=${onExit} />`;
 
   const navBtn = key => html`
-    <button key=${key} className=${section === key ? "on" : ""} onClick=${() => go(key)}
+    <button key=${key}
+      className=${section === key || (key === "products" && section === "productEdit")
+        || (key === "categories" && section === "categoryEdit") ? "on" : ""}
+      onClick=${() => go(key)}
       aria-current=${section === key ? "page" : null}>
       <${AdmIcon} name=${key} />
       <span>${a.nav[key]}</span>
       ${key === "orders" && pendingCount > 0 && html`<span className="adm-count">${pendingCount}</span>`}
     </button>`;
 
+  const title = section === "productEdit"
+      ? (route.id === "new" ? a.addProductPage : a.editProductPage)
+    : section === "categoryEdit"
+      ? (route.id === "new" ? a.addCategoryPage : a.editCategoryPage)
+    : a.nav[section];
+  const mobileTabs = ["dashboard", "orders", "products",
+    adminCan("site") ? "site" : "sale"].filter(adminCan);
+
   return html`
   <div className="adm-shell">
     <aside className="adm-side">
       <div className="adm-brand">
         <${LogoMark} />
-        <span><span className="adm-brand-word">Sheik<b>Mart</b></span>
+        <span><span className="adm-brand-word">${t.brandA}<b>${t.brandB}</b></span>
           <span className="adm-brand-sub">${a.panel}</span></span>
       </div>
       <nav className="adm-nav" aria-label=${a.panel}>
-        ${ADM_SECTIONS.map(navBtn)}
+        ${visibleSections.map(navBtn)}
       </nav>
       <div className="adm-side-foot">
         <button onClick=${onExit}><${AdmIcon} name="store" /><span>${a.viewStore}</span></button>
-        <button className="danger" onClick=${() => { setAdminSession(false); setAuthed(false); }}>
+        <button className="danger" onClick=${logout}>
           <${AdmIcon} name="logout" /><span>${a.logout}</span></button>
       </div>
     </aside>
 
     <main className="adm-main">
       <div className="adm-top">
+        <button className="icon-btn adm-menu-btn" onClick=${() => setDrawer(true)}
+          aria-label=${a.menuWord} title=${a.menuWord}>
+          <${AdmIcon} name="menu" size=${19} /></button>
         <div>
-          <h2>${a.nav[section]}</h2>
+          <h2>${title}</h2>
           <p>${a.sub[section]}</p>
         </div>
         <div className="adm-top-actions">
-          <span className="adm-chip"><span className="acc-dot" aria-hidden="true"></span>${adminCred().user}</span>
+          <span className="adm-chip"><span className="acc-dot" aria-hidden="true"></span>
+            ${me ? me.name + " · " + (a.roles[me.role] || me.role) : ""}</span>
           <button className="icon-btn theme-btn" onClick=${toggleTheme}
             aria-label=${theme === "dark" ? t.toLight : t.toDark} title=${theme === "dark" ? t.toLight : t.toDark}>
             <svg className="ic-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
@@ -947,9 +2130,9 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
           </button>
           <button className="icon-btn lang-btn" onClick=${() => setLang(lang === "en" ? "bn" : "en")}
             aria-label="Switch language">${lang === "en" ? "বাংলা" : "EN"}</button>
-          <button className="icon-btn" onClick=${onExit} aria-label=${a.viewStore} title=${a.viewStore}>
+          <button className="icon-btn adm-top-store" onClick=${onExit} aria-label=${a.viewStore} title=${a.viewStore}>
             <${AdmIcon} name="store" size=${18} /></button>
-          <button className="icon-btn" onClick=${() => { setAdminSession(false); setAuthed(false); }}
+          <button className="icon-btn adm-top-logout" onClick=${logout}
             aria-label=${a.logout} title=${a.logout}>
             <${AdmIcon} name="logout" size=${18} /></button>
         </div>
@@ -957,20 +2140,63 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
 
       ${section === "dashboard" && html`<${AdmDashboard} A=${A} />`}
       ${section === "orders" && html`<${AdmOrders} A=${A} />`}
-      ${section === "products" && html`<${AdmProducts} A=${A} />`}
+      ${section === "products" && html`
+        <${AdmProducts} A=${A} onAdd=${() => openProduct("new")}
+          onEdit=${id => openProduct(id)} />`}
+      ${section === "productEdit" && html`
+        <${AdmProductEditPage} key=${route.id} A=${A}
+          productId=${route.id === "new" ? null : route.id}
+          onBack=${() => go("products")} />`}
+      ${section === "categories" && html`
+        <${AdmCategories} A=${A} onAdd=${() => openCategory("new")}
+          onEdit=${id => openCategory(id)} />`}
+      ${section === "categoryEdit" && html`
+        <${AdmCategoryEditPage} key=${route.id} A=${A}
+          categoryId=${route.id === "new" ? null : route.id}
+          onBack=${() => go("categories")} />`}
       ${section === "sale" && html`<${AdmSale} A=${A} />`}
+      ${section === "site" && html`<${AdmSiteEdit} A=${A} />`}
       ${section === "users" && html`<${AdmUsers} A=${A} />`}
+      ${section === "adminUsers" && html`<${AdmAdminUsers} A=${A} />`}
       ${section === "settings" && html`<${AdmSettings} A=${A} />`}
     </main>
 
+    ${drawer && html`
+    <div className="adm-drawer-wrap">
+      <div className="adm-drawer-scrim" onClick=${() => setDrawer(false)}></div>
+      <div className="adm-drawer" role="dialog" aria-label=${a.menuWord}>
+        <div className="adm-brand">
+          <${LogoMark} />
+          <span><span className="adm-brand-word">${t.brandA}<b>${t.brandB}</b></span>
+            <span className="adm-brand-sub">${me ? me.name : a.panel}</span></span>
+          <button className="icon-btn adm-drawer-x" onClick=${() => setDrawer(false)}
+            aria-label=${a.cancel}>✕</button>
+        </div>
+        <nav className="adm-nav" aria-label=${a.panel}>
+          ${visibleSections.map(navBtn)}
+        </nav>
+        <div className="adm-side-foot">
+          <button onClick=${() => { setDrawer(false); onExit(); }}>
+            <${AdmIcon} name="store" /><span>${a.viewStore}</span></button>
+          <button className="danger" onClick=${logout}>
+            <${AdmIcon} name="logout" /><span>${a.logout}</span></button>
+        </div>
+      </div>
+    </div>`}
+
     <nav className="adm-tabs" aria-label=${a.panel}>
-      ${ADM_SECTIONS.map(key => html`
-        <button key=${key} className=${section === key ? "on" : ""} onClick=${() => go(key)}
-          aria-current=${section === key ? "page" : null}>
+      ${mobileTabs.map(key => html`
+        <button key=${key}
+          className=${section === key || (key === "products" && section === "productEdit") ? "on" : ""}
+          onClick=${() => go(key)} aria-current=${section === key ? "page" : null}>
           <${AdmIcon} name=${key} size=${20} />
           <span>${a.nav[key].split(" ")[0]}</span>
           ${key === "orders" && pendingCount > 0 && html`<span className="adm-count">${pendingCount}</span>`}
         </button>`)}
+      <button className=${drawer ? "on" : ""} onClick=${() => setDrawer(true)}>
+        <${AdmIcon} name="menu" size=${20} />
+        <span>${a.moreWord}</span>
+      </button>
     </nav>
     ${toastMsg && html`<div className="adm-toast" role="status">✓ ${toastMsg}</div>`}
   </div>`;

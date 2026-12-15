@@ -4,6 +4,9 @@ function ProductModal({ t, lang, p, onClose, onAdd }) {
   const [finish, setFinish] = useState(0);
   const [variant, setVariant] = useState(0);
   const [qty, setQty] = useState(1);
+  const [photo, setPhoto] = useState(0);
+  const photos = [p.img].concat(p.gallery || []);
+  const shown = { ...p, img: photos[Math.min(photo, photos.length - 1)] };
   const price = p.price + p.variants[variant][1];
   return html`
   <div>
@@ -11,12 +14,20 @@ function ProductModal({ t, lang, p, onClose, onAdd }) {
     <div className="modal" role="dialog" aria-modal="true" aria-label=${p.name}>
       <div className="modal-box">
         <div className="modal-img" style=${{ background: p.bg }}>
-          <${ProductImage} p=${p} loading="eager" />
+          <${ProductImage} p=${shown} loading="eager" imgKey=${shown.img} />
           <span className="card-index has-aura" style=${{ "--badge-hue": p.hue }}><${Aura} /><span className="badge-text">${p.index} — ${p.brand.toUpperCase()}</span></span>
+          ${photos.length > 1 && html`
+          <span className="modal-thumbs">
+            ${photos.map((src, i) => html`
+              <button key=${i} type="button" className=${i === photo ? "on" : ""}
+                aria-label=${p.name + " " + (i + 1)} onClick=${() => setPhoto(i)}>
+                <${ProductImage} p=${{ img: src, fit: p.fit, alt: "" }} alt="" size="sm" />
+              </button>`)}
+          </span>`}
         </div>
         <div className="modal-body" style=${{ position: "relative" }}>
           <button className="x-btn" onClick=${onClose} aria-label="Close">✕</button>
-          <div className="modal-meta"><span className="mono card-cat">${t.cats[p.cat]}</span><${Badge} t=${t} p=${p} />
+          <div className="modal-meta"><span className="mono card-cat">${catLabel(t, p.cat)}</span><${Badge} t=${t} p=${p} />
             ${p.wasPrice && html`<span className="mono sale-pill">${SALE.label[lang]}</span>`}</div>
           <h3>${p.name}</h3>
           <p className="line">${p.line[lang]}</p>
@@ -63,7 +74,7 @@ function SearchOverlay({ t, onClose, onView }) {
   const inputRef = useRef(null);
   useEffect(() => { if (inputRef.current) inputRef.current.focus(); }, []);
   const hits = visibleProducts().filter(p =>
-    (p.name + " " + p.brand + " " + t.cats[p.cat]).toLowerCase().includes(q.trim().toLowerCase()));
+    (p.name + " " + p.brand + " " + catLabel(t, p.cat)).toLowerCase().includes(q.trim().toLowerCase()));
   return html`
   <div>
     <div className="scrim" onClick=${onClose}></div>
@@ -74,7 +85,7 @@ function SearchOverlay({ t, onClose, onView }) {
           ${hits.length ? hits.map(p => html`
             <button className="search-hit" key=${p.id} onClick=${() => onView(p)}>
               <span className="thumb"><${ProductImage} p=${p} alt="" size="sm" /></span>
-              <span><b>${p.name}</b><span>${p.brand} · ${t.cats[p.cat]}</span></span>
+              <span><b>${p.name}</b><span>${p.brand} · ${catLabel(t, p.cat)}</span></span>
               <span className="price">${taka(p.price)}</span>
             </button>`)
           : html`<p className="empty">${t.searchNone}</p>`}

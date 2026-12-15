@@ -78,7 +78,7 @@ function Hero({ t, lang, onAdd, onView }) {
 
   return html`
   <div className="hero" id="top">
-    <div className="hero-ghost" aria-hidden="true">06</div>
+    <div className="hero-ghost" aria-hidden="true">${String(list.length).padStart(2, "0")}</div>
     <div className="wrap hero-grid">
       <div>
         <p className="mono hero-kicker">${t.kicker}</p>
@@ -112,7 +112,7 @@ function Hero({ t, lang, onAdd, onView }) {
               <div className="stage-plinth" style=${{ background: p.bg }}>
                 <${ProductImage} p=${p} loading="eager" imgKey=${p.id} />
               </div>
-              <span className="stage-tag mono has-aura" style=${{ "--badge-hue": p.hue }}><${Aura} /><span className="badge-text"><span className="dot">●</span> ${t.featured} — ${p.index} / 06</span></span>
+              <span className="stage-tag mono has-aura" style=${{ "--badge-hue": p.hue }}><${Aura} /><span className="badge-text"><span className="dot">●</span> ${t.featured} — ${p.index} / ${String(list.length).padStart(2, "0")}</span></span>
               <div className="chip spec" aria-hidden="true"><b>${chip[0]}</b><span>${chip[1]}</span></div>
               <div className=${"chip stock has-aura badge-" + badgeFor(t, p).kind} aria-hidden="true"><${Aura} /><b>${badgeFor(t, p).label}</b><span>${p.brand} · ${t.inStock}</span></div>
               <div className="stage-card">

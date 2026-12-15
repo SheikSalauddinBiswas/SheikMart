@@ -36,7 +36,7 @@ function ProductCard({ t, lang, p, onAdd, onView, sale }) {
       ${onSale && html`<span className="sale-off">−${Math.round((1 - p.salePrice / p.price) * 100)}%</span>`}
     </button>
     <div className="card-body">
-      <span className="mono card-cat">${t.cats[p.cat]}</span>
+      <span className="mono card-cat">${catLabel(t, p.cat)}</span>
       <h3 className="card-name">${p.name}</h3>
       <p className="card-line">${p.line[lang]}</p>
       <div className="card-foot">
@@ -66,7 +66,7 @@ function Collection({ t, lang, cat, setCat, onAdd, onView }) {
     </div>
     <div className="filters">
       ${CATS.map(c => html`<button key=${c} className=${cat === c ? "on" : ""}
-        onClick=${() => setCat(c)}>${t.cats[c]}</button>`)}
+        onClick=${() => setCat(c)}>${c === "all" ? t.cats.all : catLabel(t, c)}</button>`)}
     </div>
     ${list.length
       ? html`<div className="grid">${list.map(p => html`

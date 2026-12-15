@@ -88,6 +88,20 @@ const PRODUCTS = [
     variants:[["256 GB",0],["512 GB",34000],["1 TB",78000]],
     specs:[["Display","13″ Ultra Retina XDR"],["Thickness","5.1 mm"],["Pencil","Apple Pencil Pro"],["Port","Thunderbolt / USB 4"]] },
 ];
+/* Categories are admin-managed (Admin → Categories): add, rename
+   (EN + বাংলা), reorder, hide or delete them and every product is
+   filed under one category. CATEGORIES is the live list; CATS is
+   the storefront filter order ("all" + active category ids) and is
+   rebuilt by syncCats() in store.js whenever categories change.
+   PHP/MySQL phase: rows of the `categories` table
+   (assets/backend/sheikmart_database.sql). */
+const CATEGORIES = [
+  { id:"drone",    en:"Drone",     bn:"ড্রোন",     sort:1, active:true },
+  { id:"camera",   en:"Camera",    bn:"ক্যামেরা",  sort:2, active:true },
+  { id:"audio",    en:"Audio",     bn:"অডিও",     sort:3, active:true },
+  { id:"wearable", en:"Wearables", bn:"ওয়্যারেবল", sort:4, active:true },
+  { id:"creative", en:"Creative",  bn:"ক্রিয়েটিভ", sort:5, active:true },
+];
 const CATS = ["all","drone","camera","audio","wearable","creative"];
 
 /* ---------------- sale: bar + its own page ----------------

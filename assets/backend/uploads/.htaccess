@@ -1,0 +1,8 @@
+# Uploaded photos only — never execute code from this folder.
+php_admin_flag engine off
+RemoveHandler .php .phtml .php3 .php4 .php5 .phps
+RemoveType .php .phtml .php3 .php4 .php5 .phps
+Options -ExecCGI -Indexes
+<FilesMatch "\.(php|phtml|phar|cgi|pl|asp|aspx|shtml)$">
+  Require all denied
+</FilesMatch>

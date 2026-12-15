@@ -169,9 +169,10 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    document.title = page === "admin" ? "Admin — SheikMart"
-      : page === "sale" ? SALE.label[lang] + " — SheikMart"
-      : "SheikMart — Fewer Gadgets. Finer Ones.";
+    const shop = STR[lang].brandA + STR[lang].brandB;
+    document.title = page === "admin" ? "Admin — " + shop
+      : page === "sale" ? SALE.label[lang] + " — " + shop
+      : shop + " — " + STR[lang].h1a + " " + STR[lang].h1b + " " + STR[lang].h1c + " " + STR[lang].h1d;
   }, [page, lang]);
 
   const addToBag = (p, opts) => {

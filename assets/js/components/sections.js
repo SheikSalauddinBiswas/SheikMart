@@ -70,9 +70,9 @@ function Footer({ t, user, onAccount, onHome, onSale, onSection }) {
       <span className="foot-brand" aria-hidden="true" data-text="SHEIKMART">SheikMart</span>
     </${LogoHome}>
     <div className="foot-grid">
-      <div style=${{ maxWidth: "280px" }}><b>SheikMart</b>${t.footTag}</div>
+      <div style=${{ maxWidth: "280px" }}><b>${t.brandA}${t.brandB}</b>${t.footTag}</div>
       <div><b>${t.footVisit}</b><span style=${{ whiteSpace: "pre-line" }}>${t.footAddr}</span></div>
-      <div><b>${t.footContact}</b>+880 1XXX-XXXXXX<br/>hello@sheikmart.example<br/>${t.footHours}</div>
+      <div><b>${t.footContact}</b>${t.footPhone}<br/>${t.footEmail}<br/>${t.footHours}</div>
       <div><b>${t.footLinks}</b>
         <a href="#collection" onClick=${e => onSection(e, "collection")}>${t.nav[0]}</a>
         ${saleIsLive() && html`<a className="foot-sale" href="#sale" onClick=${onSale}>${t.navSale}</a>`}
