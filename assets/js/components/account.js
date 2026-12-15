@@ -1,12 +1,14 @@
 "use strict";
 /* SheikMart — account + user dashboard overlay */
 /* Account + user dashboard.
-   Create account: name + mobile number only (no email).
-   Log in: mobile number only. Everything is keyed to the mobile number.
-   Demo store lives in App state; PHP wiring points are commented there. */
+   Create account: name + mobile number + password (no email).
+   Log in: mobile number + password. Orders are keyed to the number
+   and guarded by the password, so nobody else can see them.
+   Live mode: the account and orders live in the database (api.js),
+   so they work on every device. */
 function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, onLogout, onBrowse, onHome }) {
   const [mode, setMode] = useState(user ? "dashboard" : "create"); /* create | login | dashboard */
-  const [form, setForm] = useState({ name: "", phone: "" });
+  const [form, setForm] = useState({ name: "", phone: "", pass: "", claimTrx: "" });
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -14,17 +16,23 @@ function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, o
     else if (mode === "dashboard") setMode("login");
   }, [user]);
 
-  const submitCreate = e => {
+  const [busy, setBusy] = useState(false);
+  const submitCreate = async e => {
     e.preventDefault();
     if (!form.name.trim()) { setError(t.nameRequired); return; }
-    const r = onRegister(form.name, form.phone);
+    setBusy(true);
+    const r = await onRegister(form.name, form.phone, form.pass, form.claimTrx.trim());
+    setBusy(false);
     if (r && r.error) setError(r.error); else setError("");
   };
-  const submitLogin = e => {
+  const submitLogin = async e => {
     e.preventDefault();
-    const r = onLogin(form.phone);
+    setBusy(true);
+    const r = await onLogin(form.phone, form.pass);
+    setBusy(false);
     if (r && r.error) setError(r.error); else setError("");
   };
+  const authNote = smIsLive() ? t.authNote : t.demoAuthNote;
 
   const pendingCount = orders.filter(o => o.paymentStatus === "pending").length;
   const dueTotal = orders.reduce((s, o) => s + (o.due || 0), 0);
@@ -72,9 +80,21 @@ function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, o
                 placeholder=${t.mobilePh}
                 onInput=${e => setForm({ ...form, phone: e.target.value })} />
             </div>
+            <div className="field">
+              <label htmlFor="acc-pass">${t.password}</label>
+              <input id="acc-pass" type="password" value=${form.pass}
+                autoComplete="new-password" placeholder=${t.passwordPh}
+                onInput=${e => setForm({ ...form, pass: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="acc-claim">${t.claimTrx}</label>
+              <input id="acc-claim" value=${form.claimTrx} autoComplete="off"
+                placeholder="TrxID"
+                onInput=${e => setForm({ ...form, claimTrx: e.target.value })} />
+            </div>
             ${error && html`<p className="form-error" role="alert">${error}</p>`}
-            <button className="auth-submit" type="submit">${t.createAccount}</button>
-            <p className="field-hint" style=${{ textAlign: "center", marginTop: "14px" }}>${t.demoAuthNote}</p>
+            <button className="auth-submit" type="submit" disabled=${busy}>${busy ? "…" : t.createAccount}</button>
+            <p className="field-hint" style=${{ textAlign: "center", marginTop: "14px" }}>${authNote}</p>
           </form>`
           : html`
           <form onSubmit=${submitLogin}>
@@ -84,9 +104,15 @@ function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, o
                 placeholder=${t.mobilePh}
                 onInput=${e => setForm({ ...form, phone: e.target.value })} />
             </div>
+            <div className="field">
+              <label htmlFor="acc-login-pass">${t.password}</label>
+              <input id="acc-login-pass" type="password" value=${form.pass}
+                autoComplete="current-password" placeholder=${t.password}
+                onInput=${e => setForm({ ...form, pass: e.target.value })} />
+            </div>
             ${error && html`<p className="form-error" role="alert">${error}</p>`}
-            <button className="auth-submit" type="submit">${t.login}</button>
-            <p className="field-hint" style=${{ textAlign: "center", marginTop: "14px" }}>${t.demoAuthNote}</p>
+            <button className="auth-submit" type="submit" disabled=${busy}>${busy ? "…" : t.login}</button>
+            <p className="field-hint" style=${{ textAlign: "center", marginTop: "14px" }}>${authNote}</p>
           </form>`}
         </div>`
 

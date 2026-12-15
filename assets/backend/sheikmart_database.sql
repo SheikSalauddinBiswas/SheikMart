@@ -153,12 +153,14 @@ CREATE TABLE IF NOT EXISTS product_variants (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- Customers: name + mobile number only, no email.
+-- Customers: name + mobile number + hashed password, no email.
+-- (Guest-checkout customers have no password until they register.)
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS customers (
-  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  name       VARCHAR(120) NOT NULL,
-  phone      VARCHAR(20) NOT NULL,
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name          VARCHAR(120) NOT NULL,
+  phone         VARCHAR(20) NOT NULL,
+  password_hash VARCHAR(255) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -336,6 +338,101 @@ ON DUPLICATE KEY UPDATE image_path = image_path;
 INSERT INTO product_images (product_id, image_path, is_main, sort_order)
 SELECT id, 'assets/img/products/ipad.webp', 1, 1 FROM products WHERE slug = 'ipad-pro-13'
 ON DUPLICATE KEY UPDATE image_path = image_path;
+
+-- Presentation details for the sample gadgets (chip, hue, card
+-- background, photo fit). Guarded by chip_en_1 IS NULL so
+-- re-importing this file never overwrites panel edits.
+UPDATE products SET chip_en_1='4K / 100fps', chip_en_2='Camera',
+  chip_bn_1='4K / 100fps', chip_bn_2='ক্যামেরা', hue='#ff8a1e',
+  bg='linear-gradient(165deg,#ffffff,#eef0f2)', fit='contain'
+WHERE slug='dji-mini-4-pro' AND chip_en_1 IS NULL;
+UPDATE products SET chip_en_1='33.0 MP', chip_en_2='Full-frame',
+  chip_bn_1='33.0 MP', chip_bn_2='ফুল-ফ্রেম', hue='#ff5a2e',
+  bg='linear-gradient(165deg,#ffffff,#eceff1)', fit='contain'
+WHERE slug='sony-a7c-ii' AND chip_en_1 IS NULL;
+UPDATE products SET chip_en_1='−28 dB', chip_en_2='Silence',
+  chip_bn_1='−28 dB', chip_bn_2='নীরবতা', hue='#6db9f2',
+  bg='linear-gradient(165deg,#ffffff,#e9eef2)', fit='contain'
+WHERE slug='airpods-max' AND chip_en_1 IS NULL;
+UPDATE products SET chip_en_1='3000 nits', chip_en_2='Display',
+  chip_bn_1='3000 nits', chip_bn_2='ডিসপ্লে', hue='#7a5cff',
+  bg='#0b0b18', fit='cover'
+WHERE slug='watch-ultra' AND chip_en_1 IS NULL;
+UPDATE products SET chip_en_1='1.24 kg', chip_en_2='M3 chip',
+  chip_bn_1='1.24 kg', chip_bn_2='M3 চিপ', hue='#4d7cff',
+  bg='#e9e4da', fit='cover'
+WHERE slug='macbook-air-m3' AND chip_en_1 IS NULL;
+UPDATE products SET chip_en_1='5.1 mm', chip_en_2='Thinnest ever',
+  chip_bn_1='5.1 mm', chip_bn_2='সবচেয়ে পাতলা', hue='#b06cff',
+  bg='linear-gradient(165deg,#ffffff,#eef0f4)', fit='contain'
+WHERE slug='ipad-pro-13' AND chip_en_1 IS NULL;
+
+INSERT INTO product_specs (product_id, spec_key, spec_value, sort_order)
+SELECT p.id, v.k, v.val, v.n FROM products p
+JOIN (SELECT 'dji-mini-4-pro' slug, 'Camera' k, '4K/100fps HDR' val, 1 n
+      UNION ALL SELECT 'dji-mini-4-pro','Weight','< 249 g',2
+      UNION ALL SELECT 'dji-mini-4-pro','Flight time','34 minutes',3
+      UNION ALL SELECT 'dji-mini-4-pro','Sensing','Omnidirectional',4
+      UNION ALL SELECT 'sony-a7c-ii','Sensor','33MP full-frame',1
+      UNION ALL SELECT 'sony-a7c-ii','Video','4K 60p 10-bit',2
+      UNION ALL SELECT 'sony-a7c-ii','Stabilisation','7.0-stop IBIS',3
+      UNION ALL SELECT 'sony-a7c-ii','AF','AI subject tracking',4
+      UNION ALL SELECT 'airpods-max','Driver','40mm dynamic',1
+      UNION ALL SELECT 'airpods-max','ANC','Adaptive, 9 mics',2
+      UNION ALL SELECT 'airpods-max','Battery','Up to 20 hours',3
+      UNION ALL SELECT 'airpods-max','Audio','Spatial + Lossless',4
+      UNION ALL SELECT 'watch-ultra','Case','49mm Titanium',1
+      UNION ALL SELECT 'watch-ultra','Display','3000-nit Retina',2
+      UNION ALL SELECT 'watch-ultra','Battery','Up to 36 hours',3
+      UNION ALL SELECT 'watch-ultra','Water','100m · EN13319',4
+      UNION ALL SELECT 'macbook-air-m3','Chip','Apple M3 · 8-core',1
+      UNION ALL SELECT 'macbook-air-m3','Display','13.6″ Liquid Retina',2
+      UNION ALL SELECT 'macbook-air-m3','Battery','Up to 18 hours',3
+      UNION ALL SELECT 'macbook-air-m3','Weight','1.24 kg',4
+      UNION ALL SELECT 'ipad-pro-13','Display','13″ Ultra Retina XDR',1
+      UNION ALL SELECT 'ipad-pro-13','Thickness','5.1 mm',2
+      UNION ALL SELECT 'ipad-pro-13','Pencil','Apple Pencil Pro',3
+      UNION ALL SELECT 'ipad-pro-13','Port','Thunderbolt / USB 4',4) v
+  ON v.slug = p.slug
+WHERE NOT EXISTS (SELECT 1 FROM product_specs x WHERE x.product_id = p.id);
+
+INSERT INTO product_finishes (product_id, name, color_hex, sort_order)
+SELECT p.id, v.k, v.val, v.n FROM products p
+JOIN (SELECT 'dji-mini-4-pro' slug, 'Arctic White' k, '#e8eaec' val, 1 n
+      UNION ALL SELECT 'sony-a7c-ii','Silver','#c9c9c7',1
+      UNION ALL SELECT 'sony-a7c-ii','Black','#26262a',2
+      UNION ALL SELECT 'airpods-max','Silver','#e3e4e6',1
+      UNION ALL SELECT 'airpods-max','Space Grey','#59595c',2
+      UNION ALL SELECT 'airpods-max','Sky Blue','#a9c6de',3
+      UNION ALL SELECT 'watch-ultra','Natural Titanium','#c9c2b4',1
+      UNION ALL SELECT 'watch-ultra','Black Titanium','#2b2b2d',2
+      UNION ALL SELECT 'macbook-air-m3','Midnight','#2e3641',1
+      UNION ALL SELECT 'macbook-air-m3','Starlight','#e3d9c8',2
+      UNION ALL SELECT 'macbook-air-m3','Silver','#dfe1e3',3
+      UNION ALL SELECT 'ipad-pro-13','Space Black','#2e2e30',1
+      UNION ALL SELECT 'ipad-pro-13','Silver','#e2e3e5',2) v
+  ON v.slug = p.slug
+WHERE NOT EXISTS (SELECT 1 FROM product_finishes x WHERE x.product_id = p.id);
+
+INSERT INTO product_variants (product_id, name, extra_price, sort_order)
+SELECT p.id, v.k, v.val, v.n FROM products p
+JOIN (SELECT 'dji-mini-4-pro' slug, 'Standard' k, 0 val, 1 n
+      UNION ALL SELECT 'dji-mini-4-pro','Fly More Combo',35000,2
+      UNION ALL SELECT 'dji-mini-4-pro','Fly More + DJI RC 2',52000,3
+      UNION ALL SELECT 'sony-a7c-ii','Body only',0,1
+      UNION ALL SELECT 'sony-a7c-ii','28–60mm Kit',38000,2
+      UNION ALL SELECT 'airpods-max','USB-C',0,1
+      UNION ALL SELECT 'watch-ultra','Alpine Loop',0,1
+      UNION ALL SELECT 'watch-ultra','Ocean Band',0,2
+      UNION ALL SELECT 'watch-ultra','Trail Loop',0,3
+      UNION ALL SELECT 'macbook-air-m3','16GB / 256GB',0,1
+      UNION ALL SELECT 'macbook-air-m3','16GB / 512GB',22000,2
+      UNION ALL SELECT 'macbook-air-m3','24GB / 512GB',42000,3
+      UNION ALL SELECT 'ipad-pro-13','256 GB',0,1
+      UNION ALL SELECT 'ipad-pro-13','512 GB',34000,2
+      UNION ALL SELECT 'ipad-pro-13','1 TB',78000,3) v
+  ON v.slug = p.slug
+WHERE NOT EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = p.id);
 
 INSERT INTO serials (serial, device_label) VALUES
   ('SM-2026-001', 'DJI Mini 4 Pro · Fly More Combo'),

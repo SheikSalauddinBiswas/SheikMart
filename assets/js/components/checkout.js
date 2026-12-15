@@ -36,7 +36,9 @@ function BagDrawer({ t, lang, user, bag, setQty, removeItem, onClose, onBrowse, 
   const due = Math.max(0, subtotal - amountNow);
   const payInfo = PAYMENT_CONFIG[channel];
 
-  const placeOrder = () => {
+  const [placing, setPlacing] = useState(false);
+  const placeOrder = async () => {
+    if (placing) return;
     if (!form.name.trim() || !form.phone.trim() || !form.address.trim()) { setError(t.fillAll); return; }
     if (!validPhone(form.phone)) { setError(t.invalidPhone); return; }
     if (payType === "cod" && !advanceValid) { setError(t.advanceRange); return; }
@@ -44,17 +46,24 @@ function BagDrawer({ t, lang, user, bag, setQty, removeItem, onClose, onBrowse, 
     if (!trx) { setError(t.trxRequired); return; }
     if (!/^[A-Z0-9][A-Z0-9-]{5,23}$/.test(trx)) { setError(t.trxInvalid); return; }
     setError("");
-    /* Later: POST /api/orders on the PHP backend (see App: apiPlaceOrder).
-       The order is created with payment_status = "pending"; an admin
-       verifies the TrxID against the statement and flips it to "verified". */
-    const order = onPlaceOrder({
-      name: form.name.trim(), phone: normalizePhone(form.phone), address: form.address.trim(),
-      items: bag.map(i => ({ name: i.p.name, finish: i.finish, variant: i.variant, qty: i.qty, unit: i.unit })),
-      total: subtotal, payType, channel,
-      amountNow, due, trxId: trx, sender: sender.trim() ? normalizePhone(sender) : ""
-    });
-    setLastOrder(order);
-    setStep("done");
+    /* Live mode: the order is stored in the database with
+       payment_status = "pending"; an admin verifies the TrxID
+       against the statement and flips it to "verified". */
+    setPlacing(true);
+    try {
+      const order = await onPlaceOrder({
+        name: form.name.trim(), phone: normalizePhone(form.phone), address: form.address.trim(),
+        items: bag.map(i => ({ name: i.p.name, productId: i.p.dbId || null,
+                               finish: i.finish, variant: i.variant, qty: i.qty, unit: i.unit })),
+        total: subtotal, payType, channel,
+        amountNow, due, trxId: trx, sender: sender.trim() ? normalizePhone(sender) : ""
+      });
+      setLastOrder(order);
+      setStep("done");
+    } catch (e) {
+      setError(e.message || t.fillAll);
+    }
+    setPlacing(false);
   };
 
   return html`
@@ -230,8 +239,8 @@ function BagDrawer({ t, lang, user, bag, setQty, removeItem, onClose, onBrowse, 
             <div><span>${t.dueAfter}</span><span>${taka(due)}</span></div>
             <div className="grand"><span>${t.total}</span><span>${taka(subtotal)}</span></div>
           </div>
-          <button className="checkout-btn" onClick=${placeOrder}>
-            ${t.submitPayment} · ${taka(amountNow)}</button>
+          <button className="checkout-btn" onClick=${placeOrder} disabled=${placing}>
+            ${placing ? "…" : html`${t.submitPayment} · ${taka(amountNow)}`}</button>
           <p className="drawer-note">${t.drawerNote}</p>
         </div>`}
     </aside>

@@ -3,10 +3,17 @@
 function Authenticity({ t, onHome }) {
   const [serial, setSerial] = useState("");
   const [result, setResult] = useState(null);
-  const verify = (value) => {
+  const verify = async (value) => {
     const key = (value != null ? value : serial).trim().toUpperCase();
     if (!key) return;
-    /* Later: GET /api/verify/:serial on the PHP backend */
+    if (smIsLive()) {
+      /* The serial register lives in the database. */
+      try {
+        const data = await smFetch("verify_serial", { query: "serial=" + encodeURIComponent(key) });
+        setResult(data.found ? { ok: true, device: data.device } : { ok: false });
+        return;
+      } catch (e) { /* fall through to the local list */ }
+    }
     setResult(SAMPLE_SERIALS[key] ? { ok: true, device: SAMPLE_SERIALS[key] } : { ok: false });
   };
   return html`

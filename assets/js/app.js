@@ -25,19 +25,58 @@ function App() {
   const [page, setPage] = useState(() =>
     isAdminRoute() ? "admin" : window.location.hash === "#sale" ? "sale" : "home");
   const pageRef = useRef(page);
-  /* ---- demo account + order store ----
-     Persisted in localStorage for the demo so register / login /
-     checkout / dashboard survive a reload. Shapes mirror the PHP API
-     exactly: accounts keyed by mobile number, orders carrying
-     payment_status. In the PHP phase each api* function below becomes
-     a fetch() to the endpoint named in its comment and this local
-     store goes away; nothing in the UI changes. */
+  /* ---- account + order store ----
+     Live mode (PHP/MySQL backend answers): accounts and orders live
+     in the database via api.js — register on one device, log in on
+     another, and the admin sees every customer and order. Only the
+     customer's mobile number (the session key) stays in this
+     browser. Demo mode (no backend): the same shapes persist in
+     localStorage so the flow can be tested end-to-end. */
   const [accounts, setAccounts] = useState(() => loadDemo(DEMO_KEYS.accounts, {}));
   const [orders, setOrders] = useState(() => loadDemo(DEMO_KEYS.orders, []));
   const [userPhone, setUserPhone] = useState(() => loadDemo(DEMO_KEYS.session, ""));
-  useEffect(() => { saveDemo(DEMO_KEYS.accounts, accounts); }, [accounts]);
-  useEffect(() => { saveDemo(DEMO_KEYS.orders, orders); }, [orders]);
+  const [dataReady, setDataReady] = useState(false);
+  useEffect(() => { if (SM_API.mode === "demo") saveDemo(DEMO_KEYS.accounts, accounts); }, [accounts]);
+  useEffect(() => { if (SM_API.mode === "demo") saveDemo(DEMO_KEYS.orders, orders); }, [orders]);
   useEffect(() => { saveDemo(DEMO_KEYS.session, userPhone); }, [userPhone]);
+
+  /* Wait until api.js knows whether the database is connected and
+     has applied the server catalogue, so the first paint already
+     shows database data (and /admin knows whether a login exists
+     on the server or setup is needed). */
+  const refreshAdminData = async () => {
+    if (!smIsLive() || !SM_API.adminUser) return;
+    try {
+      const data = await smLoadAdminData();
+      setOrders(data.orders);
+      setAccounts(data.accounts);
+    } catch (e) { /* panel keeps the last loaded lists */ }
+  };
+  useEffect(() => {
+    let cancelled = false;
+    SM_API.ready.then(async () => {
+      if (cancelled) return;
+      if (smIsLive()) {
+        setAccounts({});
+        setOrders([]);
+        /* Restore the customer dashboard from the server session;
+           the mobile number alone never unlocks it. */
+        try {
+          const { account, orders: mine } = await smCustomerMe();
+          if (!cancelled) {
+            setAccounts({ [account.phone]: account });
+            setOrders(mine);
+            setUserPhone(account.phone);
+          }
+        } catch (e) {
+          if (!cancelled) setUserPhone("");
+        }
+        await refreshAdminData();
+      }
+      if (!cancelled) setDataReady(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
   const [accountOpen, setAccountOpen] = useState(false);
   const user = userPhone ? accounts[userPhone] : null;
   const myOrders = user ? orders.filter(o => o.phone === user.phone) : [];
@@ -57,7 +96,7 @@ function App() {
     }), { threshold: 0.08, rootMargin: "0px 0px 10% 0px" });
     els.forEach(el => io.observe(el));
     return () => io.disconnect();
-  }, [cat, page]);
+  }, [cat, page, dataReady]);
 
   useEffect(() => {
     document.body.classList.toggle("bn", lang === "bn");
@@ -86,7 +125,7 @@ function App() {
     document.querySelectorAll(".badge,.marquee,.stage-wrap,.checker-seal")
       .forEach(el => io.observe(el));
     return () => io.disconnect();
-  }, [cat, page]);
+  }, [cat, page, dataReady]);
 
   const showToast = msg => { setToast(msg); setTimeout(() => setToast(""), 2600); };
 
@@ -196,44 +235,83 @@ function App() {
                            : prev.map(i => i.key === key ? { ...i, qty } : i));
   const removeItem = key => setBag(prev => prev.filter(i => i.key !== key));
 
-  /* POST /api/auth/register { name, phone } — no email, ever.
-     PHP phase: create the account, SMS an OTP to the mobile and
-     only mark it verified once the OTP comes back. */
-  const apiRegister = (name, phoneRaw) => {
+  /* Register { name, phone } — no email, ever. Live mode creates
+     the customer in the database, so the account works on every
+     device and appears in Admin → Users. */
+  const apiRegister = async (name, phoneRaw, password, claimTrxId) => {
     const phone = normalizePhone(phoneRaw);
     if (!validPhone(phone)) return { error: t.invalidPhone };
+    if (!password || password.length < 4) return { error: t.passwordShort };
+    if (smIsLive()) {
+      try {
+        const { account, orders: mine } =
+          await smCustomerRegister(name.trim(), phone, password, claimTrxId);
+        setAccounts(prev => ({ ...prev, [phone]: account }));
+        setOrders(mine);
+        setUserPhone(phone);
+        showToast(account.name + " — " + t.dashboard);
+        return { ok: true, account };
+      } catch (e) {
+        return { error: /already|exists/i.test(e.message) ? t.accountExists : e.message };
+      }
+    }
     if (accounts[phone]) return { error: t.accountExists };
-    const account = { name: name.trim(), phone, createdAt: new Date().toISOString() };
+    const account = { name: name.trim(), phone, pass: password,
+                      createdAt: new Date().toISOString() };
     setAccounts(prev => ({ ...prev, [phone]: account }));
     setUserPhone(phone);
     showToast(account.name + " — " + t.dashboard);
     return { ok: true, account };
   };
 
-  /* POST /api/auth/login { phone } — mobile number only.
-     PHP phase: SMS OTP to the mobile, verify, start the session. */
-  const apiLogin = phoneRaw => {
+  /* Login { phone } — mobile number only, checked in the database
+     in live mode, so an account created on the PC logs in on the
+     phone too. */
+  const apiLogin = async (phoneRaw, password) => {
     const phone = normalizePhone(phoneRaw);
     if (!validPhone(phone)) return { error: t.invalidPhone };
+    if (smIsLive()) {
+      try {
+        const { account, orders: mine } = await smCustomerLogin(phone, password);
+        setAccounts(prev => ({ ...prev, [phone]: account }));
+        setOrders(mine);
+        setUserPhone(phone);
+        showToast(account.name + " — " + t.dashboard);
+        return { ok: true, account };
+      } catch (e) {
+        return { error: /not found|no account/i.test(e.message) ? t.accountNotFound
+          : /wrong password/i.test(e.message) ? t.wrongPassword : e.message };
+      }
+    }
     if (!accounts[phone]) return { error: t.accountNotFound };
+    if (accounts[phone].pass && accounts[phone].pass !== password) {
+      return { error: t.wrongPassword };
+    }
     setUserPhone(phone);
     showToast(accounts[phone].name + " — " + t.dashboard);
     return { ok: true, account: accounts[phone] };
   };
 
-  /* POST /api/auth/logout */
-  const apiLogout = () => setUserPhone("");
+  const apiLogout = () => {
+    if (smIsLive()) smCustomerLogout();
+    setUserPhone("");
+  };
 
-  /* POST /api/orders { name, phone, address, items,
-                       payment: { type, channel, amount_now, trx_id, sender } }
-     Server side (PHP phase): validate the advance (COD: 200–500),
-     create/link the account by mobile number, store the order with
-     payment_status = "pending" and order_status = "pending_verification".
-     Admin verifies the TrxID against the bKash / Nagad / bank statement
-     and flips payment_status to "verified" (dashboard updates on
-     GET /api/orders). Guest checkout auto-creates the account here too,
-     so every order is always keyed to a mobile number. */
-  const apiPlaceOrder = draft => {
+  /* Place order { name, phone, address, items, payment }.
+     Live mode stores it in the database (payment_status "pending"
+     until the admin verifies the TrxID) and creates/links the
+     customer by mobile number, so the order is in Admin → Orders
+     and in the customer's dashboard on any device. */
+  const apiPlaceOrder = async draft => {
+    if (smIsLive()) {
+      const order = await smPlaceOrder(draft);
+      setAccounts(prev => prev[draft.phone] ? prev
+        : { ...prev, [draft.phone]: { name: draft.name, phone: draft.phone, createdAt: order.createdAt } });
+      setUserPhone(draft.phone);
+      setOrders(prev => [order, ...prev.filter(o => o.id !== order.id)]);
+      setBag([]);
+      return order;
+    }
     const order = {
       ...draft,
       id: "SM-" + Math.floor(100000 + Math.random() * 900000),
@@ -251,15 +329,45 @@ function App() {
     return order;
   };
 
-  /* ---- admin actions (Admin panel; PHP: PATCH /api/admin/orders/:id) ---- */
-  const adminUpdateOrder = (id, patch) =>
+  /* ---- admin actions (live mode writes through to the database) ---- */
+  const adminUpdateOrder = (id, patch) => {
+    const order = orders.find(o => o.id === id);
     setOrders(prev => prev.map(o => o.id === id ? { ...o, ...patch } : o));
-  const adminDeleteOrder = id => setOrders(prev => prev.filter(o => o.id !== id));
+    if (smIsLive() && order && order.dbId) {
+      const body = { id: order.dbId };
+      if (patch.paymentStatus) body.payment_status = patch.paymentStatus;
+      if (patch.orderStatus) body.order_status = patch.orderStatus;
+      smFetch("order_update", { body }).catch(() => refreshAdminData());
+    }
+  };
+  const adminDeleteOrder = id => {
+    const order = orders.find(o => o.id === id);
+    setOrders(prev => prev.filter(o => o.id !== id));
+    if (smIsLive() && order && order.dbId) {
+      smFetch("order_delete", { body: { id: order.dbId } })
+        .catch(() => refreshAdminData());
+    }
+  };
   const adminDeleteUser = phone => {
     setAccounts(prev => { const next = { ...prev }; delete next[phone]; return next; });
     if (userPhone === phone) setUserPhone("");
+    if (smIsLive()) {
+      smFetch("customer_delete", { body: { phone } })
+        .catch(() => refreshAdminData());
+    }
   };
   const adminResetDemo = () => { setOrders([]); setAccounts({}); setUserPhone(""); };
+  /* Admin logged in/out inside the panel: pull the database lists. */
+  const onAdminAuthChange = () => { refreshAdminData(); };
+
+  if (!dataReady) return html`
+  <div id="top">
+    <${DepthBg} />
+    <div className="app-loading" role="status" aria-label="Loading">
+      <${LogoMark} />
+      <span>${STR.en.brandA}<b>${STR.en.brandB}</b></span>
+    </div>
+  </div>`;
 
   if (page === "admin") return html`
   <div id="top">
@@ -269,6 +377,8 @@ function App() {
       orders=${orders} accounts=${accounts}
       onUpdateOrder=${adminUpdateOrder} onDeleteOrder=${adminDeleteOrder}
       onDeleteUser=${adminDeleteUser} onResetDemo=${adminResetDemo}
+      onAdminAuthChange=${onAdminAuthChange}
+      refreshAdminData=${refreshAdminData}
       onExit=${goHome} />
   </div>`;
 

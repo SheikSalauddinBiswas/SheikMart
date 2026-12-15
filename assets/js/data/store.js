@@ -1,5 +1,9 @@
 "use strict";
-/* SheikMart — phone helpers, demo persistence, formatting */
+/* SheikMart — phone helpers, persistence, formatting.
+   When the PHP/MySQL backend answers (live hosting), the database
+   is the source of truth and assets/js/data/api.js loads/saves
+   everything there; the localStorage store below is then only a
+   cache + the demo fallback for when no backend answers. */
 /* Mobile number is the account key. Accept 01XXXXXXXXX, +8801… or 8801… */
 function normalizePhone(v) {
   let d = String(v || "").replace(/\D/g, "");
@@ -7,12 +11,10 @@ function normalizePhone(v) {
   return d;
 }
 function validPhone(v) { return /^01[3-9]\d{8}$/.test(normalizePhone(v)); }
-/* Demo-only persistence so the account / order / dashboard flow can be
-   tested end-to-end (including after a reload) before the PHP backend
-   is connected. In the PHP phase this whole store is replaced by the
-   API in assets/backend/api.php (MySQL schema:
-   assets/backend/sheikmart_database.sql) — accounts and orders then
-   live server-side, keyed by mobile number. */
+/* Browser persistence: the demo store (accounts / orders when no
+   backend answers) and the catalogue cache. In live mode accounts
+   and orders live in MySQL via api.js; only the customer's mobile
+   session key stays here. */
 const DEMO_KEYS = { accounts:"sheikmart_demo_accounts_v1",
                     orders:"sheikmart_demo_orders_v1",
                     session:"sheikmart_demo_session_v1" };
@@ -36,7 +38,24 @@ function initialsOf(name) {
 
 const taka = n => "৳" + n.toLocaleString("en-IN");
 
-/* ---------------- admin panel (demo) ----------------
+/* Pristine sample data + default texts, captured before any saved
+   overrides are applied. api.js uses these to fill presentation
+   details the database seed never stored, and to reset the site
+   texts before applying the ones saved in the database. */
+const PRISTINE_PRODUCTS = JSON.parse(JSON.stringify(PRODUCTS));
+const STR_DEFAULTS = { en: {}, bn: {} };
+["en", "bn"].forEach(lang => {
+  Object.keys(STR[lang]).forEach(k => {
+    if (typeof STR[lang][k] !== "function") {
+      STR_DEFAULTS[lang][k] = JSON.parse(JSON.stringify(STR[lang][k]));
+    }
+  });
+});
+function smLive() {
+  return typeof SM_API !== "undefined" && SM_API.mode === "live";
+}
+
+/* ---------------- admin panel ----------------
    The admin panel lives at /admin (or #admin) — deliberately no
    button anywhere on the storefront links to it.
    - Admin Users: several people can hold an admin login (name,
@@ -46,12 +65,9 @@ const taka = n => "৳" + n.toLocaleString("en-IN");
      users are added in Admin → Admin Users.
    - Site Edit: every storefront text (EN + বাংলা), the logo,
      categories, products, sale and payment numbers are editable
-     from the panel and saved as overrides in this browser, applied
-     over catalog.js / strings.js on load, so the storefront the
-     admin sees really does change.
-   PHP/MySQL phase: assets/backend/api.php + the `admin_users`,
-   `categories`, `products`, `site_settings` … tables replace this
-   local override layer; the panel UI stays the same. */
+     from the panel. In live mode every save goes to the MySQL
+     database through api.js (so all devices see it); in demo mode
+     it is kept as overrides in this browser. */
 const ADMIN_KEYS = { cred: "sheikmart_admin_cred_v1",
                      users: "sheikmart_admin_users_v1",
                      session: "sheikmart_admin_session_v1",
@@ -70,45 +86,66 @@ function adminUsers() {
   }
   return []; /* no admin yet — first visit shows the setup form */
 }
-function hasAdminUsers() { return adminUsers().length > 0; }
+function hasAdminUsers() {
+  if (smLive()) return !SM_API.setupRequired;
+  return adminUsers().length > 0;
+}
 /* First-run setup: the owner creates their own super-admin login.
    No default username or password ships with the site. */
-function createFirstAdmin(name, username, password) {
-  if (hasAdminUsers()) return null;
+async function createFirstAdmin(name, username, password) {
+  if (smLive()) {
+    try { await smAdminSetup(name, String(username || "").trim(), password); return { ok: true }; }
+    catch (e) { return { error: e.message }; }
+  }
+  if (hasAdminUsers()) return { error: null };
   const user = { id: "adm-" + Date.now().toString(36),
                  name: String(name || "").trim() || "Main Admin",
                  user: String(username || "").trim(), pass: password,
                  role: "super", active: true,
                  createdAt: new Date().toISOString(),
                  lastLoginAt: new Date().toISOString() };
-  if (!user.user || !password || password.length < 4) return null;
+  if (!user.user || !password || password.length < 4) return { error: null };
   saveAdminUsers([user]);
   saveDemo(ADMIN_KEYS.session, user.user);
-  return user;
+  return { ok: true };
 }
 function saveAdminUsers(list) { saveDemo(ADMIN_KEYS.users, list); }
 function currentAdmin() {
+  if (smLive()) return smCurrentAdmin();
   const sessionUser = loadDemo(ADMIN_KEYS.session, "");
   if (!sessionUser) return null;
   return adminUsers().find(u => u.user === sessionUser && u.active) || null;
 }
 function adminLoggedIn() { return !!currentAdmin(); }
 function setAdminSession(on, username) {
+  if (smLive()) {
+    if (!on) return smAdminLogout();
+    return Promise.resolve();
+  }
   saveDemo(ADMIN_KEYS.session, on ? (username || (currentAdmin() || {}).user || "") : "");
 }
-/* Returns the admin user on success (and starts the session). */
-function adminLogin(username, password) {
+/* {ok:true} on success (session started), {error} otherwise.
+   Live mode checks the hashed password in the database. */
+async function adminLogin(username, password) {
+  if (smLive()) {
+    try { await smAdminLogin(String(username || "").trim(), password); return { ok: true }; }
+    catch (e) { return { error: e.message }; }
+  }
   const list = adminUsers();
   const found = list.find(u => u.user === String(username || "").trim()
     && u.pass === password && u.active);
-  if (!found) return null;
+  if (!found) return { error: null };
   found.lastLoginAt = new Date().toISOString();
   saveAdminUsers(list);
   saveDemo(ADMIN_KEYS.session, found.user);
-  return found;
+  return { ok: true };
 }
 /* Back-compat helpers (Settings → change my login). */
 function adminCred() {
+  if (smLive()) {
+    const me = currentAdmin();
+    return me ? { user: me.user, pass: "" } : { user: "", pass: "" };
+  }
   const me = currentAdmin() || adminUsers()[0];
   return me ? { user: me.user, pass: me.pass } : { user: "", pass: "" };
 }
@@ -207,18 +244,21 @@ const SITE_ASSETS = { logo: "", logoFull: "" };
 /* The site texts exactly as Site Edit last saved them (so the form
    opens with the admin's words, not the sample defaults). */
 function savedSiteTexts() {
+  if (smLive() && SM_API.siteTexts) return SM_API.siteTexts;
   const saved = loadDemo(ADMIN_KEYS.catalog, null);
   return saved && saved.site ? saved.site : { en: {}, bn: {} };
 }
-/* Save everything the admin controls so it survives a reload and
-   shows on the storefront. Returns false when the browser storage
-   is full (too many / too large uploaded photos) so the panel can
-   warn instead of silently losing the edit. */
-function persistAdminCatalog(siteTexts) {
+/* Write the catalogue cache in this browser. `source` records
+   where it came from: "server" (confirmed in the database),
+   "local-edit" (an admin edit not yet confirmed by the server) or
+   "demo". api.js uses it to spot edits that never reached the
+   database instead of overwriting them silently. */
+function writeAdminCache(source, siteTexts) {
   const payments = {};
   Object.keys(PAYMENT_CONFIG).forEach(k => { payments[k] = PAYMENT_CONFIG[k].number; });
   const previous = loadDemo(ADMIN_KEYS.catalog, {}) || {};
   return saveDemo(ADMIN_KEYS.catalog, {
+    source: source || "demo",
     products: PRODUCTS,
     categories: CATEGORIES,
     sale: { active: SALE.active, label: SALE.label, offers: SALE.offers, endsAt: SALE.endsAt },
@@ -227,6 +267,19 @@ function persistAdminCatalog(siteTexts) {
     serials: SAMPLE_SERIALS,
     assets: { logo: SITE_ASSETS.logo, logoFull: SITE_ASSETS.logoFull }
   });
+}
+/* Save everything the admin controls. Live mode: queue the diff
+   sync to the MySQL database (api.js) — the edit then shows on
+   every device, not just this browser. Demo mode: keep it in this
+   browser. Returns false only when demo storage is full, so the
+   panel can warn instead of silently losing the edit. */
+function persistAdminCatalog(siteTexts) {
+  if (smLive()) {
+    writeAdminCache("local-edit", siteTexts);
+    smQueueSync(siteTexts);
+    return true;
+  }
+  return writeAdminCache("demo", siteTexts);
 }
 function clearAdminCatalog() {
   try { window.localStorage.removeItem(ADMIN_KEYS.catalog); } catch (e) {}

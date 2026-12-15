@@ -9,6 +9,10 @@
  *   GET  api.php?action=site            site texts / sale / payments
  *   GET  api.php?action=verify_serial&serial=SM-2026-001
  *   POST api.php?action=order_create    place an order (JSON)
+ *   POST api.php?action=customer_register {name, phone, password}
+ *   POST api.php?action=customer_login    {phone, password}
+ *   GET  api.php?action=customer_me       session customer + orders
+ *   POST api.php?action=customer_logout
  *   POST api.php?action=setup           first super-admin (only while
  *                                       admin_users is empty; no default
  *                                       password ships with the site)
@@ -25,6 +29,12 @@
  *   POST api.php?action=admin_user_save / admin_user_delete
  *   GET  api.php?action=orders / customers
  *   POST api.php?action=order_update    {id, payment_status, order_status}
+ *   POST api.php?action=order_delete    {id}
+ *   POST api.php?action=customer_delete {phone}
+ *   GET  api.php?action=serials         serial register (admin)
+ *   POST api.php?action=serials_save    {serials: {serial: device}}
+ *   POST api.php?action=change_password {username, current_password,
+ *                                        new_password}
  *   POST api.php?action=upload_image    multipart photo upload —
  *        resized + compressed with GD before saving, so hosting
  *        storage stays small (see compressUploadedImage below).
@@ -83,6 +93,52 @@ function db(array $config): PDO {
 function slugify(string $text): string {
     $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $text), '-'));
     return $slug !== '' ? $slug : 'item-' . time();
+}
+/* A slug that is free in $table (appending -2, -3… when taken by a
+   different row), so saving never dies on the unique key. */
+function uniqueSlug(PDO $pdo, string $table, string $slug, int $exceptId = 0): string {
+    $candidate = $slug;
+    $n = 2;
+    while (true) {
+        $stmt = $pdo->prepare("SELECT id FROM $table WHERE slug = ?");
+        $stmt->execute([$candidate]);
+        $found = $stmt->fetchColumn();
+        if ($found === false || (int)$found === $exceptId) return $candidate;
+        $candidate = $slug . '-' . $n++;
+    }
+}
+function ordersPayload(PDO $pdo, string $where = '', array $params = []): array {
+    $stmt = $pdo->prepare("SELECT * FROM orders $where ORDER BY id DESC");
+    $stmt->execute($params);
+    $orders = $stmt->fetchAll();
+    foreach ($orders as &$order) {
+        $items = $pdo->prepare('SELECT * FROM order_items WHERE order_id = ?');
+        $items->execute([$order['id']]);
+        $order['items'] = $items->fetchAll();
+    }
+    return $orders;
+}
+/* Customer passwords arrived after the first database import, so
+   add the column on the fly when an older database lacks it. */
+function ensureCustomerPasswordColumn(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    $stmt = $pdo->prepare(
+        "SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'customers'
+           AND COLUMN_NAME = 'password_hash'");
+    $stmt->execute();
+    if ((int)$stmt->fetchColumn() === 0) {
+        $pdo->exec('ALTER TABLE customers ADD COLUMN password_hash VARCHAR(255) NULL');
+    }
+}
+function normalizeBdPhone(string $raw): string {
+    $phone = preg_replace('/\D/', '', $raw);
+    if (strlen($phone) === 13 && strpos($phone, '880') === 0) {
+        $phone = substr($phone, 3);
+    }
+    return $phone;
 }
 function currentAdmin(PDO $pdo): ?array {
     if (empty($_SESSION['admin_id'])) return null;
@@ -277,6 +333,7 @@ if ($action === 'order_create' && $method === 'POST') {
     $items = is_array($d['items'] ?? null) ? $d['items'] : [];
     $payType = ($d['payment']['type'] ?? 'cod') === 'full' ? 'full' : 'cod';
     $channel = $d['payment']['channel'] ?? 'bkash_send';
+    if ($channel === 'bkash') $channel = 'bkash_send'; // COD advance
     if (!in_array($channel, ['bkash_send', 'bkash_payment', 'nagad', 'bank'], true)) {
         $channel = 'bkash_send';
     }
@@ -296,6 +353,9 @@ if ($action === 'order_create' && $method === 'POST') {
     if ($payType === 'full') $amountNow = $total;
     $due = max(0, $total - $amountNow);
 
+    $stmt = $pdo->prepare('SELECT id FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $isNewCustomer = $stmt->fetchColumn() === false;
     $pdo->beginTransaction();
     $pdo->prepare(
         'INSERT INTO customers (name, phone) VALUES (?, ?)
@@ -329,8 +389,109 @@ if ($action === 'order_create' && $method === 'POST') {
         ]);
     }
     $pdo->commit();
-    respond(['ok' => true, 'order_code' => $code,
+    if ($isNewCustomer || ($_SESSION['customer_phone'] ?? '') === $phone) {
+        $_SESSION['customer_phone'] = $phone;
+    }
+    respond(['ok' => true, 'id' => $orderId, 'order_code' => $code,
              'payment_status' => 'pending', 'due' => $due, 'total' => $total]);
+}
+
+/* ---------- customer accounts (name + mobile + password) ----------
+   The account lives in the database, so a customer who registers
+   on one device can log in on any other and the admin sees them
+   under Users. The password (hashed) plus a server session guard
+   the account: knowing someone's mobile number alone never
+   reveals their orders, address or TrxIDs. Customers created by a
+   guest checkout have no password yet — claiming that account
+   requires the TrxID of one of its orders as proof. */
+if ($action === 'customer_register' && $method === 'POST') {
+    ensureCustomerPasswordColumn($pdo);
+    $d = body();
+    $name = trim($d['name'] ?? '');
+    $phone = normalizeBdPhone($d['phone'] ?? '');
+    $password = $d['password'] ?? '';
+    if ($name === '' || !preg_match('/^01[3-9]\d{8}$/', $phone)) {
+        fail('Please give your name and a valid mobile number.');
+    }
+    if (strlen($password) < 4) {
+        fail('Please choose a password of at least 4 characters.');
+    }
+    $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $existing = $stmt->fetch();
+    if ($existing && !empty($existing['password_hash'])) {
+        fail('An account with this mobile number already exists. Please log in.', 409);
+    }
+    if ($existing) {
+        // Guest-checkout account: claim it only with proof of a
+        // past order — its TrxID, which only the buyer knows.
+        $claimTrx = strtoupper(trim($d['claim_trx_id'] ?? ''));
+        $proof = $pdo->prepare(
+            'SELECT COUNT(*) FROM orders WHERE phone = ? AND UPPER(trx_id) = ?');
+        $proof->execute([$phone, $claimTrx]);
+        if ($claimTrx === '' || (int)$proof->fetchColumn() === 0) {
+            fail('This number already has orders. To set a password, ' .
+                 'enter the TrxID from one of those orders.', 409);
+        }
+    }
+    $hash = password_hash($password, PASSWORD_DEFAULT);
+    if ($existing) {
+        $pdo->prepare(
+            'UPDATE customers SET name = ?, password_hash = ? WHERE phone = ?')
+            ->execute([$name, $hash, $phone]);
+    } else {
+        $pdo->prepare(
+            'INSERT INTO customers (name, phone, password_hash) VALUES (?, ?, ?)')
+            ->execute([$name, $phone, $hash]);
+    }
+    session_regenerate_id(true);
+    $_SESSION['customer_phone'] = $phone;
+    $stmt = $pdo->prepare(
+        'SELECT id, name, phone, created_at FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    respond(['ok' => true, 'customer' => $stmt->fetch(),
+             'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone])]);
+}
+if ($action === 'customer_login' && $method === 'POST') {
+    ensureCustomerPasswordColumn($pdo);
+    $d = body();
+    $phone = normalizeBdPhone($d['phone'] ?? '');
+    $password = $d['password'] ?? '';
+    if (!preg_match('/^01[3-9]\d{8}$/', $phone)) {
+        fail('Please give a valid mobile number.');
+    }
+    $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $customer = $stmt->fetch();
+    if (!$customer) {
+        fail('No account found for this mobile number. Please create an account first.', 404);
+    }
+    if (empty($customer['password_hash'])) {
+        fail('This number has orders but no password yet. Create an account with this number to set one.', 409);
+    }
+    if (!verifyPassword($password, $customer['password_hash'])) {
+        fail('Wrong password. Please try again.', 401);
+    }
+    session_regenerate_id(true);
+    $_SESSION['customer_phone'] = $phone;
+    unset($customer['password_hash']);
+    respond(['ok' => true, 'customer' => $customer,
+             'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone])]);
+}
+if ($action === 'customer_me') {
+    $phone = $_SESSION['customer_phone'] ?? '';
+    if ($phone === '') fail('Please log in first.', 401);
+    $stmt = $pdo->prepare(
+        'SELECT id, name, phone, created_at FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $customer = $stmt->fetch();
+    if (!$customer) fail('Please log in first.', 401);
+    respond(['ok' => true, 'customer' => $customer,
+             'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone])]);
+}
+if ($action === 'customer_logout' && $method === 'POST') {
+    unset($_SESSION['customer_phone']);
+    respond(['ok' => true]);
 }
 
 /* ---------- first-run setup + admin auth ---------- */
@@ -411,10 +572,12 @@ if ($action === 'product_save' && $method === 'POST') {
     if ($salePrice !== null && ($salePrice <= 0 || $salePrice >= $price)) {
         fail('Sale price must be lower than the regular price (or empty).');
     }
+    $productId = !empty($d['id']) ? (int)$d['id'] : 0;
+    $slug = uniqueSlug($pdo, 'products', slugify($d['slug'] ?? $name), $productId);
     $fields = [
         $categoryId,
         trim($d['sku'] ?? '') ?: null,
-        slugify($d['slug'] ?? $name),
+        $slug,
         $name,
         trim($d['brand'] ?? '') ?: 'SheikMart',
         $price, $salePrice,
@@ -422,23 +585,32 @@ if ($action === 'product_save' && $method === 'POST') {
         in_array($d['badge'] ?? null, ['hot', 'best', 'new'], true) ? $d['badge'] : null,
         trim($d['line_en'] ?? '') ?: null,
         trim($d['line_bn'] ?? '') ?: null,
+        trim($d['chip_en_1'] ?? '') ?: null,
+        trim($d['chip_en_2'] ?? '') ?: null,
+        trim($d['chip_bn_1'] ?? '') ?: null,
+        trim($d['chip_bn_2'] ?? '') ?: null,
+        trim($d['hue'] ?? '') ?: null,
+        trim($d['bg'] ?? '') ?: null,
+        in_array($d['fit'] ?? null, ['contain', 'cover'], true) ? $d['fit'] : 'contain',
         !empty($d['is_hidden']) ? 1 : 0,
         max(1, (int)($d['sort_order'] ?? 1)),
     ];
     $pdo->beginTransaction();
-    if (!empty($d['id'])) {
-        $productId = (int)$d['id'];
+    if ($productId > 0) {
         $fields[] = $productId;
         $pdo->prepare(
             'UPDATE products SET category_id=?, sku=?, slug=?, name=?, brand=?,
              price=?, sale_price=?, stock=?, badge=?, line_en=?, line_bn=?,
-             is_hidden=?, sort_order=? WHERE id=?')->execute($fields);
+             chip_en_1=?, chip_en_2=?, chip_bn_1=?, chip_bn_2=?, hue=?, bg=?,
+             fit=?, is_hidden=?, sort_order=? WHERE id=?')->execute($fields);
     } else {
         $pdo->prepare(
             'INSERT INTO products
                (category_id, sku, slug, name, brand, price, sale_price, stock,
-                badge, line_en, line_bn, is_hidden, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($fields);
+                badge, line_en, line_bn, chip_en_1, chip_en_2, chip_bn_1,
+                chip_bn_2, hue, bg, fit, is_hidden, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute($fields);
         $productId = (int)$pdo->lastInsertId();
     }
     // Main photo + gallery (paths returned by upload_image).
@@ -477,7 +649,7 @@ if ($action === 'product_save' && $method === 'POST') {
         }
     }
     $pdo->commit();
-    respond(['ok' => true, 'id' => $productId]);
+    respond(['ok' => true, 'id' => $productId, 'slug' => $slug]);
 }
 if ($action === 'product_delete' && $method === 'POST') {
     requireAdmin($pdo);
@@ -492,21 +664,23 @@ if ($action === 'category_save' && $method === 'POST') {
     $d = body();
     $nameEn = trim($d['name_en'] ?? '');
     if ($nameEn === '') fail('Please give the category an English name.');
-    $values = [slugify($d['slug'] ?? $nameEn), $nameEn,
+    $categoryId = !empty($d['id']) ? (int)$d['id'] : 0;
+    $slug = uniqueSlug($pdo, 'categories', slugify($d['slug'] ?? $nameEn), $categoryId);
+    $values = [$slug, $nameEn,
                trim($d['name_bn'] ?? '') ?: $nameEn,
                max(1, (int)($d['sort_order'] ?? 1)),
                isset($d['is_active']) ? (!empty($d['is_active']) ? 1 : 0) : 1];
-    if (!empty($d['id'])) {
-        $values[] = (int)$d['id'];
+    if ($categoryId > 0) {
+        $values[] = $categoryId;
         $pdo->prepare(
             'UPDATE categories SET slug=?, name_en=?, name_bn=?,
              sort_order=?, is_active=? WHERE id=?')->execute($values);
-        respond(['ok' => true, 'id' => (int)$d['id']]);
+        respond(['ok' => true, 'id' => $categoryId, 'slug' => $slug]);
     }
     $pdo->prepare(
         'INSERT INTO categories (slug, name_en, name_bn, sort_order, is_active)
          VALUES (?, ?, ?, ?, ?)')->execute($values);
-    respond(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+    respond(['ok' => true, 'id' => (int)$pdo->lastInsertId(), 'slug' => $slug]);
 }
 if ($action === 'category_delete' && $method === 'POST') {
     requireAdmin($pdo);
@@ -523,12 +697,17 @@ if ($action === 'category_delete' && $method === 'POST') {
 
 /* ---------- admin: site settings, admin users, orders ---------- */
 if ($action === 'site_save' && $method === 'POST') {
-    requireAdmin($pdo, ['super', 'admin']);
+    $me = requireAdmin($pdo);
     requireCsrf();
     $d = body();
     $key = trim($d['key'] ?? '');
     if (!in_array($key, ['site_texts', 'sale', 'payments', 'logo'], true)) {
         fail('Unknown setting.');
+    }
+    // Editors run the sale day-to-day; site texts, payment numbers
+    // and the logo stay with admins.
+    if ($key !== 'sale' && !in_array($me['role'], ['super', 'admin'], true)) {
+        fail('Your role cannot do this.', 403);
     }
     $pdo->prepare(
         'INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?)
@@ -553,6 +732,12 @@ if ($action === 'admin_user_save' && $method === 'POST') {
         ? $d['role'] : 'admin';
     $active = isset($d['is_active']) ? (!empty($d['is_active']) ? 1 : 0) : 1;
     if ($name === '' || $username === '') fail('Please give a name and a username.');
+    $dupe = $pdo->prepare(
+        'SELECT id FROM admin_users WHERE username = ? AND id <> ?');
+    $dupe->execute([$username, (int)($d['id'] ?? 0)]);
+    if ($dupe->fetchColumn() !== false) {
+        fail('That username is already taken. Choose another one.', 409);
+    }
     if (!empty($d['id'])) {
         $id = (int)$d['id'];
         if ($id === (int)$me['id'] && $active === 0) {
@@ -601,13 +786,7 @@ if ($action === 'admin_user_delete' && $method === 'POST') {
 }
 if ($action === 'orders') {
     requireAdmin($pdo);
-    $orders = $pdo->query('SELECT * FROM orders ORDER BY id DESC')->fetchAll();
-    foreach ($orders as &$order) {
-        $stmt = $pdo->prepare('SELECT * FROM order_items WHERE order_id = ?');
-        $stmt->execute([$order['id']]);
-        $order['items'] = $stmt->fetchAll();
-    }
-    respond(['ok' => true, 'orders' => $orders]);
+    respond(['ok' => true, 'orders' => ordersPayload($pdo)]);
 }
 if ($action === 'order_update' && $method === 'POST') {
     requireAdmin($pdo);
@@ -632,6 +811,98 @@ if ($action === 'customers') {
     requireAdmin($pdo, ['super', 'admin']);
     $rows = $pdo->query('SELECT * FROM customers ORDER BY id DESC')->fetchAll();
     respond(['ok' => true, 'customers' => $rows]);
+}
+if ($action === 'order_delete' && $method === 'POST') {
+    requireAdmin($pdo);
+    requireCsrf();
+    $pdo->prepare('DELETE FROM orders WHERE id = ?')
+        ->execute([(int)(body()['id'] ?? 0)]);
+    respond(['ok' => true]);
+}
+if ($action === 'customer_import' && $method === 'POST') {
+    requireAdmin($pdo, ['super', 'admin']);
+    requireCsrf();
+    $d = body();
+    $name = trim($d['name'] ?? '');
+    $phone = normalizeBdPhone($d['phone'] ?? '');
+    if ($name === '' || !preg_match('/^01[3-9]\d{8}$/', $phone)) {
+        fail('Please give a name and a valid mobile number.');
+    }
+    $pdo->prepare(
+        'INSERT INTO customers (name, phone) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE name = VALUES(name)')
+        ->execute([$name, $phone]);
+    respond(['ok' => true]);
+}
+if ($action === 'customer_delete' && $method === 'POST') {
+    requireAdmin($pdo, ['super', 'admin']);
+    requireCsrf();
+    $phone = normalizeBdPhone(body()['phone'] ?? '');
+    // Orders keep their own name/phone copy; only the account goes.
+    $pdo->prepare(
+        'UPDATE orders SET customer_id = NULL
+         WHERE customer_id IN (SELECT id FROM customers WHERE phone = ?)')
+        ->execute([$phone]);
+    $pdo->prepare('DELETE FROM customers WHERE phone = ?')->execute([$phone]);
+    respond(['ok' => true]);
+}
+if ($action === 'serials') {
+    requireAdmin($pdo);
+    $rows = $pdo->query(
+        "SELECT serial, device_label FROM serials
+         WHERE status = 'active' ORDER BY serial")->fetchAll();
+    $serials = [];
+    foreach ($rows as $row) $serials[$row['serial']] = $row['device_label'];
+    respond(['ok' => true, 'serials' => $serials]);
+}
+if ($action === 'serials_save' && $method === 'POST') {
+    requireAdmin($pdo, ['super', 'admin']);
+    requireCsrf();
+    $serials = body()['serials'] ?? [];
+    if (!is_array($serials)) fail('Serial list is missing.');
+    $pdo->beginTransaction();
+    $pdo->exec("DELETE FROM serials WHERE status = 'active'");
+    $insert = $pdo->prepare(
+        'INSERT INTO serials (serial, device_label) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE device_label = VALUES(device_label),
+                                 status = \'active\'');
+    foreach ($serials as $serial => $device) {
+        $serial = strtoupper(trim((string)$serial));
+        $device = trim((string)$device);
+        if ($serial === '' || $device === '') continue;
+        $insert->execute([$serial, $device]);
+    }
+    $pdo->commit();
+    respond(['ok' => true]);
+}
+if ($action === 'change_password' && $method === 'POST') {
+    $me = requireAdmin($pdo);
+    requireCsrf();
+    $d = body();
+    $username = trim($d['username'] ?? '');
+    $current = $d['current_password'] ?? '';
+    $next = $d['new_password'] ?? '';
+    if ($username === '') fail('Username cannot be empty.');
+    if (strlen($next) < 4) fail('Password must be at least 4 characters.');
+    $stmt = $pdo->prepare('SELECT * FROM admin_users WHERE id = ?');
+    $stmt->execute([$me['id']]);
+    $row = $stmt->fetch();
+    if (!$row || !verifyPassword($current, $row['password_hash'])) {
+        fail('Current password is wrong.', 401);
+    }
+    $dupe = $pdo->prepare(
+        'SELECT id FROM admin_users WHERE username = ? AND id <> ?');
+    $dupe->execute([$username, (int)$me['id']]);
+    if ($dupe->fetchColumn() !== false) {
+        fail('That username is already taken. Choose another one.', 409);
+    }
+    $pdo->prepare(
+        'UPDATE admin_users SET username = ?, password_hash = ? WHERE id = ?')
+        ->execute([$username, password_hash($next, PASSWORD_DEFAULT), $me['id']]);
+    respond(['ok' => true, 'user' => [
+        'id' => (int)$me['id'], 'name' => $me['name'],
+        'username' => $username, 'role' => $me['role'],
+    ]]);
 }
 
 fail('Unknown action.', 404);

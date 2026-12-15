@@ -9,10 +9,10 @@
    Site Edit (every storefront text EN + বাংলা, logo, serials),
    Users, Admin Users (several admin logins with roles) and
    Settings (payment numbers, database / PHP backend, demo data).
-   Everything works on the same demo store the storefront uses, so
-   edits made here really show on the site. PHP/MySQL phase:
-   assets/backend/api.php + sheikmart_database.sql replace the
-   local store; this UI stays unchanged. */
+   When the PHP/MySQL backend answers (live hosting) every edit,
+   login, account and order goes to the database through
+   assets/js/data/api.js, so changes show on every device. With no
+   backend (preview) the panel runs as a browser-only demo. */
 
 const ADM_STR = {
   en: {
@@ -22,7 +22,7 @@ const ADM_STR = {
     setupH: "Create your admin login",
     setupP: "First time here — create the main (super admin) account with your own name, username and password. You can add more admin users later inside the panel.",
     setupBtn: "Create admin account & enter",
-    setupNote: "Choose a password only you know. It is kept in this browser in demo mode; with the PHP/MySQL backend it is stored hashed on the server.",
+    setupNote: "Choose a password only you know. On the live site it is stored hashed in the database; in demo mode it stays in this browser.",
     backStore: "← Back to the store", viewStore: "View store", logout: "Log out",
     showPass: "Show password", hidePass: "Hide password",
     nav: { dashboard: "Dashboard", orders: "Orders & Sales", products: "Products",
@@ -167,7 +167,17 @@ const ADM_STR = {
     dbDownloadSql: "Download database (SQL)", dbReadme: "Setup guide (README)",
     dbApiFile: "PHP API file", dbHealth: "Test backend connection",
     dbChecking: "Checking…",
-    dbOk: "Backend is connected — the PHP API answered.",
+    dbOk: "Database connected — edits, accounts and orders save to MySQL and show on every device.",
+    dbLiveNote: "Live mode: this panel reads and writes the MySQL database directly. Nothing is kept only in this browser.",
+    passShort8: "Password must be at least 8 characters.",
+    syncFailed: "Could not save to the database: ",
+    importH: "Edits found in this browser",
+    importP: "This browser holds changes/accounts/orders that never reached the database (from before the database was connected). Upload them now so every device sees them — the catalogue from this browser will replace the database catalogue.",
+    importBtn: "Upload to database",
+    importDismiss: "Discard them",
+    importing: "Uploading…",
+    importDone: "Uploaded to the database",
+    importFailed: "Upload failed: ",
     dbNotYet: "Backend not connected yet (this is the demo panel). Upload the site to PHP hosting and finish the setup guide, then test again.",
     dbTables: "Tables ready in the schema",
     moreWord: "More", menuWord: "Menu",
@@ -180,7 +190,7 @@ const ADM_STR = {
     setupH: "আপনার অ্যাডমিন লগইন তৈরি করুন",
     setupP: "প্রথমবার এসেছেন — নিজের নাম, ইউজারনেম আর পাসওয়ার্ড দিয়ে মূল (সুপার অ্যাডমিন) অ্যাকাউন্ট তৈরি করুন। পরে প্যানেলের ভেতর থেকে আরও অ্যাডমিন ইউজার যোগ করতে পারবেন।",
     setupBtn: "অ্যাডমিন অ্যাকাউন্ট তৈরি করে ঢুকুন",
-    setupNote: "শুধু আপনার জানা পাসওয়ার্ড দিন। ডেমো mode-এ এটি এই ব্রাউজারে থাকে; PHP/MySQL backend এলে সার্ভারে hash করে সংরক্ষিত হবে।",
+    setupNote: "শুধু আপনার জানা পাসওয়ার্ড দিন। লাইভ সাইটে এটি ডেটাবেসে hash করে সংরক্ষিত হয়; ডেমো mode-এ এই ব্রাউজারেই থাকে।",
     backStore: "← স্টোরে ফিরুন", viewStore: "স্টোর দেখুন", logout: "লগ আউট",
     showPass: "পাসওয়ার্ড দেখুন", hidePass: "পাসওয়ার্ড লুকান",
     nav: { dashboard: "ড্যাশবোর্ড", orders: "অর্ডার ও সেলস", products: "প্রোডাক্ট",
@@ -325,7 +335,17 @@ const ADM_STR = {
     dbDownloadSql: "ডেটাবেস ডাউনলোড করুন (SQL)", dbReadme: "সেটআপ গাইড (README)",
     dbApiFile: "PHP API ফাইল", dbHealth: "ব্যাকএন্ড সংযোগ পরীক্ষা করুন",
     dbChecking: "পরীক্ষা হচ্ছে…",
-    dbOk: "ব্যাকএন্ড সংযুক্ত আছে — PHP API সাড়া দিয়েছে।",
+    dbOk: "ডেটাবেস সংযুক্ত আছে — এডিট, অ্যাকাউন্ট আর অর্ডার MySQL-এ save হয়ে সব ডিভাইসে দেখা যাবে।",
+    dbLiveNote: "লাইভ mode: এই প্যানেল সরাসরি MySQL ডেটাবেসে পড়ে ও লেখে। কিছুই শুধু এই ব্রাউজারে আটকে থাকে না।",
+    passShort8: "পাসওয়ার্ড অন্তত ৮ অক্ষরের হতে হবে।",
+    syncFailed: "ডেটাবেসে save করা যায়নি: ",
+    importH: "এই ব্রাউজারে পাওয়া এডিট",
+    importP: "এই ব্রাউজারে এমন পরিবর্তন/অ্যাকাউন্ট/অর্ডার আছে যেগুলো ডেটাবেসে পৌঁছায়নি (ডেটাবেস যুক্ত হওয়ার আগের)। এখন upload করে দিন, তাহলে সব ডিভাইসে দেখা যাবে — এই ব্রাউজারের ক্যাটালগ ডেটাবেসের ক্যাটালগের জায়গা নেবে।",
+    importBtn: "ডেটাবেসে upload করুন",
+    importDismiss: "বাদ দিন",
+    importing: "Upload হচ্ছে…",
+    importDone: "ডেটাবেসে upload হয়ে গেছে",
+    importFailed: "Upload ব্যর্থ হয়েছে: ",
     dbNotYet: "ব্যাকএন্ড এখনো সংযুক্ত নয় (এটি ডেমো প্যানেল)। PHP হোস্টিংয়ে সাইট upload করে সেটআপ গাইড শেষ করুন, তারপর আবার পরীক্ষা করুন।",
     dbTables: "Schema-তে তৈরি table-গুলো",
     moreWord: "আরও", menuWord: "মেনু",
@@ -391,20 +411,33 @@ function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit }) {
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [shake, setShake] = useState(0);
-  const submit = e => {
+  const [busy, setBusy] = useState(false);
+  const submit = async e => {
     e.preventDefault();
+    if (busy) return;
+    /* Live mode: the login is checked against the database, so the
+       same admin account works on PC and phone. */
+    const minPass = smIsLive() ? 8 : 4;
     if (setup) {
       if (!form.name.trim() || !form.user.trim()) { setError(a.needAdminFields); return; }
-      if (form.pass.length < 4) { setError(a.passShort); return; }
+      if (form.pass.length < minPass) {
+        setError(smIsLive() ? a.passShort8 : a.passShort); return;
+      }
       if (form.pass !== form.confirm) { setError(a.passMismatch); return; }
-      if (createFirstAdmin(form.name, form.user, form.pass)) { onLogin(); return; }
-      setError(a.needAdminFields);
+      setBusy(true);
+      const r = await createFirstAdmin(form.name, form.user, form.pass);
+      setBusy(false);
+      if (r && r.ok) { onLogin(); return; }
+      setError((r && r.error) || a.needAdminFields);
       return;
     }
-    if (adminLogin(form.user, form.pass)) {
+    setBusy(true);
+    const r = await adminLogin(form.user, form.pass);
+    setBusy(false);
+    if (r && r.ok) {
       onLogin();
     } else {
-      setError(a.wrongCred);
+      setError((r && r.error) || a.wrongCred);
       setShake(s => s + 1);
     }
   };
@@ -448,8 +481,8 @@ function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit }) {
             onInput=${e => setForm({ ...form, confirm: e.target.value })} />
         </div>`}
         ${error && html`<p className="form-error" role="alert">${error}</p>`}
-        <button className="btn-primary adm-login-btn" type="submit">
-          ${setup ? a.setupBtn : a.loginBtn}</button>
+        <button className="btn-primary adm-login-btn" type="submit" disabled=${busy}>
+          ${busy ? "…" : setup ? a.setupBtn : a.loginBtn}</button>
       </form>
       ${setup && html`<p className="adm-demo-hint">${a.setupNote}</p>`}
       <div style=${{ display: "flex", justifyContent: "center", gap: "10px", marginTop: "18px" }}>
@@ -1729,50 +1762,95 @@ function AdmSiteEdit({ A }) {
 
 /* ---------------- admin users ----------------
    Several people, each with their own name, username, password
-   and role. PHP/MySQL phase: rows of the `admin_users` table with
-   hashed passwords (password_hash / password_verify). */
+   and role. Live mode: rows of the `admin_users` table with hashed
+   passwords — a login created here works on every device. */
 function AdmAdminUsers({ A }) {
   const { a, lang, toast, bump } = A;
   const me = currentAdmin();
-  const [list, setList] = useState(() => adminUsers());
+  const live = smIsLive();
+  const [list, setList] = useState(() => live ? [] : adminUsers());
   const [form, setForm] = useState({ name: "", user: "", pass: "", role: "admin" });
   const [error, setError] = useState("");
   const [resetFor, setResetFor] = useState("");
   const [resetPass, setResetPass] = useState("");
   const persist = next => { saveAdminUsers(next); setList(next); bump(); };
   const activeSupers = l => l.filter(u => u.role === "super" && u.active).length;
+  const refresh = async () => {
+    try { setList(await smListAdminUsers()); }
+    catch (e) { setError(e.message); }
+  };
+  useEffect(() => { if (live) refresh(); }, []);
 
-  const add = () => {
+  const add = async () => {
     const name = form.name.trim(), user = form.user.trim();
     if (!name || !user || form.pass.length < 4) { setError(a.needAdminFields); return; }
     if (list.some(u => u.user.toLowerCase() === user.toLowerCase())) {
       setError(a.userTaken); return;
     }
-    persist(list.concat([{
-      id: "adm-" + Date.now().toString(36), name, user, pass: form.pass,
-      role: form.role, active: true,
-      createdAt: new Date().toISOString(), lastLoginAt: null
-    }]));
+    if (live) {
+      try {
+        await smFetch("admin_user_save", { body: {
+          name, username: user, password: form.pass, role: form.role, is_active: 1
+        } });
+        await refresh();
+      } catch (e) { setError(e.message); return; }
+    } else {
+      persist(list.concat([{
+        id: "adm-" + Date.now().toString(36), name, user, pass: form.pass,
+        role: form.role, active: true,
+        createdAt: new Date().toISOString(), lastLoginAt: null
+      }]));
+    }
     setForm({ name: "", user: "", pass: "", role: "admin" });
     setError(""); toast(a.adminUserAdded);
   };
-  const patch = (u, changes) => {
+  const patch = async (u, changes) => {
     if (me && u.id === me.id && (changes.active === false || changes.role)) {
       toast(a.cannotDeleteSelf); return;
     }
     const next = list.map(x => x.id === u.id ? { ...x, ...changes } : x);
     if (activeSupers(next) < 1) { toast(a.cannotDeleteLastSuper); return; }
-    persist(next); toast(a.adminUserSaved);
+    if (live) {
+      const target = next.find(x => x.id === u.id);
+      try {
+        await smFetch("admin_user_save", { body: {
+          id: u.id, name: target.name, username: target.user,
+          role: target.role, is_active: target.active ? 1 : 0
+        } });
+        await refresh();
+      } catch (e) { toast(e.message); return; }
+    } else {
+      persist(next);
+    }
+    toast(a.adminUserSaved);
   };
-  const remove = u => {
+  const remove = async u => {
     if (me && u.id === me.id) { toast(a.cannotDeleteSelf); return; }
     const next = list.filter(x => x.id !== u.id);
     if (activeSupers(next) < 1) { toast(a.cannotDeleteLastSuper); return; }
-    persist(next); toast(a.adminUserDeleted);
+    if (live) {
+      try {
+        await smFetch("admin_user_delete", { body: { id: u.id } });
+        await refresh();
+      } catch (e) { toast(e.message); return; }
+    } else {
+      persist(next);
+    }
+    toast(a.adminUserDeleted);
   };
-  const doResetPass = u => {
+  const doResetPass = async u => {
     if (resetPass.length < 4) { setError(a.passShort); return; }
-    persist(list.map(x => x.id === u.id ? { ...x, pass: resetPass } : x));
+    if (live) {
+      try {
+        await smFetch("admin_user_save", { body: {
+          id: u.id, name: u.name, username: u.user, role: u.role,
+          is_active: u.active ? 1 : 0, password: resetPass
+        } });
+        await refresh();
+      } catch (e) { setError(e.message); return; }
+    } else {
+      persist(list.map(x => x.id === u.id ? { ...x, pass: resetPass } : x));
+    }
     setResetFor(""); setResetPass(""); setError(""); toast(a.adminUserSaved);
   };
 
@@ -1855,12 +1933,39 @@ function AdmAdminUsers({ A }) {
 
 /* ---------------- database & PHP backend ----------------
    The MySQL schema + PHP API ship inside the site files
-   (assets/backend/). This card hands the admin the SQL file and
-   the setup guide, and tests whether the backend answers. */
+   (assets/backend/). This card shows whether the database is
+   connected (live mode = every edit/account/order is in MySQL),
+   offers the SQL file + setup guide, and — when this browser
+   still holds edits from before the database was connected —
+   uploads them into the database. */
 function AdmDatabaseCard({ A }) {
-  const { a } = A;
-  const [status, setStatus] = useState("");
+  const { a, toast, bump, refreshAdminData } = A;
+  const live = smIsLive();
+  const [status, setStatus] = useState(live ? a.dbOk : "");
   const [checking, setChecking] = useState(false);
+  const [backup, setBackup] = useState(() => SM_API.localBackup);
+  const [importing, setImporting] = useState(false);
+  const doImport = async () => {
+    setImporting(true);
+    try {
+      await smImportLocalBackup();
+      setBackup(null);
+      bump();
+      if (refreshAdminData) refreshAdminData();
+      toast(a.importDone);
+    } catch (e) {
+      toast(a.importFailed + e.message);
+    }
+    setImporting(false);
+  };
+  const dismissBackup = () => {
+    smClearLocalBackupKeys();
+    /* The catalogue cache is rewritten from the database state so
+       the dismissed edits do not reappear as a backup. */
+    writeAdminCache("server", SM_API.siteTexts);
+    setBackup(null);
+    bump();
+  };
   const tables = ["admin_users", "categories", "products", "product_images",
     "product_specs", "product_finishes", "product_variants", "customers",
     "orders", "order_items", "site_settings", "serials"];
@@ -1890,6 +1995,17 @@ function AdmDatabaseCard({ A }) {
         ${checking ? a.dbChecking : a.dbHealth}</button>
     </div>
     ${status && html`<p className="adm-note" role="status">${status}</p>`}
+    ${live && backup && html`
+    <div className="adm-inline-box" style=${{ marginTop: "14px" }}>
+      <h3 style=${{ margin: "0 0 6px" }}>${a.importH}</h3>
+      <p className="adm-card-sub">${a.importP}</p>
+      <div className="adm-actions">
+        <button className="adm-btn primary" onClick=${doImport} disabled=${importing}>
+          ${importing ? a.importing : a.importBtn}</button>
+        <button className="adm-btn" onClick=${dismissBackup} disabled=${importing}>
+          ${a.importDismiss}</button>
+      </div>
+    </div>`}
     <p className="adm-note" style=${{ marginTop: "14px" }}><b>${a.dbTables}:</b></p>
     <div className="adm-table-chips">
       ${tables.map(tname => html`<code key=${tname}>${tname}</code>`)}
@@ -1919,13 +2035,24 @@ function AdmSettings({ A }) {
     PAYMENT_CONFIG.bank.number = pay.bank.trim();
     persistAdminCatalog(); bump(); toast(a.paymentsSaved);
   };
-  const saveLogin = () => {
+  const saveLogin = async () => {
     if (!login.user.trim()) { setError(a.userEmpty); return; }
-    if (login.current !== cred.pass) { setError(a.wrongCurrent); return; }
     if (login.next.length < 4) { setError(a.passShort); return; }
     if (login.next !== login.confirm) { setError(a.passMismatch); return; }
-    saveAdminCred({ user: login.user.trim(), pass: login.next });
-    setAdminSession(true);
+    if (smIsLive()) {
+      /* The current password is verified against the database. */
+      try {
+        const data = await smFetch("change_password", { body: {
+          username: login.user.trim(),
+          current_password: login.current, new_password: login.next
+        } });
+        if (data.user) SM_API.adminUser = data.user;
+      } catch (e) { setError(e.message); return; }
+    } else {
+      if (login.current !== cred.pass) { setError(a.wrongCurrent); return; }
+      saveAdminCred({ user: login.user.trim(), pass: login.next });
+      setAdminSession(true);
+    }
     setLogin({ user: login.user.trim(), current: "", next: "", confirm: "" });
     setError(""); toast(a.loginSaved);
   };
@@ -1974,6 +2101,9 @@ function AdmSettings({ A }) {
 
     <${AdmDatabaseCard} A=${A} />
 
+    ${smIsLive() ? html`
+    <p className="adm-note" style=${{ marginTop: "18px" }}>${a.dbLiveNote}</p>`
+    : html`
     <section className="adm-card" style=${{ marginTop: "18px" }}>
       <h3>${a.danger}</h3>
       <p className="adm-card-sub">${a.dangerSub}</p>
@@ -1984,7 +2114,7 @@ function AdmSettings({ A }) {
           onConfirm=${() => { onResetDemo(); toast(a.orderUpdated); }} />
       </div>
       <p className="adm-note">${a.demoNote}</p>
-    </section>
+    </section>`}
   </div>`;
 }
 
@@ -2015,7 +2145,8 @@ function admPushHash(hash) {
 }
 
 function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
-                      onUpdateOrder, onDeleteOrder, onDeleteUser, onResetDemo, onExit }) {
+                      onUpdateOrder, onDeleteOrder, onDeleteUser, onResetDemo,
+                      onAdminAuthChange, refreshAdminData, onExit }) {
   const a = ADM_STR[lang];
   const [authed, setAuthed] = useState(() => adminLoggedIn());
   const [route, setRoute] = useState(() => admRouteFromHash());
@@ -2061,18 +2192,32 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
       window.removeEventListener("hashchange", sync);
     };
   }, []);
+  /* A database save that failed must never look like it worked. */
+  useEffect(() => {
+    const onSyncError = e => toast(a.syncFailed + (e.detail || ""));
+    window.addEventListener("sm-sync-error", onSyncError);
+    return () => window.removeEventListener("sm-sync-error", onSyncError);
+  }, [lang]);
   const pendingCount = orders.filter(o =>
     o.paymentStatus === "pending" && o.orderStatus !== "cancelled").length;
   const A = { a, t, lang, orders, accounts, go, toast,
               onUpdateOrder, onDeleteOrder, onDeleteUser, onResetDemo,
+              refreshAdminData,
               bump: () => setTick(x => x + 1) };
   const me = currentAdmin();
   const visibleSections = ADM_SECTIONS.filter(adminCan);
-  const logout = () => { setAdminSession(false); setDrawer(false); setAuthed(false); };
+  const logout = async () => {
+    await setAdminSession(false);
+    setDrawer(false);
+    setAuthed(false);
+    if (onAdminAuthChange) onAdminAuthChange();
+  };
 
   if (!authed) return html`
     <${AdminLogin} a=${a} lang=${lang} setLang=${setLang} theme=${theme}
-      toggleTheme=${toggleTheme} onLogin=${() => setAuthed(true)} onExit=${onExit} />`;
+      toggleTheme=${toggleTheme}
+      onLogin=${() => { setAuthed(true); if (onAdminAuthChange) onAdminAuthChange(); }}
+      onExit=${onExit} />`;
 
   const navBtn = key => html`
     <button key=${key}

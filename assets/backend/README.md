@@ -74,6 +74,10 @@ POST api.php?action=site_save           {key: site_texts|sale|payments|logo, val
 GET  api.php?action=admin_users | orders | customers
 POST api.php?action=admin_user_save | admin_user_delete
 POST api.php?action=order_update        (TrxID verify / confirm / deliver)
+POST api.php?action=order_delete | customer_delete
+POST api.php?action=customer_register | customer_login | customer_orders
+GET  api.php?action=serials             (admin)
+POST api.php?action=serials_save | change_password
 ```
 
 Admin API-তে session login + CSRF token লাগে; password
@@ -81,7 +85,15 @@ Admin API-তে session login + CSRF token লাগে; password
 
 ## এখন panel কীভাবে চলছে
 
-Backend connect না হওয়া পর্যন্ত admin panel demo mode-এ চলে —
-সব edit এই browser-এ save হয়ে storefront-এ সঙ্গে সঙ্গে দেখা যায়।
-Database setup শেষ হলে একই panel-এর data server থেকে আসবে,
-তখন সব visitor-এর জন্য live হবে।
+Frontend database-এর সাথে connected: site খুললেই
+`assets/js/data/api.js` backend আছে কিনা দেখে। Database connect
+থাকলে (live mode) products, categories, sale, site texts, logo,
+payment number, serial, admin login, customer account আর order —
+সবই MySQL থেকে আসে এবং MySQL-এই save হয়। তাই PC থেকে edit
+করলে মোবাইলেও দেখা যায়, আর customer যেকোনো device থেকে
+register/login করতে পারে। Backend না থাকলে (preview) panel
+demo mode-এ চলে — edit শুধু এই browser-এ থাকে।
+
+আগে browser-এ করা edit/account/order থাকলে সেগুলো মুছে যায় না:
+Admin → Settings → Database-এ "এই ব্রাউজারে পাওয়া এডিট" থেকে
+এক click-এ database-এ upload করা যায়।
