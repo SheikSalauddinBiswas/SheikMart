@@ -262,7 +262,7 @@ INSERT INTO categories (slug, name_en, name_bn, sort_order) VALUES
   ('audio',    'Audio',     'অডিও',     3),
   ('wearable', 'Wearables', 'ওয়্যারেবল', 4),
   ('creative', 'Creative',  'ক্রিয়েটিভ', 5)
-ON DUPLICATE KEY UPDATE slug = slug;
+ON DUPLICATE KEY UPDATE slug = VALUES(slug);
 
 INSERT INTO products
   (category_id, slug, name, brand, price, sale_price, stock, badge,
@@ -271,7 +271,7 @@ SELECT id, 'dji-mini-4-pro', 'DJI Mini 4 Pro', 'DJI', 119999, 104999, 3, 'hot',
   'Under 249 grams, yet it sees in every direction. A flying cinema that folds into a jacket pocket.',
   '২৪৯ গ্রামেরও কম ওজন, অথচ সবদিকে চোখ। জ্যাকেটের পকেটে ভাঁজ হয়ে যাওয়া উড়ন্ত সিনেমা।', 1
 FROM categories WHERE slug = 'drone'
-ON DUPLICATE KEY UPDATE slug = slug;
+ON DUPLICATE KEY UPDATE slug = VALUES(slug);
 
 INSERT INTO products
   (category_id, slug, name, brand, price, sale_price, stock, badge,
@@ -280,7 +280,7 @@ SELECT id, 'sony-a7c-ii', 'Sony α7C II', 'Sony', 289999, NULL, 2, 'hot',
   'A full-frame sensor in a body that disappears into your hand. AI autofocus that simply does not miss.',
   'হাতে হারিয়ে যাওয়া বডিতে ফুল-ফ্রেম সেন্সর। AI অটোফোকাস — মিস করা যেন ভুলেই গেছে।', 2
 FROM categories WHERE slug = 'camera'
-ON DUPLICATE KEY UPDATE slug = slug;
+ON DUPLICATE KEY UPDATE slug = VALUES(slug);
 
 INSERT INTO products
   (category_id, slug, name, brand, price, sale_price, stock, badge,
@@ -289,7 +289,7 @@ SELECT id, 'airpods-max', 'AirPods Max', 'Apple', 74999, 64999, 5, 'best',
   'Anodised aluminium, memory-foam canopy, and silence engineered to order.',
   'অ্যানোডাইজড অ্যালুমিনিয়াম, মেমোরি-ফোম ক্যানোপি — নিখুঁতভাবে তৈরি নিখুঁত নীরবতা।', 3
 FROM categories WHERE slug = 'audio'
-ON DUPLICATE KEY UPDATE slug = slug;
+ON DUPLICATE KEY UPDATE slug = VALUES(slug);
 
 INSERT INTO products
   (category_id, slug, name, brand, price, sale_price, stock, badge,
@@ -298,7 +298,7 @@ SELECT id, 'watch-ultra', 'Apple Watch Ultra 2', 'Apple', 109999, 94999, 4, 'new
   '49mm of aerospace titanium. Built for the deep, the high, and everything between.',
   '৪৯ মিমি অ্যারোস্পেস টাইটানিয়াম। গভীরে, উচ্চতায় — সবখানেই নির্ভরযোগ্য।', 4
 FROM categories WHERE slug = 'wearable'
-ON DUPLICATE KEY UPDATE slug = slug;
+ON DUPLICATE KEY UPDATE slug = VALUES(slug);
 
 INSERT INTO products
   (category_id, slug, name, brand, price, sale_price, stock, badge,
@@ -307,7 +307,7 @@ SELECT id, 'macbook-air-m3', 'MacBook Air 13″ M3', 'Apple', 154999, 139999, 2,
   '1.24 kg of silence. M3 power for a full working day — and the evening after it.',
   'মাত্র ১.২৪ কেজি নীরব শক্তি। M3 চিপে পুরো কর্মদিবস, তারপর সন্ধ্যাটাও।', 5
 FROM categories WHERE slug = 'creative'
-ON DUPLICATE KEY UPDATE slug = slug;
+ON DUPLICATE KEY UPDATE slug = VALUES(slug);
 
 INSERT INTO products
   (category_id, slug, name, brand, price, sale_price, stock, badge,
@@ -316,7 +316,7 @@ SELECT id, 'ipad-pro-13', 'iPad Pro 13″', 'Apple', 179999, NULL, 2, 'new',
   '5.1mm thin. An Ultra Retina XDR canvas that outshines most studio monitors.',
   'মাত্র ৫.১ মিমি পাতলা। আল্ট্রা রেটিনা XDR ক্যানভাস, স্টুডিও মনিটরকেও হার মানায়।', 6
 FROM categories WHERE slug = 'creative'
-ON DUPLICATE KEY UPDATE slug = slug;
+ON DUPLICATE KEY UPDATE slug = VALUES(slug);
 
 INSERT INTO product_images (product_id, image_path, is_main, sort_order)
 SELECT id, 'assets/img/products/drone.webp', 1, 1 FROM products WHERE slug = 'dji-mini-4-pro'
