@@ -13,14 +13,19 @@
      this browser only, exactly as before.
 
    How saving works in LIVE mode: every admin edit already funnels
-   through persistAdminCatalog() in store.js. That now also queues
+   through persistAdminCatalog() in store.js. That queues
    smQueueSync(), which diffs the current catalogue against the
    last state the server confirmed and sends only what changed
    (category_save / product_save / deletes / site_save /
    serials_save), uploading any new photo first (compressed again
-   on the server). A failed sync shows a toast in the panel and the
-   edit stays marked unsynced in this browser, so it is never
-   silently lost: Settings → Database offers to upload it. */
+   on the server). NOTHING is written to the browser in live mode
+   — no catalogue cache, no accounts, no orders, no session keys.
+   A failed sync shows a toast in the panel so it never looks
+   saved when it is not. Deletes go to the database trash for
+   24 hours (Admin → Trash), then are permanently deleted with
+   their photo files. If the backend answers but the database is
+   down, the site stays in live mode and blocks saving — it never
+   silently falls back to browser storage. */
 
 const SM_API = {
   mode: "unknown",          /* "live" | "demo" once ready resolves */
@@ -71,7 +76,14 @@ async function smFetch(action, options) {
   }
   const data = await res.json().catch(() => null);
   if (!data || data.ok !== true) {
-    throw new Error((data && data.error) || ("Server error (" + res.status + ")"));
+    const err = new Error((data && data.error) ||
+      ("Server error (" + res.status + ")"));
+    err.status = res.status;
+    /* A JSON error means the PHP backend IS there (database down,
+       not configured…) — boot uses this to stay live and block
+       saving instead of silently dropping to browser storage. */
+    err.isApiError = !!(data && data.error);
+    throw err;
   }
   return data;
 }
@@ -225,8 +237,8 @@ function smCatalogState() {
 }
 
 function smMarkSynced() {
+  /* In-memory only — live mode writes nothing to the browser. */
   SM_API.snapshot = smCatalogState();
-  writeAdminCache("server", SM_API.siteTexts);
 }
 
 /* ---------------- unsynced edits already in this browser ----------------
@@ -235,46 +247,91 @@ function smMarkSynced() {
    on a live site it is kept aside (never overwritten silently) and
    Settings → Database offers to upload it into the database. */
 const SM_BACKUP_KEY = "sheikmart_local_backup_v1";
+/* Every browser key an older version may have written. In live
+   mode these are cleared once any unsynced data inside them has
+   been set aside for the admin to upload or discard — from then
+   on the browser holds nothing. */
+function smClearBrowserKeys() {
+  try {
+    [DEMO_KEYS.accounts, DEMO_KEYS.orders, DEMO_KEYS.session,
+     ADMIN_KEYS.catalog, ADMIN_KEYS.users, ADMIN_KEYS.cred,
+     ADMIN_KEYS.session].forEach(k => window.localStorage.removeItem(k));
+  } catch (e) {}
+}
 function smDetectLocalBackup() {
-  /* A backup found on an earlier visit is kept under its own key,
-     so reloading (which rewrites the catalogue cache from the
-     database) can never destroy unsynced edits before the admin
-     chooses to upload or discard them. */
+  /* A backup found on an earlier visit is kept under its own key
+     until the admin uploads or discards it, so reloading can
+     never destroy unsynced edits (or a secondary admin login
+     created before the database was connected). */
   const kept = loadDemo(SM_BACKUP_KEY, null);
-  if (kept && (kept.catalog || kept.accounts || kept.orders)) return kept;
+  if (kept && (kept.catalog || kept.accounts || kept.orders ||
+               kept.adminUsers)) {
+    smClearBrowserKeys();
+    return kept;
+  }
   const catalog = loadDemo(ADMIN_KEYS.catalog, null);
   const accounts = loadDemo(DEMO_KEYS.accounts, {});
   const orders = loadDemo(DEMO_KEYS.orders, []);
+  const adminUsers = loadDemo(ADMIN_KEYS.users, null);
+  const legacyCred = loadDemo(ADMIN_KEYS.cred, null);
   const hasCatalog = !!(catalog && catalog.source !== "server" &&
     (Array.isArray(catalog.products) || catalog.site || catalog.sale));
   const hasAccounts = accounts && Object.keys(accounts).length > 0;
   const hasOrders = Array.isArray(orders) && orders.length > 0;
-  if (!hasCatalog && !hasAccounts && !hasOrders) return null;
+  const hasAdminUsers = (Array.isArray(adminUsers) && adminUsers.length > 0) ||
+    !!(legacyCred && legacyCred.user);
+  smClearBrowserKeys();
+  if (!hasCatalog && !hasAccounts && !hasOrders && !hasAdminUsers) return null;
   const backup = {
     catalog: hasCatalog ? catalog : null,
     accounts: hasAccounts ? accounts : {},
-    orders: hasOrders ? orders : []
+    orders: hasOrders ? orders : [],
+    adminUsers: Array.isArray(adminUsers) && adminUsers.length ? adminUsers
+      : hasAdminUsers
+        ? [{ name: "Main Admin", user: legacyCred.user, pass: legacyCred.pass,
+             role: "super", active: true }]
+        : []
   };
   saveDemo(SM_BACKUP_KEY, backup);
   return backup;
 }
 
 function smClearLocalBackupKeys() {
-  try {
-    window.localStorage.removeItem(DEMO_KEYS.accounts);
-    window.localStorage.removeItem(DEMO_KEYS.orders);
-    window.localStorage.removeItem(SM_BACKUP_KEY);
-  } catch (e) {}
+  smClearBrowserKeys();
+  try { window.localStorage.removeItem(SM_BACKUP_KEY); } catch (e) {}
   SM_API.localBackup = null;
 }
 
 /* ---------------- boot: detect backend, load database state ---------------- */
 async function smBoot() {
-  let health;
-  try {
-    health = await smFetch("health", { timeout: 5000 });
-  } catch (e) {
-    SM_API.mode = "demo";
+  let health = null, healthError = null;
+  /* Retry fast failures (connection reset on shared hosting) so a
+     hiccup does not drop the live shop into browser-only demo
+     mode. A slow/timeout answer is not retried — it already had
+     its chance, and the preview must not hang. */
+  for (let attempt = 0; attempt < 3 && !health; attempt++) {
+    const started = Date.now();
+    try {
+      health = await smFetch("health", { timeout: 6000 });
+    } catch (e) {
+      healthError = e;
+      if (e.isApiError) break; /* backend answered — database problem */
+      if (Date.now() - started > 1500) break;
+      if (attempt < 2) await new Promise(r => setTimeout(r, 500));
+    }
+  }
+  if (!health) {
+    if (healthError && healthError.isApiError) {
+      /* The PHP backend is there but the database is down or not
+         configured. Stay LIVE so nothing is ever saved in the
+         browser; catalogue sync stays blocked and the panel
+         shows the error until the database is back. */
+      SM_API.mode = "live";
+      SM_API.lastSyncError = healthError.message;
+      SM_API.localBackup = smDetectLocalBackup();
+      return SM_API.mode;
+    }
+    SM_API.mode = "demo"; /* no backend at all — preview only */
     return SM_API.mode;
   }
   SM_API.mode = "live";
@@ -661,8 +718,39 @@ async function smImportLocalBackup() {
       orders++;
     } catch (e) { /* skip an order the server rejects */ }
   }
+  /* Admin logins created in this browser before the database was
+     connected (e.g. a secondary admin) are recreated in MySQL
+     with the same username/password/role; ones already in the
+     database are skipped. */
+  let adminUsers = 0;
+  for (const u of backup.adminUsers || []) {
+    if (!u || !u.user || !u.pass) continue;
+    try {
+      await smFetch("admin_user_save", { body: {
+        name: u.name || u.user, username: u.user, password: u.pass,
+        role: ["super", "admin", "editor"].includes(u.role) ? u.role : "admin",
+        is_active: u.active === false ? 0 : 1
+      } });
+      adminUsers++;
+    } catch (e) { /* already in the database */ }
+  }
   smClearLocalBackupKeys();
-  return { accounts, orders, catalog };
+  return { accounts, orders, catalog, adminUsers };
+}
+
+/* ---------------- trash (database, 24 hours) ---------------- */
+async function smTrashList() {
+  const data = await smFetch("trash_list");
+  return data.trash || [];
+}
+async function smTrashRestore(id) {
+  return smFetch("trash_restore", { body: { id } });
+}
+async function smTrashPurge(id) {
+  return smFetch("trash_purge", { body: { id } });
+}
+async function smTrashEmpty() {
+  return smFetch("trash_empty", { body: {} });
 }
 
 SM_API.ready = smBoot();

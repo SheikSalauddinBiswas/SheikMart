@@ -1,0 +1,6 @@
+# SheikMart backend — only api.php is public. The database
+# credentials, schema and setup guide must never be downloadable.
+<FilesMatch "^(config\.php|sheikmart_database\.sql|README\.md)$">
+  Require all denied
+</FilesMatch>
+Options -Indexes

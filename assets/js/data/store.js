@@ -1,9 +1,12 @@
 "use strict";
 /* SheikMart — phone helpers, persistence, formatting.
    When the PHP/MySQL backend answers (live hosting), the database
-   is the source of truth and assets/js/data/api.js loads/saves
-   everything there; the localStorage store below is then only a
-   cache + the demo fallback for when no backend answers. */
+   is the ONLY place anything is saved — products, categories,
+   sale, site texts, payment numbers, serials, admin logins,
+   customer accounts, orders and the trash all live in MySQL via
+   assets/js/data/api.js, and nothing is written to this browser.
+   The localStorage store below exists solely for the demo
+   preview, when no backend answers at all. */
 /* Mobile number is the account key. Accept 01XXXXXXXXX, +8801… or 8801… */
 function normalizePhone(v) {
   let d = String(v || "").replace(/\D/g, "");
@@ -11,10 +14,9 @@ function normalizePhone(v) {
   return d;
 }
 function validPhone(v) { return /^01[3-9]\d{8}$/.test(normalizePhone(v)); }
-/* Browser persistence: the demo store (accounts / orders when no
-   backend answers) and the catalogue cache. In live mode accounts
-   and orders live in MySQL via api.js; only the customer's mobile
-   session key stays here. */
+/* Browser persistence — DEMO ONLY (no backend answering).
+   In live mode none of these keys are written: accounts, orders,
+   catalogue and sessions all live on the server. */
 const DEMO_KEYS = { accounts:"sheikmart_demo_accounts_v1",
                     orders:"sheikmart_demo_orders_v1",
                     session:"sheikmart_demo_session_v1" };
@@ -167,7 +169,7 @@ function adminCan(section) {
   if (!me) return false;
   if (me.role === "super" || me.role === "admin") return true;
   return ["dashboard", "orders", "products", "productEdit",
-          "categories", "categoryEdit", "sale"].includes(section);
+          "categories", "categoryEdit", "sale", "trash"].includes(section);
 }
 
 /* ---- categories ---- */
@@ -248,11 +250,10 @@ function savedSiteTexts() {
   const saved = loadDemo(ADMIN_KEYS.catalog, null);
   return saved && saved.site ? saved.site : { en: {}, bn: {} };
 }
-/* Write the catalogue cache in this browser. `source` records
-   where it came from: "server" (confirmed in the database),
-   "local-edit" (an admin edit not yet confirmed by the server) or
-   "demo". api.js uses it to spot edits that never reached the
-   database instead of overwriting them silently. */
+/* Write the demo catalogue in this browser (demo mode only —
+   live edits go straight to the database and are never cached
+   here). `source` is kept so api.js can still recognise edits
+   an older version left in a browser and offer to upload them. */
 function writeAdminCache(source, siteTexts) {
   const payments = {};
   Object.keys(PAYMENT_CONFIG).forEach(k => { payments[k] = PAYMENT_CONFIG[k].number; });
@@ -269,18 +270,52 @@ function writeAdminCache(source, siteTexts) {
   });
 }
 /* Save everything the admin controls. Live mode: queue the diff
-   sync to the MySQL database (api.js) — the edit then shows on
-   every device, not just this browser. Demo mode: keep it in this
-   browser. Returns false only when demo storage is full, so the
-   panel can warn instead of silently losing the edit. */
+   sync to the MySQL database (api.js) and write NOTHING to this
+   browser — the edit shows on every device, and if the database
+   save fails the panel says so instead of hiding a local copy.
+   Demo mode: keep it in this browser. Returns false only when
+   demo storage is full, so the panel can warn. */
 function persistAdminCatalog(siteTexts) {
   if (smLive()) {
-    writeAdminCache("local-edit", siteTexts);
     smQueueSync(siteTexts);
     return true;
   }
   return writeAdminCache("demo", siteTexts);
 }
+
+/* ---------------- trash (demo mirror of the database trash) ----
+   Live mode: deletes go to the trash_items table in MySQL and
+   are permanently deleted after 24 hours (api.php). Demo mode
+   keeps the same 1-day rule in this browser so the panel behaves
+   identically in the preview. */
+const TRASH_KEY = "sheikmart_demo_trash_v1";
+const TRASH_TTL_MS = 24 * 60 * 60 * 1000;
+function demoTrashList() {
+  const now = Date.now();
+  const list = loadDemo(TRASH_KEY, []);
+  const kept = (Array.isArray(list) ? list : [])
+    .filter(item => item && item.expiresAt > now);
+  if (kept.length !== (Array.isArray(list) ? list.length : 0)) {
+    saveDemo(TRASH_KEY, kept); /* expired = permanently deleted */
+  }
+  return kept;
+}
+function addDemoTrash(type, label, payload) {
+  if (smLive()) return; /* live deletes are trashed in MySQL */
+  const now = Date.now();
+  const list = demoTrashList();
+  list.unshift({
+    id: "trash-" + now.toString(36) + "-" + Math.floor(Math.random() * 1e6).toString(36),
+    type, label,
+    payload: JSON.parse(JSON.stringify(payload)),
+    deletedAt: now, expiresAt: now + TRASH_TTL_MS
+  });
+  saveDemo(TRASH_KEY, list);
+}
+function removeDemoTrash(id) {
+  saveDemo(TRASH_KEY, demoTrashList().filter(item => item.id !== id));
+}
+function clearDemoTrash() { saveDemo(TRASH_KEY, []); }
 function clearAdminCatalog() {
   try { window.localStorage.removeItem(ADMIN_KEYS.catalog); } catch (e) {}
 }

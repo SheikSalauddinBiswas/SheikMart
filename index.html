@@ -26,10 +26,12 @@
     assets/js/data/store.js         phone helpers, demo store, formatting
     assets/js/data/api.js           database API layer — when the PHP/MySQL
                                     backend answers, products, site edits,
-                                    admin logins, customer accounts and
-                                    orders all load from / save to MySQL
-                                    (every device sees the same data);
-                                    otherwise the browser-only demo runs
+                                    admin logins, customer accounts,
+                                    orders and the 1-day trash all load
+                                    from / save to MySQL ONLY (nothing
+                                    is saved in the browser; every device
+                                    sees the same data); otherwise the
+                                    browser-only demo runs
     assets/js/components/brand.js   badge, logo, ProductImage, Nav
     assets/js/components/hero.js    hero orbit stage + marquee
     assets/js/components/collection.js  product cards + grid
@@ -91,7 +93,7 @@ document.documentElement.dataset.theme =
 <link rel="stylesheet" href="assets/css/overlays.css?v=20261216a" />
 <link rel="stylesheet" href="assets/css/effects.css?v=20261216a" />
 <link rel="stylesheet" href="assets/css/account.css?v=20261216a" />
-<link rel="stylesheet" href="assets/css/admin.css?v=20261216b" />
+<link rel="stylesheet" href="assets/css/admin.css?v=20261216c" />
 <link rel="stylesheet" href="assets/css/responsive.css?v=20261216a" />
 <link rel="preload" as="image" href="assets/img/products/drone.webp" fetchpriority="high" />
 </head>
@@ -103,8 +105,8 @@ document.documentElement.dataset.theme =
 <script src="assets/js/vendor/htm.umd.js?v=20261216a"></script>
 <script src="assets/js/data/catalog.js?v=20261216a"></script>
 <script src="assets/js/data/strings.js?v=20261216a"></script>
-<script src="assets/js/data/store.js?v=20261216a"></script>
-<script src="assets/js/data/api.js?v=20261216a"></script>
+<script src="assets/js/data/store.js?v=20261216c"></script>
+<script src="assets/js/data/api.js?v=20261216c"></script>
 <script src="assets/js/components/brand.js?v=20261216a"></script>
 <script src="assets/js/components/hero.js?v=20261216a"></script>
 <script src="assets/js/components/collection.js?v=20261216a"></script>
@@ -113,7 +115,7 @@ document.documentElement.dataset.theme =
 <script src="assets/js/components/overlays.js?v=20261216a"></script>
 <script src="assets/js/components/account.js?v=20261216a"></script>
 <script src="assets/js/components/checkout.js?v=20261216a"></script>
-<script src="assets/js/components/admin.js?v=20261216a"></script>
-<script src="assets/js/app.js?v=20261216a"></script>
+<script src="assets/js/components/admin.js?v=20261216c"></script>
+<script src="assets/js/app.js?v=20261216c"></script>
 </body>
 </html>

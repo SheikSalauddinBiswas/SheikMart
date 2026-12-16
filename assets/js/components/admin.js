@@ -27,7 +27,7 @@ const ADM_STR = {
     showPass: "Show password", hidePass: "Hide password",
     nav: { dashboard: "Dashboard", orders: "Orders & Sales", products: "Products",
            categories: "Categories", sale: "Sale & Offers", site: "Site Edit",
-           users: "Users", adminUsers: "Admin Users", settings: "Settings",
+           users: "Users", adminUsers: "Admin Users", trash: "Trash", settings: "Settings",
            productEdit: "Product", categoryEdit: "Category" },
     sub: { dashboard: "The whole shop at a glance — sales, payments waiting, stock.",
            orders: "Every order, its TrxID and payment — verify, confirm, deliver.",
@@ -37,6 +37,7 @@ const ADM_STR = {
            site: "Edit the whole site A to Z — every text in English and বাংলা, logo, contact, serials.",
            users: "Everyone who created an account or ordered, by mobile number.",
            adminUsers: "Who can log in to this panel — add admin users with their own name and password.",
+           trash: "Deleted items wait here for at most 1 day — restore them, or they are permanently deleted (photos too).",
            settings: "Payment numbers, your login, the MySQL database and demo data.",
            productEdit: "Fill in the details and upload the photo — it is compressed automatically.",
            categoryEdit: "Category name in English and বাংলা, order and visibility." },
@@ -58,18 +59,18 @@ const ADM_STR = {
     noOrders: "No orders here", noOrdersP: "Orders customers place will appear in this list.",
     customer: "Customer", callWord: "Call",
     confirmOrder: "Confirm order", markDelivered: "Mark delivered",
-    cancelOrder: "Cancel order", deleteOrder: "Delete", sureDelete: "Tap again to delete",
+    cancelOrder: "Cancel order", deleteOrder: "Delete", sureDelete: "Tap again — move to Trash",
     orderUpdated: "Order updated", paymentVerified: "Payment verified",
     paymentRejectedMsg: "Payment rejected",
     addProduct: "＋ Add product", edit: "Edit", hide: "Hide", show: "Show",
     hiddenTag: "Hidden", saleTag: "On sale", lowTag: "Low stock",
-    productsSub: "Edit price, sale price, stock or hide a gadget — the storefront updates right away (demo: in this browser).",
+    productsSub: "Edit price, sale price, stock or hide a gadget — saved to the database, the storefront updates right away on every device.",
     fName: "Product name", fBrand: "Brand", fCat: "Category", fPrice: "Price (৳)",
     fSalePrice: "Sale price (৳, blank = no sale)", fStock: "Stock", fTag: "Badge",
     tagNone: "No badge", fImg: "Image path / URL", fImgHint: "e.g. assets/img/products/drone.webp — new photos get the watermark overlay automatically.",
     fLineEn: "Short line (English)", fLineBn: "Short line (বাংলা)",
     save: "Save changes", cancel: "Cancel", saved: "Saved — the storefront is updated",
-    productAdded: "Product added to the storefront", productDeleted: "Product deleted",
+    productAdded: "Product added to the storefront", productDeleted: "Moved to Trash — permanently deleted after 1 day",
     productHidden: "Hidden from the storefront", productShown: "Visible on the storefront again",
     lastVisible: "At least one gadget must stay visible on the storefront.",
     needNamePrice: "Please give the product a name and a price above 0.",
@@ -84,12 +85,12 @@ const ADM_STR = {
     searchUsers: "Search name or mobile number…",
     noUsers: "No users yet", noUsersP: "Accounts customers create (name + mobile) will appear here.",
     joined: "Joined", spent: "Total ordered", dueWord: "Due", deleteUser: "Delete user",
-    userDeleted: "User deleted", theirOrders: "Their orders",
+    userDeleted: "Moved to Trash — permanently deleted after 1 day", theirOrders: "Their orders",
     payNumbers: "Payment numbers", payNumbersSub: "Where customers send the advance / full payment. These show at checkout.",
     bkashSend: "bKash — Send Money", bkashPayment: "bKash — Payment (merchant)",
     nagad: "Nagad — Send Money", bank: "Bank account number",
     savePayments: "Save payment numbers", paymentsSaved: "Payment numbers saved",
-    changeLogin: "Admin login", changeLoginSub: "Change the username / password for this panel. Demo: kept in this browser; the PHP backend will store it hashed on the server.",
+    changeLogin: "Admin login", changeLoginSub: "Change the username / password for this panel. On the live site it is stored hashed in the database.",
     currentPass: "Current password", newPass: "New password", confirmPass: "Confirm new password",
     saveLogin: "Save login", loginSaved: "Admin login updated — use it next time you log in",
     wrongCurrent: "Current password is wrong.", passMismatch: "New passwords do not match.",
@@ -131,7 +132,7 @@ const ADM_STR = {
     catProducts: "products", catVisible: "Visible on site", catHiddenTag: "Hidden",
     fSort: "Order (1 = first)", fCatActive: "Show on the storefront",
     fCatActiveSub: "Hidden categories keep their products but leave the filter buttons.",
-    categorySaved: "Category saved", categoryDeleted: "Category deleted",
+    categorySaved: "Category saved", categoryDeleted: "Moved to Trash — permanently deleted after 1 day",
     catInUse: "This category still has products — move them to another category first.",
     catLastOne: "At least one category must stay.",
     noCategories: "No categories yet", noCategoriesP: "Add your first category, then file products under it.",
@@ -156,7 +157,7 @@ const ADM_STR = {
     lastLogin: "Last login", neverWord: "never",
     resetPass: "Reset password", newPassFor: "New password",
     adminUserAdded: "Admin user added — they can log in now",
-    adminUserSaved: "Admin user saved", adminUserDeleted: "Admin user deleted",
+    adminUserSaved: "Admin user saved", adminUserDeleted: "Moved to Trash — permanently deleted after 1 day",
     needAdminFields: "Please give a name, a username and a password of at least 4 characters.",
     userTaken: "That username is already taken. Choose another one.",
     cannotDeleteSelf: "You cannot delete or deactivate your own login.",
@@ -168,11 +169,11 @@ const ADM_STR = {
     dbApiFile: "PHP API file", dbHealth: "Test backend connection",
     dbChecking: "Checking…",
     dbOk: "Database connected — edits, accounts and orders save to MySQL and show on every device.",
-    dbLiveNote: "Live mode: this panel reads and writes the MySQL database directly. Nothing is kept only in this browser.",
+    dbLiveNote: "Live mode: this panel reads and writes the MySQL database directly. Nothing is saved in this browser — products, categories, sale, site texts, payment numbers, serials, admin logins, customers, orders and Trash all live in the database.",
     passShort8: "Password must be at least 8 characters.",
     syncFailed: "Could not save to the database: ",
     importH: "Edits found in this browser",
-    importP: "This browser holds changes/accounts/orders that never reached the database (from before the database was connected). Upload them now so every device sees them — the catalogue from this browser will replace the database catalogue.",
+    importP: "This browser holds changes, accounts, orders or admin logins that never reached the database (from before the database was connected). Upload them now so every device sees them — the catalogue from this browser will replace the database catalogue. After uploading, nothing stays in this browser.",
     importBtn: "Upload to database",
     importDismiss: "Discard them",
     importing: "Uploading…",
@@ -181,6 +182,16 @@ const ADM_STR = {
     dbNotYet: "Backend not connected yet (this is the demo panel). Upload the site to PHP hosting and finish the setup guide, then test again.",
     dbTables: "Tables ready in the schema",
     moreWord: "More", menuWord: "Menu",
+    trashSub: "Anything you delete — product, category, order, user, admin user, serial — waits here for at most 1 day. Restore it within the day, or it is permanently deleted from the database, product photos included.",
+    trashEmpty: "Trash is empty", trashEmptyP: "Deleted items will appear here for 1 day before they are permanently deleted.",
+    trashRestore: "Restore", trashPurge: "Delete forever", trashSurePurge: "Tap again — delete forever",
+    trashEmptyAll: "Empty trash", trashSureEmpty: "Tap again — empty trash",
+    trashRestored: "Restored from Trash", trashPurged: "Permanently deleted",
+    trashEmptied: "Trash emptied — permanently deleted",
+    trashDeletedBy: "Deleted by", trashDeletedAt: "Deleted", trashLeft: "left",
+    trashTypes: { product: "Product", category: "Category", order: "Order",
+                  customer: "User", admin_user: "Admin user", serial: "Serial" },
+    orderDeleted: "Moved to Trash — permanently deleted after 1 day",
     demoNote: "Demo panel: everything is saved in this browser only, so the storefront on this device reflects your edits. With the PHP backend, the same panel will control the live site for every visitor."
   },
   bn: {
@@ -195,7 +206,7 @@ const ADM_STR = {
     showPass: "পাসওয়ার্ড দেখুন", hidePass: "পাসওয়ার্ড লুকান",
     nav: { dashboard: "ড্যাশবোর্ড", orders: "অর্ডার ও সেলস", products: "প্রোডাক্ট",
            categories: "ক্যাটাগরি", sale: "সেল ও অফার", site: "সাইট এডিট",
-           users: "ইউজার", adminUsers: "অ্যাডমিন ইউজার", settings: "সেটিংস",
+           users: "ইউজার", adminUsers: "অ্যাডমিন ইউজার", trash: "ট্র্যাশ", settings: "সেটিংস",
            productEdit: "প্রোডাক্ট", categoryEdit: "ক্যাটাগরি" },
     sub: { dashboard: "পুরো দোকান এক নজরে — সেলস, যাচাই বাকি পেমেন্ট, স্টক।",
            orders: "প্রতিটি অর্ডার, তার TrxID ও পেমেন্ট — যাচাই, নিশ্চিত, ডেলিভারি।",
@@ -205,6 +216,7 @@ const ADM_STR = {
            site: "পুরো সাইট A থেকে Z এডিট করুন — English ও বাংলার সব লেখা, লোগো, যোগাযোগ, সিরিয়াল।",
            users: "মোবাইল নম্বর অনুযায়ী অ্যাকাউন্ট খোলা বা অর্ডার করা সবাই।",
            adminUsers: "কারা এই প্যানেলে লগইন করতে পারবেন — নিজের নাম ও পাসওয়ার্ড দিয়ে অ্যাডমিন ইউজার যোগ করুন।",
+           trash: "মুছে ফেলা জিনিস সর্বোচ্চ ১ দিন এখানে থাকে — ফিরিয়ে আনুন, নাহলে ছবিসহ permanently মুছে যাবে।",
            settings: "পেমেন্ট নম্বর, আপনার লগইন, MySQL ডেটাবেস আর ডেমো ডেটা।",
            productEdit: "বিবরণ দিন আর ছবি আপলোড করুন — ছবি নিজে থেকেই compress হয়ে ছোট হবে।",
            categoryEdit: "English ও বাংলায় ক্যাটাগরির নাম, ক্রম আর দৃশ্যমানতা।" },
@@ -226,18 +238,18 @@ const ADM_STR = {
     noOrders: "এখানে কোনো অর্ডার নেই", noOrdersP: "কাস্টমারদের অর্ডার এই তালিকায় দেখা যাবে।",
     customer: "কাস্টমার", callWord: "কল করুন",
     confirmOrder: "অর্ডার নিশ্চিত করুন", markDelivered: "ডেলিভারি সম্পন্ন করুন",
-    cancelOrder: "অর্ডার বাতিল করুন", deleteOrder: "মুছুন", sureDelete: "মুছতে আবার চাপুন",
+    cancelOrder: "অর্ডার বাতিল করুন", deleteOrder: "মুছুন", sureDelete: "আবার চাপুন — ট্র্যাশে যাবে",
     orderUpdated: "অর্ডার আপডেট হয়েছে", paymentVerified: "পেমেন্ট যাচাইকৃত",
     paymentRejectedMsg: "পেমেন্ট বাতিল করা হয়েছে",
     addProduct: "＋ প্রোডাক্ট যোগ করুন", edit: "এডিট", hide: "লুকান", show: "দেখান",
     hiddenTag: "লুকানো", saleTag: "সেলে আছে", lowTag: "স্টক কম",
-    productsSub: "দাম, সেলের দাম, স্টক বদলান বা গ্যাজেট লুকান — স্টোরফ্রন্ট সঙ্গে সঙ্গে আপডেট হবে (ডেমো: এই ব্রাউজারে)।",
+    productsSub: "দাম, সেলের দাম, স্টক বদলান বা গ্যাজেট লুকান — ডেটাবেসে save হয়ে সব ডিভাইসে স্টোরফ্রন্ট সঙ্গে সঙ্গে আপডেট হবে।",
     fName: "প্রোডাক্টের নাম", fBrand: "ব্র্যান্ড", fCat: "ক্যাটাগরি", fPrice: "দাম (৳)",
     fSalePrice: "সেলের দাম (৳, খালি = সেল নেই)", fStock: "স্টক", fTag: "ব্যাজ",
     tagNone: "ব্যাজ নেই", fImg: "ছবির পাথ / URL", fImgHint: "যেমন assets/img/products/drone.webp — নতুন ছবিতেও watermark overlay নিজে থেকেই আসবে।",
     fLineEn: "ছোট বিবরণ (English)", fLineBn: "ছোট বিবরণ (বাংলা)",
     save: "পরিবর্তন সংরক্ষণ করুন", cancel: "বাতিল", saved: "সংরক্ষিত — স্টোরফ্রন্ট আপডেট হয়েছে",
-    productAdded: "প্রোডাক্ট স্টোরফ্রন্টে যোগ হয়েছে", productDeleted: "প্রোডাক্ট মুছে ফেলা হয়েছে",
+    productAdded: "প্রোডাক্ট স্টোরফ্রন্টে যোগ হয়েছে", productDeleted: "ট্র্যাশে গেছে — ১ দিন পর permanently মুছে যাবে",
     productHidden: "স্টোরফ্রন্ট থেকে লুকানো হয়েছে", productShown: "স্টোরফ্রন্টে আবার দেখা যাচ্ছে",
     lastVisible: "স্টোরফ্রন্টে অন্তত একটি গ্যাজেট দেখাতেই হবে।",
     needNamePrice: "প্রোডাক্টের নাম আর ০-এর বেশি দাম দিন।",
@@ -252,12 +264,12 @@ const ADM_STR = {
     searchUsers: "নাম বা মোবাইল নম্বর খুঁজুন…",
     noUsers: "এখনো কোনো ইউজার নেই", noUsersP: "কাস্টমারদের অ্যাকাউন্ট (নাম + মোবাইল) এখানে দেখা যাবে।",
     joined: "যোগ দিয়েছেন", spent: "মোট অর্ডার", dueWord: "বকেয়া", deleteUser: "ইউজার মুছুন",
-    userDeleted: "ইউজার মুছে ফেলা হয়েছে", theirOrders: "তার অর্ডার",
+    userDeleted: "ট্র্যাশে গেছে — ১ দিন পর permanently মুছে যাবে", theirOrders: "তার অর্ডার",
     payNumbers: "পেমেন্ট নম্বর", payNumbersSub: "কাস্টমার যেখানে অগ্রিম / সম্পূর্ণ টাকা পাঠাবেন। চেকআউটে এগুলোই দেখায়।",
     bkashSend: "বিকাশ — সেন্ড মানি", bkashPayment: "বিকাশ — পেমেন্ট (মার্চেন্ট)",
     nagad: "নগদ — সেন্ড মানি", bank: "ব্যাংক অ্যাকাউন্ট নম্বর",
     savePayments: "পেমেন্ট নম্বর সংরক্ষণ করুন", paymentsSaved: "পেমেন্ট নম্বর সংরক্ষিত হয়েছে",
-    changeLogin: "অ্যাডমিন লগইন", changeLoginSub: "এই প্যানেলের ইউজারনেম / পাসওয়ার্ড বদলান। ডেমো: এই ব্রাউজারে থাকে; PHP ব্যাকএন্ড এলে সার্ভারে হ্যাশ করে সংরক্ষিত হবে।",
+    changeLogin: "অ্যাডমিন লগইন", changeLoginSub: "এই প্যানেলের ইউজারনেম / পাসওয়ার্ড বদলান। লাইভ সাইটে এটি ডেটাবেসে হ্যাশ করে সংরক্ষিত হয়।",
     currentPass: "বর্তমান পাসওয়ার্ড", newPass: "নতুন পাসওয়ার্ড", confirmPass: "নতুন পাসওয়ার্ড আবার দিন",
     saveLogin: "লগইন সংরক্ষণ করুন", loginSaved: "অ্যাডমিন লগইন আপডেট হয়েছে — পরের বার এটি দিয়েই লগইন করুন",
     wrongCurrent: "বর্তমান পাসওয়ার্ড ভুল।", passMismatch: "নতুন পাসওয়ার্ড দুটি মিলছে না।",
@@ -299,7 +311,7 @@ const ADM_STR = {
     catProducts: "টি প্রোডাক্ট", catVisible: "সাইটে দেখা যাচ্ছে", catHiddenTag: "লুকানো",
     fSort: "ক্রম (১ = প্রথমে)", fCatActive: "স্টোরফ্রন্টে দেখান",
     fCatActiveSub: "লুকানো ক্যাটাগরির প্রোডাক্ট থাকবে, কিন্তু filter বাটনে আসবে না।",
-    categorySaved: "ক্যাটাগরি সংরক্ষিত হয়েছে", categoryDeleted: "ক্যাটাগরি মুছে ফেলা হয়েছে",
+    categorySaved: "ক্যাটাগরি সংরক্ষিত হয়েছে", categoryDeleted: "ট্র্যাশে গেছে — ১ দিন পর permanently মুছে যাবে",
     catInUse: "এই ক্যাটাগরিতে এখনো প্রোডাক্ট আছে — আগে সেগুলো অন্য ক্যাটাগরিতে সরান।",
     catLastOne: "অন্তত একটি ক্যাটাগরি থাকতেই হবে।",
     noCategories: "এখনো কোনো ক্যাটাগরি নেই", noCategoriesP: "প্রথম ক্যাটাগরি যোগ করুন, তারপর তার অধীনে প্রোডাক্ট রাখুন।",
@@ -324,7 +336,7 @@ const ADM_STR = {
     lastLogin: "শেষ লগইন", neverWord: "কখনো নয়",
     resetPass: "পাসওয়ার্ড reset করুন", newPassFor: "নতুন পাসওয়ার্ড",
     adminUserAdded: "অ্যাডমিন ইউজার যোগ হয়েছে — এখন লগইন করতে পারবেন",
-    adminUserSaved: "অ্যাডমিন ইউজার সংরক্ষিত হয়েছে", adminUserDeleted: "অ্যাডমিন ইউজার মুছে ফেলা হয়েছে",
+    adminUserSaved: "অ্যাডমিন ইউজার সংরক্ষিত হয়েছে", adminUserDeleted: "ট্র্যাশে গেছে — ১ দিন পর permanently মুছে যাবে",
     needAdminFields: "নাম, ইউজারনেম আর অন্তত ৪ অক্ষরের পাসওয়ার্ড দিন।",
     userTaken: "এই ইউজারনেম ইতিমধ্যে আছে। অন্য একটি বেছে নিন।",
     cannotDeleteSelf: "নিজের লগইন মুছতে বা নিষ্ক্রিয় করতে পারবেন না।",
@@ -336,11 +348,11 @@ const ADM_STR = {
     dbApiFile: "PHP API ফাইল", dbHealth: "ব্যাকএন্ড সংযোগ পরীক্ষা করুন",
     dbChecking: "পরীক্ষা হচ্ছে…",
     dbOk: "ডেটাবেস সংযুক্ত আছে — এডিট, অ্যাকাউন্ট আর অর্ডার MySQL-এ save হয়ে সব ডিভাইসে দেখা যাবে।",
-    dbLiveNote: "লাইভ mode: এই প্যানেল সরাসরি MySQL ডেটাবেসে পড়ে ও লেখে। কিছুই শুধু এই ব্রাউজারে আটকে থাকে না।",
+    dbLiveNote: "লাইভ mode: এই প্যানেল সরাসরি MySQL ডেটাবেসে পড়ে ও লেখে। ব্রাউজারে কিছুই save হয় না — প্রোডাক্ট, ক্যাটাগরি, সেল, সাইটের লেখা, পেমেন্ট নম্বর, সিরিয়াল, অ্যাডমিন লগইন, কাস্টমার, অর্ডার আর ট্র্যাশ সবই ডেটাবেসে থাকে।",
     passShort8: "পাসওয়ার্ড অন্তত ৮ অক্ষরের হতে হবে।",
     syncFailed: "ডেটাবেসে save করা যায়নি: ",
     importH: "এই ব্রাউজারে পাওয়া এডিট",
-    importP: "এই ব্রাউজারে এমন পরিবর্তন/অ্যাকাউন্ট/অর্ডার আছে যেগুলো ডেটাবেসে পৌঁছায়নি (ডেটাবেস যুক্ত হওয়ার আগের)। এখন upload করে দিন, তাহলে সব ডিভাইসে দেখা যাবে — এই ব্রাউজারের ক্যাটালগ ডেটাবেসের ক্যাটালগের জায়গা নেবে।",
+    importP: "এই ব্রাউজারে এমন পরিবর্তন, অ্যাকাউন্ট, অর্ডার বা অ্যাডমিন লগইন আছে যেগুলো ডেটাবেসে পৌঁছায়নি (ডেটাবেস যুক্ত হওয়ার আগের)। এখন upload করে দিন, তাহলে সব ডিভাইসে দেখা যাবে — এই ব্রাউজারের ক্যাটালগ ডেটাবেসের ক্যাটালগের জায়গা নেবে। Upload-এর পর ব্রাউজারে কিছুই থাকবে না।",
     importBtn: "ডেটাবেসে upload করুন",
     importDismiss: "বাদ দিন",
     importing: "Upload হচ্ছে…",
@@ -349,6 +361,16 @@ const ADM_STR = {
     dbNotYet: "ব্যাকএন্ড এখনো সংযুক্ত নয় (এটি ডেমো প্যানেল)। PHP হোস্টিংয়ে সাইট upload করে সেটআপ গাইড শেষ করুন, তারপর আবার পরীক্ষা করুন।",
     dbTables: "Schema-তে তৈরি table-গুলো",
     moreWord: "আরও", menuWord: "মেনু",
+    trashSub: "যা-ই delete করুন — প্রোডাক্ট, ক্যাটাগরি, অর্ডার, ইউজার, অ্যাডমিন ইউজার, সিরিয়াল — সর্বোচ্চ ১ দিন এখানে থাকবে। ১ দিনের মধ্যে ফিরিয়ে আনুন, নাহলে প্রোডাক্টের ছবিসহ ডেটাবেস থেকে permanently মুছে যাবে।",
+    trashEmpty: "ট্র্যাশ খালি", trashEmptyP: "মুছে ফেলা জিনিস permanently মুছে যাওয়ার আগে ১ দিন এখানে দেখা যাবে।",
+    trashRestore: "ফিরিয়ে আনুন", trashPurge: "Permanently মুছুন", trashSurePurge: "আবার চাপুন — permanently মুছবে",
+    trashEmptyAll: "ট্র্যাশ খালি করুন", trashSureEmpty: "আবার চাপুন — ট্র্যাশ খালি হবে",
+    trashRestored: "ট্র্যাশ থেকে ফিরিয়ে আনা হয়েছে", trashPurged: "Permanently মুছে ফেলা হয়েছে",
+    trashEmptied: "ট্র্যাশ খালি — permanently মুছে ফেলা হয়েছে",
+    trashDeletedBy: "মুছেছেন", trashDeletedAt: "মুছে ফেলা হয়েছে", trashLeft: "বাকি",
+    trashTypes: { product: "প্রোডাক্ট", category: "ক্যাটাগরি", order: "অর্ডার",
+                  customer: "ইউজার", admin_user: "অ্যাডমিন ইউজার", serial: "সিরিয়াল" },
+    orderDeleted: "ট্র্যাশে গেছে — ১ দিন পর permanently মুছে যাবে",
     demoNote: "ডেমো প্যানেল: সবকিছু শুধু এই ব্রাউজারেই সংরক্ষিত থাকে, তাই এই ডিভাইসের স্টোরফ্রন্টে আপনার এডিট দেখা যাবে। PHP ব্যাকএন্ড এলে একই প্যানেল সব ভিজিটরের জন্য লাইভ সাইট নিয়ন্ত্রণ করবে।"
   }
 };
@@ -374,7 +396,9 @@ const ADM_ICONS = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
-  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/>',
+  restore: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'
 };
 function AdmIcon({ name, size }) {
   /* adm-ic-<name> lets admin.css give every icon its own click
@@ -737,7 +761,7 @@ function AdmOrders({ A }) {
                   <button className="adm-btn small"
                     onClick=${() => act(o, { orderStatus: "cancelled" })}>${a.cancelOrder}</button>`}
                 <${AdmDangerBtn} small label=${a.deleteOrder} armedLabel=${a.sureDelete}
-                  onConfirm=${() => { onDeleteOrder(o.id); toast(a.orderUpdated); }} />
+                  onConfirm=${() => { onDeleteOrder(o.id); toast(a.orderDeleted); }} />
               </div>
             </div>`}
           </article>`;
@@ -1158,6 +1182,7 @@ function AdmProducts({ A, onAdd, onEdit }) {
   };
   const remove = p => {
     if (!p.hidden && visibleCount <= 1) { toast(a.lastVisible); return; }
+    addDemoTrash("product", p.name, p); /* live: trashed in MySQL */
     const ix = PRODUCTS.indexOf(p);
     if (ix >= 0) PRODUCTS.splice(ix, 1);
     persistAdminCatalog(); bump(); toast(a.productDeleted);
@@ -1225,6 +1250,7 @@ function AdmCategories({ A, onAdd, onEdit }) {
   const remove = c => {
     if (CATEGORIES.length <= 1) { toast(a.catLastOne); return; }
     if (PRODUCTS.some(p => p.cat === c.id)) { toast(a.catInUse); return; }
+    addDemoTrash("category", c.en, c); /* live: trashed in MySQL */
     const ix = CATEGORIES.indexOf(c);
     if (ix >= 0) CATEGORIES.splice(ix, 1);
     syncCats(); persistAdminCatalog(); bump(); toast(a.categoryDeleted);
@@ -1616,10 +1642,20 @@ function AdmSiteEdit({ A }) {
         STR[lang].cats.all = form[lang].catsAll.trim();
       }
     });
-    Object.keys(SAMPLE_SERIALS).forEach(k => delete SAMPLE_SERIALS[k]);
+    const keptSerials = {};
     serialRows.forEach(([serial, device]) => {
-      if (serial.trim()) SAMPLE_SERIALS[serial.trim().toUpperCase()] = device.trim();
+      if (serial.trim()) keptSerials[serial.trim().toUpperCase()] = device.trim();
     });
+    /* Removed serials go to the trash for a day (live: MySQL
+       serials_save does the same on the server). */
+    Object.keys(SAMPLE_SERIALS).forEach(serial => {
+      if (!(serial in keptSerials)) {
+        addDemoTrash("serial", serial + " — " + SAMPLE_SERIALS[serial],
+          { serial, device: SAMPLE_SERIALS[serial] });
+      }
+    });
+    Object.keys(SAMPLE_SERIALS).forEach(k => delete SAMPLE_SERIALS[k]);
+    Object.assign(SAMPLE_SERIALS, keptSerials);
     if (!persistAdminCatalog(siteTexts)) { setError(a.storageFull); return; }
     setError(""); bump(); toast(a.siteSaved);
   };
@@ -1837,6 +1873,7 @@ function AdmAdminUsers({ A }) {
         await refresh();
       } catch (e) { toast(e.message); return; }
     } else {
+      addDemoTrash("admin_user", u.name + " (" + u.user + ")", u);
       persist(next);
     }
     toast(a.adminUserDeleted);
@@ -1934,6 +1971,132 @@ function AdmAdminUsers({ A }) {
 
 
 
+/* ---------------- trash (1-day recycle bin) ----------------
+   Everything deleted in the panel waits here at most 24 hours.
+   Live mode: the trash_items table in MySQL (photo files stay on
+   the server until expiry, then are deleted with the row).
+   Demo mode: the same rule in this browser. Restore brings the
+   item back; Delete forever / Empty trash purge it now. */
+function AdmTrash({ A }) {
+  const { a, lang, toast, bump, refreshAdminData, onTrashRestoreDemo } = A;
+  const live = smIsLive();
+  const [items, setItems] = useState(() => live ? [] : demoTrashList());
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState("");
+  const refresh = async () => {
+    if (!live) { setItems(demoTrashList()); return; }
+    try { setItems(await smTrashList()); setError(""); }
+    catch (e) { setError(e.message); }
+  };
+  useEffect(() => { refresh(); }, []);
+  const leftText = item => {
+    const expires = live
+      ? new Date(String(item.expires_at).replace(" ", "T")).getTime()
+      : item.expiresAt;
+    const ms = Math.max(0, expires - Date.now());
+    const h = Math.floor(ms / 3600000);
+    const m = Math.floor((ms % 3600000) / 60000);
+    return (h > 0 ? h + "h " : "") + m + "m " + a.trashLeft;
+  };
+  const afterChange = async () => {
+    await refresh();
+    if (live) {
+      /* Restored products/categories/serials rejoin the catalogue;
+         orders/customers reload into the panel lists. */
+      try { await smLoadAdminCatalog(); } catch (e) {}
+      if (refreshAdminData) refreshAdminData();
+    }
+    bump();
+  };
+  const restore = async item => {
+    setBusyId(String(item.id));
+    try {
+      if (live) {
+        await smTrashRestore(item.id);
+      } else {
+        const p = item.payload || {};
+        if (item.type === "product") {
+          if (!PRODUCTS.some(x => x.id === p.id)) PRODUCTS.push(p);
+        } else if (item.type === "category") {
+          if (!CATEGORIES.some(x => x.id === p.id)) CATEGORIES.push(p);
+          syncCats();
+        } else if (item.type === "admin_user") {
+          const list = adminUsers();
+          if (!list.some(x => x.user === p.user)) saveAdminUsers(list.concat([p]));
+        } else if (item.type === "serial") {
+          SAMPLE_SERIALS[p.serial] = p.device;
+        } else if (onTrashRestoreDemo) {
+          onTrashRestoreDemo(item.type, p); /* order / customer */
+        }
+        removeDemoTrash(item.id);
+        persistAdminCatalog();
+      }
+      toast(a.trashRestored);
+      await afterChange();
+    } catch (e) { toast(e.message); }
+    setBusyId("");
+  };
+  const purge = async item => {
+    setBusyId(String(item.id));
+    try {
+      if (live) await smTrashPurge(item.id);
+      else removeDemoTrash(item.id);
+      toast(a.trashPurged);
+      await refresh(); bump();
+    } catch (e) { toast(e.message); }
+    setBusyId("");
+  };
+  const emptyAll = async () => {
+    try {
+      if (live) await smTrashEmpty();
+      else clearDemoTrash();
+      toast(a.trashEmptied);
+      await refresh(); bump();
+    } catch (e) { toast(e.message); }
+  };
+  const typeOf = item => live ? item.item_type : item.type;
+  const deletedAtOf = item => live
+    ? admDate(String(item.deleted_at).replace(" ", "T"), lang)
+    : admDate(new Date(item.deletedAt).toISOString(), lang);
+  return html`
+  <div>
+    <div className="adm-sec-head">
+      <div className="grow"><h3>${a.nav.trash} (${items.length})</h3><p>${a.trashSub}</p></div>
+      ${items.length > 0 && html`
+      <${AdmDangerBtn} label=${a.trashEmptyAll} armedLabel=${a.trashSureEmpty}
+        onConfirm=${emptyAll} />`}
+    </div>
+    ${error && html`<p className="form-error" role="alert">${error}</p>`}
+    ${items.length === 0
+      ? html`<section className="adm-card"><div className="adm-empty">
+          <b>${a.trashEmpty}</b>${a.trashEmptyP}</div></section>`
+      : html`<div className="adm-list">
+      ${items.map(item => html`
+      <article className="adm-card" key=${item.id}>
+        <div className="adm-prod-row">
+          <span className="adm-avatar" aria-hidden="true">
+            <${AdmIcon} name="trash" size=${20} /></span>
+          <div className="adm-prod-meta">
+            <b>${item.label}
+              <span className="adm-tag hidden-tag">${a.trashTypes[typeOf(item)] || typeOf(item)}</span>
+            </b>
+            <span>${a.trashDeletedAt}: ${deletedAtOf(item)}
+              ${live && item.deleted_by ? " · " + a.trashDeletedBy + " " + item.deleted_by : ""}
+              · <b style=${{ display: "inline" }}>${leftText(item)}</b></span>
+          </div>
+          <div className="adm-row-actions">
+            <button className="adm-btn small primary" disabled=${busyId === String(item.id)}
+              onClick=${() => restore(item)}>
+              <${AdmIcon} name="restore" size=${15} /> ${a.trashRestore}</button>
+            <${AdmDangerBtn} small label=${a.trashPurge} armedLabel=${a.trashSurePurge}
+              onConfirm=${() => purge(item)} />
+          </div>
+        </div>
+      </article>`)}
+    </div>`}
+  </div>`;
+}
+
 /* ---------------- database & PHP backend ----------------
    The MySQL schema + PHP API ship inside the site files
    (assets/backend/). This card shows whether the database is
@@ -1962,16 +2125,15 @@ function AdmDatabaseCard({ A }) {
     setImporting(false);
   };
   const dismissBackup = () => {
+    /* Discarded for good — and nothing is written back to this
+       browser; the database stays the only copy. */
     smClearLocalBackupKeys();
-    /* The catalogue cache is rewritten from the database state so
-       the dismissed edits do not reappear as a backup. */
-    writeAdminCache("server", SM_API.siteTexts);
     setBackup(null);
     bump();
   };
   const tables = ["admin_users", "categories", "products", "product_images",
     "product_specs", "product_finishes", "product_variants", "customers",
-    "orders", "order_items", "site_settings", "serials"];
+    "orders", "order_items", "site_settings", "serials", "trash_items"];
   const check = async () => {
     setChecking(true); setStatus("");
     try {
@@ -2129,7 +2291,7 @@ function AdmSettings({ A }) {
    (#admin/products/new, #admin/products/edit/<id>,
    #admin/categories/new, …) so Back returns to the list. */
 const ADM_SECTIONS = ["dashboard", "orders", "products", "categories",
-                      "sale", "site", "users", "adminUsers", "settings"];
+                      "sale", "site", "users", "adminUsers", "trash", "settings"];
 function admRouteFromHash() {
   const hash = window.location.hash || "";
   const m = hash.match(/^#admin\/(products|categories)\/(new|edit\/(.+))$/);
@@ -2149,7 +2311,8 @@ function admPushHash(hash) {
 
 function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
                       onUpdateOrder, onDeleteOrder, onDeleteUser, onResetDemo,
-                      onAdminAuthChange, refreshAdminData, onExit }) {
+                      onAdminAuthChange, onTrashRestoreDemo,
+                      refreshAdminData, onExit }) {
   const a = ADM_STR[lang];
   const [authed, setAuthed] = useState(() => adminLoggedIn());
   const [route, setRoute] = useState(() => admRouteFromHash());
@@ -2205,7 +2368,7 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
     o.paymentStatus === "pending" && o.orderStatus !== "cancelled").length;
   const A = { a, t, lang, orders, accounts, go, toast,
               onUpdateOrder, onDeleteOrder, onDeleteUser, onResetDemo,
-              refreshAdminData,
+              onTrashRestoreDemo, refreshAdminData,
               bump: () => setTick(x => x + 1) };
   const me = currentAdmin();
   const visibleSections = ADM_SECTIONS.filter(adminCan);
@@ -2304,6 +2467,7 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
       ${section === "site" && html`<${AdmSiteEdit} A=${A} />`}
       ${section === "users" && html`<${AdmUsers} A=${A} />`}
       ${section === "adminUsers" && html`<${AdmAdminUsers} A=${A} />`}
+      ${section === "trash" && html`<${AdmTrash} A=${A} />`}
       ${section === "settings" && html`<${AdmSettings} A=${A} />`}
     </main>
 

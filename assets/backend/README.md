@@ -19,10 +19,12 @@
 2. **SQL import করুন**
    Panel থেকে **phpMyAdmin** খুলুন → বামে নতুন database-টা select করুন →
    উপরে **Import** tab → `sheikmart_database.sql` file-টা choose করে **Go**।
-   12টা table তৈরি হবে: `admin_users`, `categories`, `products`,
+   13টা table তৈরি হবে: `admin_users`, `categories`, `products`,
    `product_images`, `product_specs`, `product_finishes`,
    `product_variants`, `customers`, `orders`, `order_items`,
-   `site_settings`, `serials` — sample category ও 6টা product-সহ।
+   `site_settings`, `serials`, `trash_items` — sample category ও
+   6টা product-সহ। (`trash_items` api.php নিজেও তৈরি করে নেয়,
+   তাই আগের import করা database-এ আবার import লাগবে না।)
 
 3. **config.php-তে তথ্য বসান**
    Server-এ `public_html/assets/backend/config.php` খুলে
@@ -78,6 +80,8 @@ POST api.php?action=order_delete | customer_delete
 POST api.php?action=customer_register | customer_login | customer_orders
 GET  api.php?action=serials             (admin)
 POST api.php?action=serials_save | change_password
+GET  api.php?action=trash_list          (১ দিনের trash)
+POST api.php?action=trash_restore | trash_purge | trash_empty
 ```
 
 Admin API-তে session login + CSRF token লাগে; password
@@ -97,3 +101,28 @@ demo mode-এ চলে — edit শুধু এই browser-এ থাকে।
 আগে browser-এ করা edit/account/order থাকলে সেগুলো মুছে যায় না:
 Admin → Settings → Database-এ "এই ব্রাউজারে পাওয়া এডিট" থেকে
 এক click-এ database-এ upload করা যায়।
+
+
+## সবকিছু database-এ — browser-এ কিছুই save হয় না
+
+Live site-এ (backend উত্তর দিলে) products, categories, sale, site
+edit, payment numbers, serials, admin login, customer account, order
+— সবই MySQL database-এ save হয়। Browser-এ (localStorage) কিছুই
+রাখা হয় না, session key-ও না। Database down থাকলে site browser-এ
+save না করে error দেখাবে — চুপচাপ local save হবে না।
+
+## Trash (১ দিন)
+
+Admin panel-এ কিছু delete করলে (product, category, order, user,
+admin user, serial) সেটা **Admin → Trash**-এ যাবে, সর্বোচ্চ **১ দিন**
+থাকবে — product-এর ছবিসহ। ১ দিনের মধ্যে **Restore** করে ফিরিয়ে
+আনা যাবে। ১ দিন পার হলে পরের site visit-এই database থেকে ছবিসহ
+permanently delete হয়ে যাবে। চাইলে Trash থেকে আগেই
+"Delete forever" বা "Empty trash" করা যায়।
+
+## Order-এর দাম ও stock
+
+Order-এর দাম browser থেকে নেওয়া হয় না — server database-এর আসল
+দাম (regular/sale + variant extra) দিয়ে হিসাব করে, আর stock থেকে
+কমিয়ে দেয়। Stock-এর বেশি order করা যাবে না; order cancel করলে
+stock ফিরে আসে।

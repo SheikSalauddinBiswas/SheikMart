@@ -38,6 +38,18 @@
  *   POST api.php?action=upload_image    multipart photo upload —
  *        resized + compressed with GD before saving, so hosting
  *        storage stays small (see compressUploadedImage below).
+ *   GET  api.php?action=trash_list      deleted items (1-day trash)
+ *   POST api.php?action=trash_restore   {id} bring an item back
+ *   POST api.php?action=trash_purge     {id} delete forever now
+ *   POST api.php?action=trash_empty     delete everything in trash
+ *
+ * Trash: deleting a product, category, order, customer, admin
+ * user or serial in the panel does NOT erase it at once. A full
+ * snapshot goes to the trash_items table for at most 24 hours
+ * (product photos stay on the server too), so it can be restored
+ * from Admin → Trash. After 24 hours it is permanently deleted —
+ * database rows and photo files — automatically on the next API
+ * request (every site visit calls health, which purges).
  *
  * Setup: create the MySQL database, import the SQL, fill in
  * config.php. Full guide: README.md in this folder.
@@ -56,6 +68,14 @@ session_set_cookie_params([
     'secure'   => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
 ]);
 session_start();
+
+/* Any unexpected failure answers JSON, never an HTML error page
+   the panel cannot read (which once looked like a silent save). */
+set_exception_handler(function (Throwable $e): void {
+    http_response_code(500);
+    echo json_encode(['ok' => false,
+        'error' => 'Server error — the change was NOT saved. Please try again.']);
+});
 
 function respond($data, int $status = 200): void {
     http_response_code($status);
@@ -272,6 +292,244 @@ function productPayload(PDO $pdo, array $p): array {
     return $p;
 }
 
+/* ---------------- trash (1-day recycle bin) ----------------
+   Every admin delete lands here first as a full snapshot. The
+   item can be restored for 24 hours; after that it is purged
+   for good — rows and, for products, the photo files. */
+function ensureTrashTable(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS trash_items (
+           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+           item_type VARCHAR(20) NOT NULL,
+           item_id BIGINT UNSIGNED NULL,
+           label VARCHAR(255) NOT NULL,
+           payload LONGTEXT NOT NULL,
+           deleted_by VARCHAR(120) NULL,
+           deleted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+           expires_at DATETIME NOT NULL,
+           PRIMARY KEY (id),
+           KEY idx_trash_expires (expires_at),
+           KEY idx_trash_type (item_type)
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+           COLLATE=utf8mb4_unicode_ci');
+}
+function trashInsert(PDO $pdo, string $type, ?int $itemId, string $label,
+                     array $payload, ?array $by): void {
+    ensureTrashTable($pdo);
+    $pdo->prepare(
+        'INSERT INTO trash_items
+           (item_type, item_id, label, payload, deleted_by, expires_at)
+         VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 DAY))')
+        ->execute([$type, $itemId, mb_substr($label, 0, 255),
+                   json_encode($payload, JSON_UNESCAPED_UNICODE),
+                   $by['name'] ?? null]);
+}
+/* Delete a product's uploaded photo files. Only files inside the
+   uploads folder are ever touched — built-in sample photos under
+   assets/img/ are never removed. */
+function trashDeletePhotoFiles(array $payload, array $config): void {
+    $uploadUrl = rtrim($config['upload_url'] ?? '', '/') . '/';
+    foreach (($payload['images'] ?? []) as $img) {
+        $path = is_array($img) ? ($img['image_path'] ?? '') : (string)$img;
+        if ($uploadUrl !== '/' && strpos($path, $uploadUrl) === 0) {
+            $file = rtrim($config['upload_dir'], '/') . '/' .
+                    basename(substr($path, strlen($uploadUrl)));
+            if (is_file($file)) @unlink($file);
+        }
+    }
+}
+/* Permanently delete everything whose 24 hours are over. Runs on
+   health (every site visit) and before any trash action, so an
+   expired item never survives past the next visit. */
+function trashPurgeExpired(PDO $pdo, array $config): void {
+    ensureTrashTable($pdo);
+    $rows = $pdo->query(
+        'SELECT id, item_type, payload FROM trash_items
+         WHERE expires_at <= NOW() ORDER BY id LIMIT 100')->fetchAll();
+    foreach ($rows as $row) {
+        if ($row['item_type'] === 'product') {
+            trashDeletePhotoFiles(
+                json_decode($row['payload'], true) ?: [], $config);
+        }
+        $pdo->prepare('DELETE FROM trash_items WHERE id = ?')
+            ->execute([$row['id']]);
+    }
+}
+function trashSnapshotProduct(PDO $pdo, int $id): ?array {
+    $stmt = $pdo->prepare('SELECT * FROM products WHERE id = ?');
+    $stmt->execute([$id]);
+    $row = $stmt->fetch();
+    return $row ? productPayload($pdo, $row) : null;
+}
+/* Re-insert a trashed item. Returns a short label. Throws
+   RuntimeException with a panel-friendly message when a restore
+   is blocked (duplicate username, missing category…). */
+function trashRestoreItem(PDO $pdo, array $config, array $trash): string {
+    $type = $trash['item_type'];
+    $p = json_decode($trash['payload'], true) ?: [];
+    if ($type === 'category') {
+        $slug = uniqueSlug($pdo, 'categories', $p['slug'] ?? slugify($p['name_en'] ?? 'category'));
+        $pdo->prepare(
+            'INSERT INTO categories (slug, name_en, name_bn, sort_order, is_active)
+             VALUES (?, ?, ?, ?, ?)')
+            ->execute([$slug, $p['name_en'], $p['name_bn'] ?? $p['name_en'],
+                       (int)($p['sort_order'] ?? 1), (int)($p['is_active'] ?? 1)]);
+        $GLOBALS['trash_last_id'] = (int)$pdo->lastInsertId();
+        return $p['name_en'];
+    }
+    if ($type === 'product') {
+        $catId = (int)($p['category_id'] ?? 0);
+        $stmt = $pdo->prepare('SELECT id FROM categories WHERE id = ?');
+        $stmt->execute([$catId]);
+        if ($stmt->fetchColumn() === false) {
+            /* Its category was deleted too — bring that back first
+               when it is still in the trash. */
+            ensureTrashTable($pdo);
+            $catTrash = $pdo->prepare(
+                "SELECT * FROM trash_items
+                 WHERE item_type = 'category' AND item_id = ?
+                   AND expires_at > NOW() ORDER BY id DESC LIMIT 1");
+            $catTrash->execute([$catId]);
+            $catRow = $catTrash->fetch();
+            if (!$catRow) {
+                throw new RuntimeException(
+                    'Its category no longer exists — restore or create the category first.');
+            }
+            trashRestoreItem($pdo, $config, $catRow);
+            $pdo->prepare('DELETE FROM trash_items WHERE id = ?')
+                ->execute([$catRow['id']]);
+            $catId = (int)($GLOBALS['trash_last_id'] ?? 0);
+            if ($catId <= 0) {
+                throw new RuntimeException('Its category could not be restored.');
+            }
+        }
+        $slug = uniqueSlug($pdo, 'products', $p['slug'] ?? slugify($p['name'] ?? 'product'));
+        $pdo->beginTransaction();
+        $pdo->prepare(
+            'INSERT INTO products
+               (category_id, sku, slug, name, brand, price, sale_price, stock,
+                badge, line_en, line_bn, chip_en_1, chip_en_2, chip_bn_1,
+                chip_bn_2, hue, bg, fit, is_hidden, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$catId, $p['sku'] ?? null, $slug, $p['name'],
+                $p['brand'] ?? 'SheikMart', (int)$p['price'],
+                $p['sale_price'] ?? null, (int)($p['stock'] ?? 0),
+                $p['badge'] ?? null, $p['line_en'] ?? null, $p['line_bn'] ?? null,
+                $p['chip_en_1'] ?? null, $p['chip_en_2'] ?? null,
+                $p['chip_bn_1'] ?? null, $p['chip_bn_2'] ?? null,
+                $p['hue'] ?? null, $p['bg'] ?? null, $p['fit'] ?? 'contain',
+                (int)($p['is_hidden'] ?? 0), (int)($p['sort_order'] ?? 1)]);
+        $newId = (int)$pdo->lastInsertId();
+        $img = $pdo->prepare(
+            'INSERT INTO product_images (product_id, image_path, is_main, sort_order)
+             VALUES (?, ?, ?, ?)');
+        foreach (array_values($p['images'] ?? []) as $i => $row) {
+            $img->execute([$newId, $row['image_path'], $i === 0 ? 1 : 0, $i + 1]);
+        }
+        foreach (['specs' => ['product_specs', 'spec_key', 'spec_value'],
+                  'finishes' => ['product_finishes', 'name', 'color_hex'],
+                  'variants' => ['product_variants', 'name', 'extra_price']] as $key => $map) {
+            [$table, $colA, $colB] = $map;
+            $ins = $pdo->prepare(
+                "INSERT INTO $table (product_id, $colA, $colB, sort_order)
+                 VALUES (?, ?, ?, ?)");
+            foreach (array_values($p[$key] ?? []) as $i => $row) {
+                $ins->execute([$newId, $row[$colA] ?? '', $row[$colB] ?? '', $i + 1]);
+            }
+        }
+        $pdo->commit();
+        return $p['name'];
+    }
+    if ($type === 'order') {
+        $customerId = null;
+        if (!empty($p['phone'])) {
+            $stmt = $pdo->prepare('SELECT id FROM customers WHERE phone = ?');
+            $stmt->execute([$p['phone']]);
+            $found = $stmt->fetchColumn();
+            $customerId = $found === false ? null : (int)$found;
+        }
+        $code = $p['order_code'] ?? ('SM-' . random_int(100000, 999999));
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM orders WHERE order_code = ?');
+        $stmt->execute([$code]);
+        if ((int)$stmt->fetchColumn() > 0) $code .= '-R';
+        $pdo->beginTransaction();
+        $pdo->prepare(
+            'INSERT INTO orders
+               (order_code, customer_id, name, phone, address, payment_type,
+                channel, amount_now, due, total, trx_id, sender_number,
+                payment_status, order_status, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$code, $customerId, $p['name'], $p['phone'], $p['address'],
+                $p['payment_type'] ?? 'cod', $p['channel'] ?? 'bkash_send',
+                (int)($p['amount_now'] ?? 0), (int)($p['due'] ?? 0),
+                (int)($p['total'] ?? 0), $p['trx_id'] ?? null,
+                $p['sender_number'] ?? null, $p['payment_status'] ?? 'pending',
+                $p['order_status'] ?? 'pending_verification',
+                $p['created_at'] ?? date('Y-m-d H:i:s')]);
+        $newId = (int)$pdo->lastInsertId();
+        $ins = $pdo->prepare(
+            'INSERT INTO order_items
+               (order_id, product_id, product_name, finish, variant, unit_price, qty)
+             VALUES (?, ?, ?, ?, ?, ?, ?)');
+        foreach (($p['items'] ?? []) as $item) {
+            $productId = null;
+            if (!empty($item['product_id'])) {
+                $chk = $pdo->prepare('SELECT id FROM products WHERE id = ?');
+                $chk->execute([(int)$item['product_id']]);
+                if ($chk->fetchColumn() !== false) $productId = (int)$item['product_id'];
+            }
+            $ins->execute([$newId, $productId, $item['product_name'],
+                $item['finish'] ?? null, $item['variant'] ?? null,
+                (int)($item['unit_price'] ?? 0), max(1, (int)($item['qty'] ?? 1))]);
+        }
+        $pdo->commit();
+        return $code;
+    }
+    if ($type === 'customer') {
+        ensureCustomerPasswordColumn($pdo);
+        $stmt = $pdo->prepare('SELECT id FROM customers WHERE phone = ?');
+        $stmt->execute([$p['phone']]);
+        if ($stmt->fetchColumn() !== false) {
+            throw new RuntimeException('A customer with this mobile number already exists.');
+        }
+        $pdo->prepare(
+            'INSERT INTO customers (name, phone, password_hash, created_at)
+             VALUES (?, ?, ?, ?)')
+            ->execute([$p['name'], $p['phone'], $p['password_hash'] ?? null,
+                       $p['created_at'] ?? date('Y-m-d H:i:s')]);
+        return $p['name'];
+    }
+    if ($type === 'admin_user') {
+        $stmt = $pdo->prepare('SELECT id FROM admin_users WHERE username = ?');
+        $stmt->execute([$p['username']]);
+        if ($stmt->fetchColumn() !== false) {
+            throw new RuntimeException('That username is already taken.');
+        }
+        $pdo->prepare(
+            'INSERT INTO admin_users
+               (name, username, password_hash, role, is_active, last_login_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$p['name'], $p['username'], $p['password_hash'],
+                $p['role'] ?? 'admin', (int)($p['is_active'] ?? 1),
+                $p['last_login_at'] ?? null,
+                $p['created_at'] ?? date('Y-m-d H:i:s')]);
+        return $p['name'];
+    }
+    if ($type === 'serial') {
+        $pdo->prepare(
+            'INSERT INTO serials (serial, device_label, product_id, status)
+             VALUES (?, ?, NULL, \'active\')
+             ON DUPLICATE KEY UPDATE device_label = VALUES(device_label),
+                                     status = \'active\'')
+            ->execute([$p['serial'], $p['device_label']]);
+        return $p['serial'];
+    }
+    throw new RuntimeException('Unknown trash item.');
+}
+
 $action = $_GET['action'] ?? 'health';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
@@ -279,6 +537,8 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if ($action === 'health') {
     $pdo = db($config);
     $pdo->query('SELECT 1');
+    /* Every visit purges trash older than 24 hours for good. */
+    try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
     $admins = (int)$pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
     respond(['ok' => true, 'service' => 'SheikMart API',
              'database' => 'connected', 'setup_required' => $admins === 0]);
@@ -346,10 +606,60 @@ if ($action === 'order_create' && $method === 'POST') {
     if ($payType === 'cod' && ($amountNow < 200 || $amountNow > 500)) {
         fail('Cash on Delivery advance must be between ৳200 and ৳500.');
     }
+    /* Prices and stock come from the database, never from the
+       browser: a tampered request cannot order a ৳50,000 gadget
+       for ৳1 or buy more than the stock. The browser's unit is
+       accepted only when it matches a real price (regular or
+       sale, plus the variant's extra); otherwise the regular
+       price applies. Items without a product are only allowed
+       for a logged-in admin (importing old orders). */
+    $isAdminImport = currentAdmin($pdo) !== null;
+    $pricedItems = [];
     $total = 0;
     foreach ($items as $item) {
-        $total += (int)($item['unit'] ?? 0) * max(1, (int)($item['qty'] ?? 1));
+        $qty = max(1, (int)($item['qty'] ?? 1));
+        $productId = isset($item['product_id']) ? (int)$item['product_id'] : 0;
+        if ($productId > 0) {
+            $stmt = $pdo->prepare(
+                'SELECT id, name, price, sale_price, stock, is_hidden
+                 FROM products WHERE id = ?');
+            $stmt->execute([$productId]);
+            $product = $stmt->fetch();
+            if (!$product || (int)$product['is_hidden'] === 1) {
+                fail('One gadget in the bag is no longer available. Please refresh and try again.');
+            }
+            if ($qty > (int)$product['stock']) {
+                fail($product['name'] . ' — only ' . (int)$product['stock'] .
+                     ' left in stock.');
+            }
+            $extra = 0;
+            if (!empty($item['variant'])) {
+                $stmt = $pdo->prepare(
+                    'SELECT extra_price FROM product_variants
+                     WHERE product_id = ? AND name = ?');
+                $stmt->execute([$productId, $item['variant']]);
+                $extra = (int)($stmt->fetchColumn() ?: 0);
+            }
+            $regular = (int)$product['price'] + $extra;
+            $sale = !empty($product['sale_price'])
+                ? (int)$product['sale_price'] + $extra : null;
+            $sent = (int)($item['unit'] ?? 0);
+            $unit = ($sent === $regular || ($sale !== null && $sent === $sale))
+                ? $sent : $regular;
+            $item['name'] = $product['name'];
+            $item['product_id'] = $productId;
+        } elseif ($isAdminImport) {
+            $unit = max(0, (int)($item['unit'] ?? 0));
+            $item['product_id'] = null;
+        } else {
+            fail('One gadget in the bag is no longer available. Please refresh and try again.');
+        }
+        $item['unit'] = $unit;
+        $item['qty'] = $qty;
+        $pricedItems[] = $item;
+        $total += $unit * $qty;
     }
+    $items = $pricedItems;
     if ($payType === 'full') $amountNow = $total;
     $due = max(0, $total - $amountNow);
 
@@ -387,6 +697,19 @@ if ($action === 'order_create' && $method === 'POST') {
             (int)($item['unit'] ?? 0),
             max(1, (int)($item['qty'] ?? 1)),
         ]);
+        /* Stock leaves the shelf with the order (guarded, so two
+           buyers cannot both take the last piece). Cancelling the
+           order in the panel puts it back. */
+        if (!empty($item['product_id'])) {
+            $dec = $pdo->prepare(
+                'UPDATE products SET stock = stock - ?
+                 WHERE id = ? AND stock >= ?');
+            $dec->execute([$item['qty'], $item['product_id'], $item['qty']]);
+            if ($dec->rowCount() === 0) {
+                $pdo->rollBack();
+                fail('Sorry — that gadget just sold out. Please refresh and try again.');
+            }
+        }
     }
     $pdo->commit();
     if ($isNewCustomer || ($_SESSION['customer_phone'] ?? '') === $phone) {
@@ -652,11 +975,15 @@ if ($action === 'product_save' && $method === 'POST') {
     respond(['ok' => true, 'id' => $productId, 'slug' => $slug]);
 }
 if ($action === 'product_delete' && $method === 'POST') {
-    requireAdmin($pdo);
+    $me = requireAdmin($pdo);
     requireCsrf();
-    $pdo->prepare('DELETE FROM products WHERE id = ?')
-        ->execute([(int)(body()['id'] ?? 0)]);
-    respond(['ok' => true]);
+    $id = (int)(body()['id'] ?? 0);
+    $snapshot = trashSnapshotProduct($pdo, $id);
+    if ($snapshot) {
+        trashInsert($pdo, 'product', $id, $snapshot['name'], $snapshot, $me);
+        $pdo->prepare('DELETE FROM products WHERE id = ?')->execute([$id]);
+    }
+    respond(['ok' => true, 'trashed' => (bool)$snapshot]);
 }
 if ($action === 'category_save' && $method === 'POST') {
     requireAdmin($pdo);
@@ -683,7 +1010,7 @@ if ($action === 'category_save' && $method === 'POST') {
     respond(['ok' => true, 'id' => (int)$pdo->lastInsertId(), 'slug' => $slug]);
 }
 if ($action === 'category_delete' && $method === 'POST') {
-    requireAdmin($pdo);
+    $me = requireAdmin($pdo);
     requireCsrf();
     $id = (int)(body()['id'] ?? 0);
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM products WHERE category_id = ?');
@@ -691,8 +1018,14 @@ if ($action === 'category_delete' && $method === 'POST') {
     if ((int)$stmt->fetchColumn() > 0) {
         fail('This category still has products — move them first.');
     }
-    $pdo->prepare('DELETE FROM categories WHERE id = ?')->execute([$id]);
-    respond(['ok' => true]);
+    $stmt = $pdo->prepare('SELECT * FROM categories WHERE id = ?');
+    $stmt->execute([$id]);
+    $snapshot = $stmt->fetch();
+    if ($snapshot) {
+        trashInsert($pdo, 'category', $id, $snapshot['name_en'], $snapshot, $me);
+        $pdo->prepare('DELETE FROM categories WHERE id = ?')->execute([$id]);
+    }
+    respond(['ok' => true, 'trashed' => (bool)$snapshot]);
 }
 
 /* ---------- admin: site settings, admin users, orders ---------- */
@@ -781,8 +1114,16 @@ if ($action === 'admin_user_delete' && $method === 'POST') {
     if ($target->fetchColumn() === 'super' && (int)$stmt->fetchColumn() < 1) {
         fail('At least one active super admin must remain.');
     }
-    $pdo->prepare('DELETE FROM admin_users WHERE id = ?')->execute([$id]);
-    respond(['ok' => true]);
+    $stmt = $pdo->prepare('SELECT * FROM admin_users WHERE id = ?');
+    $stmt->execute([$id]);
+    $snapshot = $stmt->fetch();
+    if ($snapshot) {
+        trashInsert($pdo, 'admin_user', $id,
+            $snapshot['name'] . ' (' . $snapshot['username'] . ')',
+            $snapshot, $me);
+        $pdo->prepare('DELETE FROM admin_users WHERE id = ?')->execute([$id]);
+    }
+    respond(['ok' => true, 'trashed' => (bool)$snapshot]);
 }
 if ($action === 'orders') {
     requireAdmin($pdo);
@@ -801,23 +1142,52 @@ if ($action === 'order_update' && $method === 'POST') {
     if (isset($d['order_status']) &&
         in_array($d['order_status'],
             ['pending_verification', 'confirmed', 'delivered', 'cancelled'], true)) {
+        $stmt = $pdo->prepare('SELECT order_status FROM orders WHERE id = ?');
+        $stmt->execute([$id]);
+        $previous = $stmt->fetchColumn();
         $dueSql = $d['order_status'] === 'delivered' ? ', due = 0' : '';
         $pdo->prepare("UPDATE orders SET order_status = ? $dueSql WHERE id = ?")
             ->execute([$d['order_status'], $id]);
+        /* Cancelling puts the stock back on the shelf (once);
+           un-cancelling takes it off again. */
+        if ($previous !== false && $previous !== $d['order_status'] &&
+            ($d['order_status'] === 'cancelled' || $previous === 'cancelled')) {
+            $items = $pdo->prepare(
+                'SELECT product_id, qty FROM order_items
+                 WHERE order_id = ? AND product_id IS NOT NULL');
+            $items->execute([$id]);
+            $sign = $d['order_status'] === 'cancelled' ? 1 : -1;
+            foreach ($items->fetchAll() as $item) {
+                $pdo->prepare(
+                    'UPDATE products SET stock = GREATEST(0, stock + ?)
+                     WHERE id = ?')
+                    ->execute([$sign * (int)$item['qty'], $item['product_id']]);
+            }
+        }
     }
     respond(['ok' => true]);
 }
 if ($action === 'customers') {
     requireAdmin($pdo, ['super', 'admin']);
-    $rows = $pdo->query('SELECT * FROM customers ORDER BY id DESC')->fetchAll();
+    /* Never send password hashes to the browser. */
+    $rows = $pdo->query(
+        'SELECT id, name, phone, created_at FROM customers ORDER BY id DESC')
+        ->fetchAll();
     respond(['ok' => true, 'customers' => $rows]);
 }
 if ($action === 'order_delete' && $method === 'POST') {
-    requireAdmin($pdo);
+    $me = requireAdmin($pdo);
     requireCsrf();
-    $pdo->prepare('DELETE FROM orders WHERE id = ?')
-        ->execute([(int)(body()['id'] ?? 0)]);
-    respond(['ok' => true]);
+    $id = (int)(body()['id'] ?? 0);
+    $rows = ordersPayload($pdo, 'WHERE id = ?', [$id]);
+    if ($rows) {
+        $snapshot = $rows[0];
+        trashInsert($pdo, 'order', $id,
+            $snapshot['order_code'] . ' — ' . $snapshot['name'],
+            $snapshot, $me);
+        $pdo->prepare('DELETE FROM orders WHERE id = ?')->execute([$id]);
+    }
+    respond(['ok' => true, 'trashed' => (bool)$rows]);
 }
 if ($action === 'customer_import' && $method === 'POST') {
     requireAdmin($pdo, ['super', 'admin']);
@@ -835,16 +1205,25 @@ if ($action === 'customer_import' && $method === 'POST') {
     respond(['ok' => true]);
 }
 if ($action === 'customer_delete' && $method === 'POST') {
-    requireAdmin($pdo, ['super', 'admin']);
+    $me = requireAdmin($pdo, ['super', 'admin']);
     requireCsrf();
+    ensureCustomerPasswordColumn($pdo);
     $phone = normalizeBdPhone(body()['phone'] ?? '');
+    $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $snapshot = $stmt->fetch();
+    if ($snapshot) {
+        trashInsert($pdo, 'customer', (int)$snapshot['id'],
+            $snapshot['name'] . ' (' . $snapshot['phone'] . ')',
+            $snapshot, $me);
+    }
     // Orders keep their own name/phone copy; only the account goes.
     $pdo->prepare(
         'UPDATE orders SET customer_id = NULL
          WHERE customer_id IN (SELECT id FROM customers WHERE phone = ?)')
         ->execute([$phone]);
     $pdo->prepare('DELETE FROM customers WHERE phone = ?')->execute([$phone]);
-    respond(['ok' => true]);
+    respond(['ok' => true, 'trashed' => (bool)$snapshot]);
 }
 if ($action === 'serials') {
     requireAdmin($pdo);
@@ -856,10 +1235,23 @@ if ($action === 'serials') {
     respond(['ok' => true, 'serials' => $serials]);
 }
 if ($action === 'serials_save' && $method === 'POST') {
-    requireAdmin($pdo, ['super', 'admin']);
+    $me = requireAdmin($pdo, ['super', 'admin']);
     requireCsrf();
     $serials = body()['serials'] ?? [];
     if (!is_array($serials)) fail('Serial list is missing.');
+    /* Serials removed in the panel go to the trash for a day. */
+    $kept = [];
+    foreach ($serials as $serial => $device) {
+        $kept[strtoupper(trim((string)$serial))] = true;
+    }
+    $existing = $pdo->query(
+        "SELECT * FROM serials WHERE status = 'active'")->fetchAll();
+    foreach ($existing as $row) {
+        if (!isset($kept[strtoupper($row['serial'])])) {
+            trashInsert($pdo, 'serial', (int)$row['id'],
+                $row['serial'] . ' — ' . $row['device_label'], $row, $me);
+        }
+    }
     $pdo->beginTransaction();
     $pdo->exec("DELETE FROM serials WHERE status = 'active'");
     $insert = $pdo->prepare(
@@ -903,6 +1295,70 @@ if ($action === 'change_password' && $method === 'POST') {
         'id' => (int)$me['id'], 'name' => $me['name'],
         'username' => $username, 'role' => $me['role'],
     ]]);
+}
+
+/* ---------- admin: trash (restore within 24 hours) ---------- */
+if ($action === 'trash_list') {
+    $me = requireAdmin($pdo);
+    trashPurgeExpired($pdo, $config);
+    /* Editors run products/categories/orders; customers, admin
+       users and serials stay with admins. Payloads (which hold
+       password hashes) never leave the server. */
+    $where = in_array($me['role'], ['super', 'admin'], true)
+        ? '' : "WHERE item_type IN ('product', 'category', 'order')";
+    $rows = $pdo->query(
+        "SELECT id, item_type, label, deleted_by, deleted_at, expires_at
+         FROM trash_items $where ORDER BY deleted_at DESC, id DESC")->fetchAll();
+    respond(['ok' => true, 'trash' => $rows]);
+}
+if (in_array($action, ['trash_restore', 'trash_purge'], true) &&
+    $method === 'POST') {
+    $me = requireAdmin($pdo);
+    requireCsrf();
+    trashPurgeExpired($pdo, $config);
+    $id = (int)(body()['id'] ?? 0);
+    $stmt = $pdo->prepare('SELECT * FROM trash_items WHERE id = ?');
+    $stmt->execute([$id]);
+    $trash = $stmt->fetch();
+    if (!$trash) fail('That item is no longer in the trash.', 404);
+    if (!in_array($me['role'], ['super', 'admin'], true) &&
+        !in_array($trash['item_type'], ['product', 'category', 'order'], true)) {
+        fail('Your role cannot do this.', 403);
+    }
+    if ($action === 'trash_restore') {
+        try {
+            $label = trashRestoreItem($pdo, $config, $trash);
+        } catch (RuntimeException $e) {
+            fail($e->getMessage());
+        }
+        $pdo->prepare('DELETE FROM trash_items WHERE id = ?')->execute([$id]);
+        respond(['ok' => true, 'restored' => $label,
+                 'item_type' => $trash['item_type']]);
+    }
+    if ($trash['item_type'] === 'product') {
+        trashDeletePhotoFiles(
+            json_decode($trash['payload'], true) ?: [], $config);
+    }
+    $pdo->prepare('DELETE FROM trash_items WHERE id = ?')->execute([$id]);
+    respond(['ok' => true, 'purged' => $trash['label']]);
+}
+if ($action === 'trash_empty' && $method === 'POST') {
+    $me = requireAdmin($pdo);
+    requireCsrf();
+    trashPurgeExpired($pdo, $config);
+    $where = in_array($me['role'], ['super', 'admin'], true)
+        ? '' : "WHERE item_type IN ('product', 'category', 'order')";
+    $rows = $pdo->query(
+        "SELECT id, item_type, payload FROM trash_items $where")->fetchAll();
+    foreach ($rows as $row) {
+        if ($row['item_type'] === 'product') {
+            trashDeletePhotoFiles(
+                json_decode($row['payload'], true) ?: [], $config);
+        }
+        $pdo->prepare('DELETE FROM trash_items WHERE id = ?')
+            ->execute([$row['id']]);
+    }
+    respond(['ok' => true, 'purged' => count($rows)]);
 }
 
 fail('Unknown action.', 404);

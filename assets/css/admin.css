@@ -503,7 +503,8 @@
     45%{transform:rotate(190deg) scale(1.22)}
     75%{transform:rotate(320deg) scale(1.08)}
     100%{transform:rotate(360deg) scale(1)}}
-  .adm-shell .ic-anim .adm-ic-sale,.adm-shell .ic-anim .adm-ic-orders{
+  .adm-shell .ic-anim .adm-ic-sale,.adm-shell .ic-anim .adm-ic-orders,
+  .adm-shell .ic-anim .adm-ic-trash,.adm-shell .ic-anim .adm-ic-restore{
     animation:adm-ic-swing 2s ease-in-out;transform-origin:50% 8%}
   @keyframes adm-ic-swing{0%{transform:rotate(0) scale(1)}
     16%{transform:rotate(-17deg) scale(1.14)}

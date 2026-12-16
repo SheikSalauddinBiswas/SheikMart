@@ -444,3 +444,25 @@ INSERT INTO site_settings (setting_key, setting_value) VALUES
   ('sale', '{"active":true,"label":{"en":"Sale live","bn":"সেল চলছে"},"offers":[{"en":"Special sale prices on selected premium gadgets","bn":"নির্বাচিত প্রিমিয়াম গ্যাজেটে সেলের বিশেষ দাম"},{"en":"Cash on Delivery — only ৳200–৳500 advance","bn":"ক্যাশ অন ডেলিভারি — মাত্র ৳২০০–৳৫০০ অগ্রিম"}],"endsAt":null}'),
   ('payments', '{"bkash_send":"01XXXXXXXXX","bkash_payment":"01XXXXXXXXX","nagad":"01XXXXXXXXX","bank":"XXXX XXXX XXXX XXXX"}')
 ON DUPLICATE KEY UPDATE setting_key = setting_key;
+
+-- ------------------------------------------------------------
+-- Trash: anything deleted in the admin panel (product, category,
+-- order, customer, admin user, serial) waits here at most 24
+-- hours as a full snapshot, then is permanently deleted (product
+-- photo files too) automatically on the next site visit.
+-- api.php also creates this table on its own when missing, so an
+-- already-imported database needs no re-import.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS trash_items (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  item_type  VARCHAR(20) NOT NULL,
+  item_id    BIGINT UNSIGNED NULL,
+  label      VARCHAR(255) NOT NULL,
+  payload    LONGTEXT NOT NULL,
+  deleted_by VARCHAR(120) NULL,
+  deleted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_trash_expires (expires_at),
+  KEY idx_trash_type (item_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -27,18 +27,24 @@ function App() {
   const pageRef = useRef(page);
   /* ---- account + order store ----
      Live mode (PHP/MySQL backend answers): accounts and orders live
-     in the database via api.js — register on one device, log in on
-     another, and the admin sees every customer and order. Only the
-     customer's mobile number (the session key) stays in this
-     browser. Demo mode (no backend): the same shapes persist in
-     localStorage so the flow can be tested end-to-end. */
+     ONLY in the database via api.js — register on one device, log
+     in on another, and the admin sees every customer and order.
+     Nothing is written to this browser, not even a session key:
+     the server session cookie restores the dashboard. Demo mode
+     (no backend at all): the same shapes persist in localStorage
+     so the preview flow can be tested end-to-end. */
   const [accounts, setAccounts] = useState(() => loadDemo(DEMO_KEYS.accounts, {}));
   const [orders, setOrders] = useState(() => loadDemo(DEMO_KEYS.orders, []));
   const [userPhone, setUserPhone] = useState(() => loadDemo(DEMO_KEYS.session, ""));
   const [dataReady, setDataReady] = useState(false);
   useEffect(() => { if (SM_API.mode === "demo") saveDemo(DEMO_KEYS.accounts, accounts); }, [accounts]);
   useEffect(() => { if (SM_API.mode === "demo") saveDemo(DEMO_KEYS.orders, orders); }, [orders]);
-  useEffect(() => { saveDemo(DEMO_KEYS.session, userPhone); }, [userPhone]);
+  useEffect(() => {
+    if (SM_API.mode === "demo") saveDemo(DEMO_KEYS.session, userPhone);
+    else if (SM_API.mode === "live") {
+      try { window.localStorage.removeItem(DEMO_KEYS.session); } catch (e) {}
+    }
+  }, [userPhone, dataReady]);
 
   /* Wait until api.js knows whether the database is connected and
      has applied the server catalogue, so the first paint already
@@ -364,31 +370,53 @@ function App() {
     return order;
   };
 
-  /* ---- admin actions (live mode writes through to the database) ---- */
+  /* ---- admin actions (live mode writes through to the database;
+     a failed database write is reported and the lists reload from
+     the server, so the panel never shows a save that did not
+     happen. Deletes land in the 1-day trash, not oblivion.) ---- */
+  const adminDbError = e => {
+    showToast("Database: " + (e.message || "save failed"));
+    refreshAdminData();
+  };
   const adminUpdateOrder = (id, patch) => {
     const order = orders.find(o => o.id === id);
     setOrders(prev => prev.map(o => o.id === id ? { ...o, ...patch } : o));
-    if (smIsLive() && order && order.dbId) {
+    if (smIsLive()) {
+      if (!order || !order.dbId) { adminDbError(new Error("order not in database")); return; }
       const body = { id: order.dbId };
       if (patch.paymentStatus) body.payment_status = patch.paymentStatus;
       if (patch.orderStatus) body.order_status = patch.orderStatus;
-      smFetch("order_update", { body }).catch(() => refreshAdminData());
+      smFetch("order_update", { body }).catch(adminDbError);
     }
   };
   const adminDeleteOrder = id => {
     const order = orders.find(o => o.id === id);
     setOrders(prev => prev.filter(o => o.id !== id));
-    if (smIsLive() && order && order.dbId) {
-      smFetch("order_delete", { body: { id: order.dbId } })
-        .catch(() => refreshAdminData());
+    if (smIsLive()) {
+      if (!order || !order.dbId) { adminDbError(new Error("order not in database")); return; }
+      smFetch("order_delete", { body: { id: order.dbId } }).catch(adminDbError);
+    } else if (order) {
+      addDemoTrash("order", order.id + " — " + order.name, order);
     }
   };
   const adminDeleteUser = phone => {
+    const account = accounts[phone];
     setAccounts(prev => { const next = { ...prev }; delete next[phone]; return next; });
     if (userPhone === phone) setUserPhone("");
     if (smIsLive()) {
-      smFetch("customer_delete", { body: { phone } })
-        .catch(() => refreshAdminData());
+      smFetch("customer_delete", { body: { phone } }).catch(adminDbError);
+    } else if (account) {
+      addDemoTrash("customer", account.name + " (" + phone + ")", account);
+    }
+  };
+  /* Demo trash restore for orders/customers (live restores happen
+     in MySQL and the panel reloads the lists). */
+  const onTrashRestoreDemo = (type, payload) => {
+    if (type === "order") {
+      setOrders(prev => prev.some(o => o.id === payload.id)
+        ? prev : [payload].concat(prev));
+    } else if (type === "customer") {
+      setAccounts(prev => ({ ...prev, [payload.phone]: payload }));
     }
   };
   const adminResetDemo = () => { setOrders([]); setAccounts({}); setUserPhone(""); };
@@ -413,6 +441,7 @@ function App() {
       onUpdateOrder=${adminUpdateOrder} onDeleteOrder=${adminDeleteOrder}
       onDeleteUser=${adminDeleteUser} onResetDemo=${adminResetDemo}
       onAdminAuthChange=${onAdminAuthChange}
+      onTrashRestoreDemo=${onTrashRestoreDemo}
       refreshAdminData=${refreshAdminData}
       onExit=${goHome} />
   </div>`;
