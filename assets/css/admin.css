@@ -57,16 +57,25 @@
   .adm-side-foot button:hover{color:var(--ink);background:var(--ghost)}
   .adm-side-foot button.danger:hover{color:#ff8a8a}
 
-  .adm-main{min-width:0;padding:0 clamp(16px,3.4vw,40px) 56px}
+  .adm-main{--adm-pad:clamp(16px,3.4vw,40px);min-width:0;
+    padding:0 var(--adm-pad) 56px}
   /* No menu column on desktop: an empty auto column still ate its
      14px column-gap, so the section title (Categories…) sat
      indented with a gap before it, out of line with the content
      below. The menu button only exists in the phone layout. */
+  /* Full-bleed top bar: negative margins pull it across the main
+     column's side padding so its ground and bottom border run
+     from the sidebar edge to the right edge. Inset to the content
+     width it left a bare strip of ambient glow between the
+     sidebar nav and this bar, beside the section title. The
+     title/actions keep the same inset via the matching padding. */
   .adm-top{position:sticky;top:0;z-index:20;display:grid;align-items:center;
     grid-template-areas:"title actions" "sub actions";
     grid-template-columns:minmax(0,1fr) auto;column-gap:14px;row-gap:3px;
-    padding:18px 0 14px;background:color-mix(in srgb,var(--bg) 88%,transparent);
-    backdrop-filter:blur(12px);border-bottom:1px solid var(--line);margin-bottom:24px}
+    padding:18px var(--adm-pad) 14px;
+    background:color-mix(in srgb,var(--bg) 88%,transparent);
+    backdrop-filter:blur(12px);border-bottom:1px solid var(--line);
+    margin:0 calc(-1 * var(--adm-pad)) 24px}
   .adm-menu-btn{grid-area:menu}
   .adm-top-title{grid-area:title;min-width:0}
   /* text-transform:none — the storefront h2 rule (uppercase) must
@@ -385,7 +394,8 @@
        or offset in the middle */
     .adm-top{grid-template-areas:"menu title actions" "menu sub sub";
       grid-template-columns:auto minmax(0,1fr) auto;
-      column-gap:10px;row-gap:4px;align-items:center;padding:12px 0 12px;margin-bottom:20px}
+      column-gap:10px;row-gap:4px;align-items:center;
+      padding:12px var(--adm-pad);margin-bottom:20px}
     .adm-menu-btn{align-self:center}
     .adm-top h2{font-size:20px}
     .adm-top-sub{font-size:13px;line-height:1.55}
@@ -397,7 +407,7 @@
   @media(max-width:620px){
     .adm-top h2{font-size:19px}
     .adm-top-sub{font-size:12.5px}
-    .adm-main{padding-left:16px;padding-right:16px}
+    .adm-main{--adm-pad:16px}
     .adm-sec-head{gap:10px}
     /* heading text takes the full row on phones — squeezed beside
        the Add button it broke up with a gap in the middle; the
