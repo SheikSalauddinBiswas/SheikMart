@@ -377,7 +377,10 @@ const ADM_ICONS = {
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'
 };
 function AdmIcon({ name, size }) {
-  return html`<svg width=${size || 19} height=${size || 19} viewBox="0 0 24 24" fill="none"
+  /* adm-ic-<name> lets admin.css give every icon its own click
+     animation (gear spins, tag swings, layers shuffle…). */
+  return html`<svg className=${"adm-ic adm-ic-" + name}
+    width=${size || 19} height=${size || 19} viewBox="0 0 24 24" fill="none"
     stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
     aria-hidden="true" dangerouslySetInnerHTML=${{ __html: ADM_ICONS[name] || "" }}></svg>`;
 }

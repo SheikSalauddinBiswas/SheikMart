@@ -308,3 +308,110 @@
   .wm-sm .wm-tile::after{background-size:32px auto;
     background-position:calc(50% + 16px) calc(50% + 13px)}
   .bag-item .thumb,.search-hit .thumb{position:relative}
+
+  /* ============================================================
+     Icon animations — storefront (light touch)
+     app.js adds .ic-anim to the tapped control; each icon plays
+     its own ~0.9s effect, then settles. The admin panel plays a
+     fuller 2s version of the same idea (admin.css). Hover gives
+     the navbar icons a small lift so they feel alive before the
+     tap, too. Reduced motion switches all of it off
+     (responsive.css).
+     ============================================================ */
+  .nav .icon-btn:not(.theme-btn) svg,.nav .account-btn svg,.nav .bag-btn svg{
+    transition:transform .35s cubic-bezier(.22,1,.36,1)}
+  .nav .icon-btn:hover .ic-search{transform:rotate(-14deg) scale(1.14)}
+  .nav .account-btn:hover .acc-ic{transform:translateY(-2.5px) scale(1.08)}
+  .nav .bag-btn:hover .bag-ic{transform:translateX(2px) rotate(-5deg)}
+  .nav .bag-btn .bag-count{transition:transform .35s cubic-bezier(.22,1,.36,1)}
+  .nav .bag-btn:hover .bag-count{transform:scale(1.14) rotate(-6deg)}
+  .x-btn{transition:transform .4s cubic-bezier(.22,1,.36,1),border-color .2s,color .2s}
+  .x-btn:hover{transform:rotate(90deg) scale(1.06)}
+  .qty button:hover{transform:scale(1.22);color:var(--accent)}
+  .drag-hint b{display:inline-block;animation:ic-hint 1.7s ease-in-out infinite alternate}
+  .drag-hint b:last-child{animation-direction:alternate-reverse}
+  @keyframes ic-hint{from{transform:translateX(-3px)}to{transform:translateX(3px)}}
+  .sale-tick{display:inline-block;animation:ic-tick-in .55s cubic-bezier(.22,1.4,.36,1) both}
+  .sale-offers li:nth-child(2) .sale-tick{animation-delay:.09s}
+  .sale-offers li:nth-child(3) .sale-tick{animation-delay:.18s}
+  .sale-offers li:nth-child(4) .sale-tick{animation-delay:.27s}
+  .sale-offers li:nth-child(5) .sale-tick{animation-delay:.36s}
+  .sale-offers li:nth-child(n+6) .sale-tick{animation-delay:.45s}
+  @keyframes ic-tick-in{from{opacity:0;transform:scale(.3) rotate(-40deg)}
+    to{opacity:1;transform:none}}
+  /* the bag count pops whenever the number changes (keyed span) */
+  .bag-count{animation:ic-count-pop .55s cubic-bezier(.22,1.4,.36,1)}
+  @keyframes ic-count-pop{0%{transform:scale(.45) rotate(-14deg)}
+    55%{transform:scale(1.35) rotate(7deg)}100%{transform:none}}
+
+  /* ---- the tap itself ---- */
+  .ic-anim svg{animation:ic-pop .9s cubic-bezier(.22,1,.36,1)}
+  .theme-btn.ic-anim svg{animation:none} /* sun/moon swap is its effect */
+  @keyframes ic-pop{0%{transform:none}
+    18%{transform:scale(.78) rotate(-8deg)}
+    45%{transform:scale(1.18) rotate(5deg)}
+    70%{transform:scale(.96) rotate(-2deg)}
+    100%{transform:none}}
+  .ic-anim .ic-search{animation:ic-search-play .9s cubic-bezier(.22,1,.36,1)}
+  @keyframes ic-search-play{0%{transform:none}
+    28%{transform:rotate(-18deg) scale(1.16) translate(-1px,1px)}
+    58%{transform:rotate(12deg) scale(1.1)}
+    82%{transform:rotate(-4deg) scale(1.03)}
+    100%{transform:none}}
+  .ic-anim .acc-ic{animation:ic-acc-play .9s cubic-bezier(.22,1,.36,1)}
+  @keyframes ic-acc-play{0%{transform:none}
+    30%{transform:translateY(-4.5px) scale(1.1)}
+    55%{transform:translateY(1px) scale(.95)}
+    78%{transform:translateY(-2px) scale(1.04)}
+    100%{transform:none}}
+  .ic-anim .bag-ic{animation:ic-cart-roll .9s cubic-bezier(.22,1,.36,1);
+    transform-origin:50% 85%}
+  @keyframes ic-cart-roll{0%{transform:none}
+    25%{transform:translateX(-3.5px) rotate(-7deg)}
+    55%{transform:translateX(4.5px) rotate(6deg)}
+    80%{transform:translateX(-1px) rotate(-2deg)}
+    100%{transform:none}}
+  /* language button flips over as the words change */
+  .lang-btn.ic-anim{animation:ic-flip .9s cubic-bezier(.22,1,.36,1)}
+  @keyframes ic-flip{0%{transform:none}
+    38%{transform:perspective(320px) rotateX(88deg) scale(.94)}
+    39%{transform:perspective(320px) rotateX(-88deg) scale(.94)}
+    72%{transform:perspective(320px) rotateX(0) scale(1.07)}
+    100%{transform:none}}
+  /* a soft ring breathes out of round icon buttons */
+  .icon-btn.ic-anim,.account-btn.ic-anim,.bag-btn.ic-anim,
+  .x-btn.ic-anim,.orbit-arrow.ic-anim{
+    animation:ic-ring .9s ease-out}
+  .lang-btn.ic-anim{animation:ic-flip .9s cubic-bezier(.22,1,.36,1),
+    ic-ring .9s ease-out}
+  @keyframes ic-ring{0%{outline:2px solid color-mix(in srgb,var(--accent) 55%,transparent);
+      outline-offset:0}
+    100%{outline:2px solid transparent;outline-offset:10px}}
+  .brand.ic-anim .brand-mark,.logo-home.ic-anim img{
+    animation:ic-logo .9s cubic-bezier(.22,1,.36,1)}
+  @keyframes ic-logo{0%{transform:none}
+    35%{transform:perspective(420px) rotateY(30deg) scale(1.09)}
+    70%{transform:perspective(420px) rotateY(-13deg) scale(1.03)}
+    100%{transform:none}}
+  .orbit-arrow.prev.ic-anim{animation:ic-arrow-l .9s cubic-bezier(.22,1,.36,1)}
+  .orbit-arrow.next.ic-anim{animation:ic-arrow-r .9s cubic-bezier(.22,1,.36,1)}
+  @keyframes ic-arrow-l{0%{transform:none}
+    30%{transform:translateX(-7px) scale(1.12)}
+    60%{transform:translateX(3px) scale(1.05)}
+    100%{transform:none}}
+  @keyframes ic-arrow-r{0%{transform:none}
+    30%{transform:translateX(7px) scale(1.12)}
+    60%{transform:translateX(-3px) scale(1.05)}
+    100%{transform:none}}
+  .x-btn.ic-anim{animation:ic-x .9s cubic-bezier(.22,1,.36,1)}
+  @keyframes ic-x{0%{transform:none}
+    55%{transform:rotate(135deg) scale(1.12)}
+    100%{transform:rotate(180deg)}}
+  .qty button.ic-anim,.sale-tick.ic-anim{animation:ic-glyph-pop .9s cubic-bezier(.22,1,.36,1)}
+  @keyframes ic-glyph-pop{0%{transform:none}
+    30%{transform:scale(1.45) rotate(-10deg)}
+    60%{transform:scale(.9) rotate(5deg)}
+    100%{transform:none}}
+  .swatch.ic-anim i{animation:ic-glyph-pop .9s cubic-bezier(.22,1,.36,1)}
+  .sale-bar.ic-anim .sale-cta span{display:inline-block;
+    animation:ic-arrow-r .9s cubic-bezier(.22,1,.36,1)}

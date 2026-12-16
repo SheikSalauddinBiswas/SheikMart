@@ -36,7 +36,7 @@
   .adm-brand-word b{color:var(--accent)}
   .adm-brand-sub{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.18em;
     text-transform:uppercase;color:var(--faint);margin-top:3px}
-  body.bn .adm-brand-sub{font-family:"Hind Siliguri",sans-serif;letter-spacing:.02em;text-transform:none;font-size:12px}
+  body.bn .adm-brand-sub{font-family:"Hind Siliguri",sans-serif;letter-spacing:0;text-transform:none;font-size:12px}
   .adm-nav{display:flex;flex-direction:column;gap:4px}
   .adm-nav button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
     background:transparent;border:1px solid transparent;color:var(--muted);border-radius:14px;
@@ -58,15 +58,23 @@
   .adm-side-foot button.danger:hover{color:#ff8a8a}
 
   .adm-main{min-width:0;padding:0 clamp(16px,3.4vw,40px) 56px}
+  /* No menu column on desktop: an empty auto column still ate its
+     14px column-gap, so the section title (Categories…) sat
+     indented with a gap before it, out of line with the content
+     below. The menu button only exists in the phone layout. */
   .adm-top{position:sticky;top:0;z-index:20;display:grid;align-items:center;
-    grid-template-areas:"menu title actions" "menu sub actions";
-    grid-template-columns:auto minmax(0,1fr) auto;column-gap:14px;row-gap:3px;
+    grid-template-areas:"title actions" "sub actions";
+    grid-template-columns:minmax(0,1fr) auto;column-gap:14px;row-gap:3px;
     padding:18px 0 14px;background:color-mix(in srgb,var(--bg) 88%,transparent);
     backdrop-filter:blur(12px);border-bottom:1px solid var(--line);margin-bottom:24px}
   .adm-menu-btn{grid-area:menu}
   .adm-top-title{grid-area:title;min-width:0}
+  /* text-transform:none — the storefront h2 rule (uppercase) must
+     not leak in here; the title reads exactly like its nav label,
+     in full, never clipped. */
   .adm-top h2{font-size:clamp(21px,3vw,27px);margin:0;letter-spacing:-.01em;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    line-height:1.18;text-transform:none}
+  body.bn .adm-top h2{letter-spacing:0} /* keep বাংলা clusters joined */
   .adm-top-sub{grid-area:sub;color:var(--muted);font-size:13.5px;margin:0;line-height:1.5;min-width:0}
   .adm-top-actions{grid-area:actions;display:flex;align-items:center;gap:9px;flex:none}
   .adm-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);
@@ -372,8 +380,13 @@
 
   /* ---------- phones: top bar text arranged, never squeezed ---------- */
   @media(max-width:920px){
-    .adm-top{grid-template-areas:"menu title actions" "sub sub sub";
-      column-gap:10px;row-gap:5px;align-items:center;padding:12px 0 12px;margin-bottom:20px}
+    /* sub starts under the title (not under the menu button), so
+       "Categories" and its line read as one block with no gap
+       or offset in the middle */
+    .adm-top{grid-template-areas:"menu title actions" "menu sub sub";
+      grid-template-columns:auto minmax(0,1fr) auto;
+      column-gap:10px;row-gap:4px;align-items:center;padding:12px 0 12px;margin-bottom:20px}
+    .adm-menu-btn{align-self:center}
     .adm-top h2{font-size:20px}
     .adm-top-sub{font-size:13px;line-height:1.55}
     .adm-top-actions{gap:7px}
@@ -386,7 +399,11 @@
     .adm-top-sub{font-size:12.5px}
     .adm-main{padding-left:16px;padding-right:16px}
     .adm-sec-head{gap:10px}
-    .adm-sec-head .grow{min-width:0;flex:1 1 auto}
+    /* heading text takes the full row on phones — squeezed beside
+       the Add button it broke up with a gap in the middle; the
+       button drops underneath, left-aligned */
+    .adm-sec-head .grow{min-width:0;flex:1 1 100%}
+    .adm-sec-head .adm-btn{align-self:flex-start}
     .adm-prod-row{gap:12px}
     .adm-prod-meta{min-width:0;flex:1 1 calc(100% - 82px)}
     .adm-prod-meta b{line-height:1.35}
@@ -394,4 +411,216 @@
       border-top:1px solid var(--line);padding-top:13px}
     .adm-row-actions .adm-switch{margin-right:auto}
     .adm-toggle-row{gap:16px}
+  }
+
+  /* ============================================================
+     Icon animations — admin panel
+     Every icon is animated: the active nav/tab icon bobs gently,
+     dashboard + category icons pop in staggered, the upload icon
+     floats — and tapping any icon plays its own ~2s animation
+     (app.js adds .ic-anim; the gear spins a full turn, the sale
+     tag swings, the layers shuffle, the eye blinks…). The
+     storefront plays a lighter 0.9s version (effects.css).
+     ============================================================ */
+  .adm-nav button svg,.adm-side-foot button svg,.adm-tabs button svg{
+    transition:transform .35s cubic-bezier(.22,1,.36,1)}
+  @media(hover:hover){
+    .adm-nav button:not(.on):hover svg,.adm-side-foot button:hover svg{
+      transform:translateY(-2px) scale(1.14) rotate(-5deg)}
+    .adm-tabs button:not(.on):hover svg{transform:translateY(-2px) scale(1.14)}
+    .adm-card:hover h3 .adm-ic{transform:rotate(-8deg) scale(1.14)}
+    .adm-avatar:hover svg{transform:scale(1.16) rotate(-6deg)}
+    .adm-stat:hover .ic svg{transform:scale(1.16) rotate(-6deg)}
+  }
+  .adm-nav .on svg,.adm-tabs .on svg{
+    animation:adm-ic-bob 2.4s ease-in-out infinite alternate}
+  @keyframes adm-ic-bob{from{transform:translateY(0) scale(1.06)}
+    to{transform:translateY(-2.5px) scale(1.12) rotate(-3deg)}}
+  .adm-stat .ic{animation:adm-ic-in .8s cubic-bezier(.22,1,.36,1) both}
+  .adm-stat:nth-child(2) .ic{animation-delay:.07s}
+  .adm-stat:nth-child(3) .ic{animation-delay:.14s}
+  .adm-stat:nth-child(4) .ic{animation-delay:.21s}
+  .adm-stat:nth-child(5) .ic{animation-delay:.28s}
+  .adm-stat:nth-child(6) .ic{animation-delay:.35s}
+  .adm-stat:nth-child(7) .ic{animation-delay:.42s}
+  .adm-stat:nth-child(8) .ic{animation-delay:.49s}
+  .adm-avatar{animation:adm-ic-in .7s cubic-bezier(.22,1,.36,1) both}
+  .adm-list>article:nth-child(2) .adm-avatar{animation-delay:.07s}
+  .adm-list>article:nth-child(3) .adm-avatar{animation-delay:.14s}
+  .adm-list>article:nth-child(4) .adm-avatar{animation-delay:.21s}
+  .adm-list>article:nth-child(5) .adm-avatar{animation-delay:.28s}
+  .adm-list>article:nth-child(n+6) .adm-avatar{animation-delay:.35s}
+  @keyframes adm-ic-in{from{opacity:0;transform:scale(.4) rotate(-16deg)}
+    60%{opacity:1;transform:scale(1.12) rotate(4deg)}
+    to{opacity:1;transform:none}}
+  .adm-stat .ic svg,.adm-avatar svg{
+    transition:transform .35s cubic-bezier(.22,1,.36,1)}
+  .adm-drop-ic{display:inline-flex;
+    animation:adm-ic-float 2.6s ease-in-out infinite alternate}
+  @keyframes adm-ic-float{from{transform:translateY(2px) rotate(-3deg)}
+    to{transform:translateY(-5px) rotate(3deg)}}
+  .adm-login-head .brand-mark{animation:adm-ic-in .9s cubic-bezier(.22,1,.36,1) both}
+  .adm-card h3 .adm-ic{vertical-align:-3px;margin-right:4px;
+    transition:transform .4s cubic-bezier(.22,1,.36,1)}
+  .adm-brand .brand-mark{transition:transform .5s cubic-bezier(.22,1,.36,1)}
+  .adm-brand:hover .brand-mark{transform:rotateY(24deg) scale(1.06)}
+  .adm-toast{animation:adm-toast-in .5s cubic-bezier(.22,1.4,.36,1)}
+  @keyframes adm-toast-in{from{opacity:0;transform:translateX(-50%) translateY(16px) scale(.92)}
+    to{opacity:1;transform:translateX(-50%)}}
+
+  /* ---- the tap: a full two-second play per icon ---- */
+  .adm-shell .ic-anim svg,.adm-login .ic-anim svg{
+    animation:adm-ic-pop 2s cubic-bezier(.22,1,.36,1)}
+  .adm-shell .theme-btn.ic-anim svg,.adm-login .theme-btn.ic-anim svg{animation:none}
+  .adm-shell .theme-btn svg,.adm-login .theme-btn svg{transition-duration:1.2s}
+  @keyframes adm-ic-pop{0%{transform:none}
+    12%{transform:scale(.72) rotate(-11deg)}
+    28%{transform:scale(1.3) rotate(8deg)}
+    44%{transform:scale(.92) rotate(-5deg)}
+    60%{transform:scale(1.15) rotate(4deg)}
+    76%{transform:scale(.98) rotate(-2deg)}
+    90%{transform:scale(1.05) rotate(1deg)}
+    100%{transform:none}}
+  .adm-shell .icon-btn.ic-anim,.adm-login .icon-btn.ic-anim,
+  .adm-eye.ic-anim,.adm-switch.ic-anim{animation:ic-ring 2s ease-out}
+  .adm-shell .lang-btn.ic-anim,.adm-login .lang-btn.ic-anim{
+    animation:ic-flip 2s cubic-bezier(.22,1,.36,1),ic-ring 2s ease-out}
+
+  /* each icon in its own character */
+  .adm-shell .ic-anim .adm-ic-settings{
+    animation:adm-ic-spin 2s cubic-bezier(.3,.7,.3,1)}
+  @keyframes adm-ic-spin{0%{transform:rotate(0) scale(1)}
+    45%{transform:rotate(190deg) scale(1.22)}
+    75%{transform:rotate(320deg) scale(1.08)}
+    100%{transform:rotate(360deg) scale(1)}}
+  .adm-shell .ic-anim .adm-ic-sale,.adm-shell .ic-anim .adm-ic-orders{
+    animation:adm-ic-swing 2s ease-in-out;transform-origin:50% 8%}
+  @keyframes adm-ic-swing{0%{transform:rotate(0) scale(1)}
+    16%{transform:rotate(-17deg) scale(1.14)}
+    36%{transform:rotate(13deg) scale(1.1)}
+    56%{transform:rotate(-9deg) scale(1.06)}
+    74%{transform:rotate(5deg)}
+    90%{transform:rotate(-2deg)}
+    100%{transform:rotate(0)}}
+  .adm-shell .ic-anim .adm-ic-clock{
+    animation:adm-ic-swing 2s ease-in-out;transform-origin:50% 0}
+  .adm-shell .ic-anim .adm-ic-products{
+    animation:adm-ic-box 2s cubic-bezier(.22,1,.36,1)}
+  @keyframes adm-ic-box{0%{transform:none}
+    20%{transform:translateY(-5px) perspective(240px) rotateY(-32deg) scale(1.12)}
+    45%{transform:translateY(1px) perspective(240px) rotateY(24deg) scale(1.06)}
+    68%{transform:translateY(-3px) perspective(240px) rotateY(-12deg)}
+    100%{transform:none}}
+  .adm-shell .ic-anim .adm-ic-users,.adm-shell .ic-anim .adm-ic-adminUsers{
+    animation:adm-ic-bob2 2s cubic-bezier(.22,1,.36,1)}
+  @keyframes adm-ic-bob2{0%{transform:none}
+    18%{transform:translateY(-5px) scale(1.16)}
+    38%{transform:translateY(1.5px) scale(.94)}
+    58%{transform:translateY(-3.5px) scale(1.09)}
+    78%{transform:translateY(0) scale(.98)}
+    100%{transform:none}}
+  .adm-shell .ic-anim .adm-ic-site{
+    animation:adm-ic-scribble 2s ease-in-out;transform-origin:18% 82%}
+  @keyframes adm-ic-scribble{0%{transform:none}
+    18%{transform:rotate(-19deg) translateX(-2px)}
+    38%{transform:rotate(13deg) translateX(2.5px)}
+    58%{transform:rotate(-11deg) translateX(-1.5px)}
+    78%{transform:rotate(6deg) translateX(1px)}
+    100%{transform:none}}
+  .adm-shell .ic-anim .adm-ic-logout{
+    animation:adm-ic-leave 2s cubic-bezier(.22,1,.36,1)}
+  @keyframes adm-ic-leave{0%{transform:none}
+    24%{transform:translateX(6px) scale(1.12)}
+    46%{transform:translateX(-2.5px) scale(.96)}
+    68%{transform:translateX(4px) scale(1.06)}
+    100%{transform:none}}
+  .adm-shell .ic-anim .adm-ic-store,.adm-shell .ic-anim .adm-ic-database{
+    animation:adm-ic-bounce 2s cubic-bezier(.22,1,.36,1);transform-origin:50% 88%}
+  @keyframes adm-ic-bounce{0%{transform:none}
+    18%{transform:translateY(-5px) scale(1.1,1.14)}
+    38%{transform:translateY(0) scale(1.14,.86)}
+    58%{transform:translateY(-3.5px) scale(1.05,1.09)}
+    78%{transform:translateY(0) scale(1.06,.95)}
+    100%{transform:none}}
+  .adm-shell .ic-anim .adm-ic-menu{
+    animation:adm-ic-menu 2s cubic-bezier(.22,1,.36,1)}
+  @keyframes adm-ic-menu{0%{transform:none}
+    20%{transform:scale(1.28,.62)}
+    42%{transform:scale(.86,1.2)}
+    64%{transform:scale(1.14,.84)}
+    84%{transform:scale(.97,1.05)}
+    100%{transform:none}}
+  .adm-shell .ic-anim .adm-ic-eye,.adm-shell .ic-anim .adm-ic-eyeOff,
+  .adm-login .ic-anim .adm-ic-eye,.adm-login .ic-anim .adm-ic-eyeOff{
+    animation:adm-ic-blink 2s ease-in-out}
+  @keyframes adm-ic-blink{0%{transform:scale(1,1)}
+    16%{transform:scale(1.14,.12)}
+    34%{transform:scale(1.08,1.1)}
+    52%{transform:scale(1.12,.12)}
+    72%{transform:scale(1.04,1.05)}
+    100%{transform:scale(1,1)}}
+  .adm-shell .ic-anim .adm-ic-money{
+    animation:adm-ic-flip2 2s cubic-bezier(.3,.7,.3,1)}
+  @keyframes adm-ic-flip2{0%{transform:perspective(300px) rotateY(0) scale(1)}
+    45%{transform:perspective(300px) rotateY(200deg) scale(1.16)}
+    100%{transform:perspective(300px) rotateY(360deg) scale(1)}}
+  .adm-shell .ic-anim .adm-ic-upload,.adm-shell .ic-anim .adm-ic-image{
+    animation:adm-ic-rise 2s cubic-bezier(.22,1,.36,1)}
+  @keyframes adm-ic-rise{0%{transform:none}
+    24%{transform:translateY(-6px) scale(1.14) rotate(-4deg)}
+    48%{transform:translateY(1px) scale(.95)}
+    70%{transform:translateY(-3.5px) scale(1.07) rotate(3deg)}
+    100%{transform:none}}
+  .adm-shell .ic-anim .adm-ic-check path{
+    stroke-dasharray:27;animation:adm-ic-draw 2s ease-in-out}
+  @keyframes adm-ic-draw{0%{stroke-dashoffset:27}
+    45%{stroke-dashoffset:0}
+    65%{stroke-dashoffset:0}
+    82%{stroke-dashoffset:27}
+    100%{stroke-dashoffset:0}}
+  /* dashboard tiles, category layers and chart bars move inside
+     their icon while the whole icon pops */
+  .adm-shell .ic-anim .adm-ic-dashboard rect{
+    transform-box:fill-box;transform-origin:center;
+    animation:adm-ic-tile 2s cubic-bezier(.22,1,.36,1)}
+  .adm-shell .ic-anim .adm-ic-dashboard rect:nth-child(2){animation-delay:.16s}
+  .adm-shell .ic-anim .adm-ic-dashboard rect:nth-child(3){animation-delay:.32s}
+  .adm-shell .ic-anim .adm-ic-dashboard rect:nth-child(4){animation-delay:.48s}
+  @keyframes adm-ic-tile{0%{transform:scale(1)}
+    22%{transform:scale(.55) rotate(-14deg)}
+    48%{transform:scale(1.3) rotate(8deg)}
+    72%{transform:scale(.92)}
+    100%{transform:scale(1)}}
+  .adm-shell .ic-anim .adm-ic-categories path{
+    animation:adm-ic-layer 2s cubic-bezier(.22,1,.36,1)}
+  .adm-shell .ic-anim .adm-ic-categories path:nth-child(2){animation-delay:.2s}
+  .adm-shell .ic-anim .adm-ic-categories path:nth-child(3){animation-delay:.4s}
+  @keyframes adm-ic-layer{0%{transform:none}
+    26%{transform:translateY(-3.2px)}
+    52%{transform:translateY(1.6px)}
+    76%{transform:translateY(-1.2px)}
+    100%{transform:none}}
+  .adm-shell .ic-anim .adm-ic-chart path:nth-child(2){
+    transform-box:fill-box;transform-origin:50% 100%;
+    animation:adm-ic-bars 2s cubic-bezier(.22,1,.36,1)}
+  @keyframes adm-ic-bars{0%{transform:scaleY(1)}
+    24%{transform:scaleY(.25)}
+    50%{transform:scaleY(1.18)}
+    74%{transform:scaleY(.82)}
+    100%{transform:scaleY(1)}}
+  /* glyph-only admin buttons (gallery ✕, drawer ✕) */
+  .adm-gallery-item button.ic-anim,.adm-drawer-x.ic-anim{
+    animation:adm-ic-glyph 2s cubic-bezier(.22,1,.36,1),ic-ring 2s ease-out}
+  @keyframes adm-ic-glyph{0%{transform:none}
+    30%{transform:rotate(120deg) scale(1.3)}
+    60%{transform:rotate(210deg) scale(.92)}
+    100%{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){
+    .adm-nav .on svg,.adm-tabs .on svg,.adm-stat .ic,.adm-avatar,
+    .adm-drop-ic,.adm-login-head .brand-mark,.adm-toast,
+    .adm-shell .ic-anim svg,.adm-login .ic-anim svg,
+    .adm-shell .ic-anim .adm-ic-dashboard rect,
+    .adm-shell .ic-anim .adm-ic-categories path,
+    .adm-shell .ic-anim .adm-ic-chart path,
+    .adm-shell .ic-anim .adm-ic-check path{animation:none}
   }

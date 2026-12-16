@@ -115,6 +115,41 @@ function App() {
     document.body.style.overflow = (viewing || bagOpen || searchOpen || accountOpen) ? "hidden" : "";
   }, [viewing, bagOpen, searchOpen, accountOpen]);
 
+  /* ---- icon click animations, site-wide ----
+     One delegated listener: tapping any control that carries an
+     icon adds .ic-anim to it, and the CSS plays that icon's own
+     animation — a full ~2s play in the admin panel, a lighter
+     ~0.9s touch on the storefront (navbar first). The class
+     outlives the tap, so the animation finishes even though the
+     section/page changes underneath it. Text-only buttons and
+     links are left alone. Reduced motion: nothing plays. */
+  useEffect(() => {
+    const onClick = e => {
+      if (window.matchMedia &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const el = e.target.closest && e.target.closest(
+        "button, a, [role='switch'], .adm-stat, .adm-avatar, .adm-drop, .sale-tick");
+      if (!el || el.disabled) return;
+      const hasIcon = el.querySelector("svg, .brand-mark, .foot-logo") ||
+        el.classList.contains("lang-btn") || el.classList.contains("x-btn") ||
+        el.classList.contains("orbit-arrow") || el.classList.contains("adm-switch") ||
+        el.classList.contains("adm-avatar") || el.classList.contains("adm-stat") ||
+        el.classList.contains("sale-bar") || el.classList.contains("sale-tick") ||
+        el.classList.contains("swatch") ||
+        (el.parentElement && el.parentElement.classList.contains("qty"));
+      if (!hasIcon) return;
+      const inAdmin = !!el.closest(".adm-shell, .adm-login");
+      el.classList.remove("ic-anim");
+      void el.offsetWidth; /* restart the animation on a repeat tap */
+      el.classList.add("ic-anim");
+      clearTimeout(el._icTimer);
+      el._icTimer = setTimeout(() => el.classList.remove("ic-anim"),
+        inAdmin ? 2050 : 950);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
+
   /* Pause looping animations (badges, marquee, hero float/rings)
      while they are offscreen, so scrolling never competes with them. */
   useEffect(() => {

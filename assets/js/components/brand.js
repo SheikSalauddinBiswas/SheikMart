@@ -197,7 +197,7 @@ function Nav({ t, lang, setLang, theme, toggleTheme, bagCount, onBag, onSearch, 
         <button className="icon-btn lang-btn" onClick=${() => setLang(lang === "en" ? "bn" : "en")}
           aria-label="Switch language">${lang === "en" ? "বাংলা" : "EN"}</button>
         <button className="icon-btn" onClick=${onSearch} aria-label=${t.search}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <svg className="ic-search" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         </button>
         <button className="account-btn" onClick=${onAccount}
           aria-label=${user ? t.dashboard : t.account} title=${user ? t.dashboard : t.login}>
@@ -207,7 +207,8 @@ function Nav({ t, lang, setLang, theme, toggleTheme, bagCount, onBag, onSearch, 
         </button>
         <button className="bag-btn" onClick=${onBag} aria-label=${t.bag + " (" + bagCount + ")"} title=${t.bag}>
           <svg className="bag-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 3h2l2.6 12.4a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L21.5 7H6"/><circle cx="10" cy="20.6" r="1.5"/><circle cx="18" cy="20.6" r="1.5"/></svg>
-          <span className="bag-word">${t.bag}</span> <span className="bag-count">${bagCount}</span></button>
+          <span className="bag-word">${t.bag}</span>
+          <span key=${bagCount} className="bag-count">${bagCount}</span></button>
       </div>
     </div></header>
   </div>`;

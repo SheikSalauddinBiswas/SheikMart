@@ -8,6 +8,11 @@
     .services{grid-template-columns:1fr 1fr}
     .service{border-right:0;margin-right:0;padding-right:18px}
     .nav-links{display:none}
+    /* links hidden: the icon row must still hug the right edge.
+       (.nav .nav-actions outranks base.css's
+       .nav-links + .nav-actions{margin-left:0}, which otherwise
+       left every icon clustered next to the logo on the left.) */
+    .nav .nav-actions{margin-left:auto}
   }
   @media(max-width:680px){
     .grid{grid-template-columns:1fr}
@@ -41,13 +46,15 @@
     .sale-wrap{gap:9px;padding-top:7px;padding-bottom:7px}
     .sale-chip{padding:2px 9px;font-size:10px}
     .sale-side{white-space:nowrap;font-size:10px}
-    /* navbar: logo left, one neat row of round icon buttons right —
-       login is icon-only, the bag becomes a cart icon with its count */
-    .nav .wrap{gap:8px;height:60px;padding-left:14px;padding-right:14px}
-    .brand{font-size:13.5px;letter-spacing:-.01em;gap:5px;flex:none}
+    /* navbar: ONLY the SheikMart logo on the left, every icon
+       grouped on the right, clear gap in the middle — login is
+       icon-only, the bag becomes a cart icon with its count */
+    .nav .wrap{gap:8px;height:60px;padding-left:14px;padding-right:14px;
+      justify-content:space-between}
+    .brand{font-size:13.5px;letter-spacing:-.01em;gap:5px;flex:none;margin-right:auto}
     .brand-mark{height:28px}
     .foot-logo{height:122px}
-    .nav-actions{gap:6px;margin-left:auto;flex:none}
+    .nav .nav-actions{gap:6px;margin-left:auto;flex:none;justify-content:flex-end}
     .nav .icon-btn{width:38px;height:38px;flex:none}
     .nav .lang-btn{width:auto;padding:0 12px;height:38px}
     .nav .account-btn{width:38px;height:38px;padding:0;justify-content:center;position:relative}
@@ -74,6 +81,11 @@
     .depth-bg{display:none}
     .reveal{transform:none}
     .stage-dots button.on .bar{animation:none;transform:none}
+    .ic-anim svg,.lang-btn.ic-anim,.icon-btn.ic-anim,.account-btn.ic-anim,
+    .bag-btn.ic-anim,.x-btn.ic-anim,.orbit-arrow.ic-anim,
+    .brand.ic-anim .brand-mark,.logo-home.ic-anim img,
+    .qty button.ic-anim,.sale-tick,.sale-tick.ic-anim,.swatch.ic-anim i,
+    .bag-count,.drag-hint b{animation:none}
   }
   /* ---------- performance: pause looping animation offscreen ----------
      App toggles .anim-paused via IntersectionObserver, so badges /
