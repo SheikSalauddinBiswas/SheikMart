@@ -25,7 +25,14 @@
    24 hours (Admin → Trash), then are permanently deleted with
    their photo files. If the backend answers but the database is
    down, the site stays in live mode and blocks saving — it never
-   silently falls back to browser storage. */
+   silently falls back to browser storage. The same fail-closed
+   rule holds on the live domain (sheikmart.cu.ma) when the
+   backend cannot be reached at all: the panel shows the normal
+   login with a connection warning, NEVER the first-run setup
+   form — a slow health check once dropped the live panel into
+   demo mode, where "creating" an admin saved only in that
+   browser and setup kept coming back. Demo mode exists only
+   where no backend is expected (this preview, local files). */
 
 const SM_API = {
   mode: "unknown",          /* "live" | "demo" once ready resolves */
@@ -53,6 +60,9 @@ async function smFetch(action, options) {
   const init = {
     method: opts.method || (opts.body || opts.form ? "POST" : "GET"),
     credentials: "same-origin",
+    /* Never serve an API answer from the browser cache — a stale
+       health answer could resurrect the setup form. */
+    cache: "no-store",
     headers: { "Accept": "application/json" }
   };
   if (SM_API.csrf && init.method !== "GET") init.headers["X-CSRF"] = SM_API.csrf;
@@ -71,6 +81,11 @@ async function smFetch(action, options) {
   let res;
   try {
     res = await fetch(smApiUrl(action, opts.query), init);
+  } catch (e) {
+    const err = new Error(
+      "Could not reach the server. Check your connection and try again.");
+    err.isNetworkError = true;
+    throw err;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -83,6 +98,10 @@ async function smFetch(action, options) {
        not configured…) — boot uses this to stay live and block
        saving instead of silently dropping to browser storage. */
     err.isApiError = !!(data && data.error);
+    /* No JSON at all (404 page, PHP source in the preview, host
+       error page) — boot uses this to tell "no backend here"
+       apart from "backend unreachable right now". */
+    err.nonJson = !data;
     throw err;
   }
   return data;
@@ -303,31 +322,45 @@ function smClearLocalBackupKeys() {
 }
 
 /* ---------------- boot: detect backend, load database state ---------------- */
+/* The real shop domain. There the database MUST be the only place
+   anything is saved, so an unreachable backend blocks the panel
+   instead of falling back to browser-only demo storage. */
+function smIsLiveHost() {
+  const host = String(window.location.hostname || "").toLowerCase();
+  return host === "sheikmart.cu.ma" || host.endsWith(".sheikmart.cu.ma");
+}
 async function smBoot() {
   let health = null, healthError = null;
-  /* Retry fast failures (connection reset on shared hosting) so a
-     hiccup does not drop the live shop into browser-only demo
-     mode. A slow/timeout answer is not retried — it already had
-     its chance, and the preview must not hang. */
+  /* Retry failures (connection reset, slow shared hosting) so a
+     hiccup never drops the live shop into browser-only demo mode
+     — that is what kept resurrecting the admin setup form. The
+     one immediate exit is a non-JSON answer away from the live
+     domain: that means no PHP backend exists here at all (this
+     preview), so demo mode is correct and must not hang. */
   for (let attempt = 0; attempt < 3 && !health; attempt++) {
-    const started = Date.now();
     try {
-      health = await smFetch("health", { timeout: 6000 });
+      health = await smFetch("health", { timeout: 7000 });
     } catch (e) {
       healthError = e;
       if (e.isApiError) break; /* backend answered — database problem */
-      if (Date.now() - started > 1500) break;
-      if (attempt < 2) await new Promise(r => setTimeout(r, 500));
+      if (e.nonJson && !smIsLiveHost()) break; /* no backend here */
+      if (attempt < 2) {
+        await new Promise(r => setTimeout(r, 600 * (attempt + 1)));
+      }
     }
   }
   if (!health) {
-    if (healthError && healthError.isApiError) {
-      /* The PHP backend is there but the database is down or not
-         configured. Stay LIVE so nothing is ever saved in the
-         browser; catalogue sync stays blocked and the panel
-         shows the error until the database is back. */
+    if ((healthError && healthError.isApiError) || smIsLiveHost()) {
+      /* The backend/database is down or unreachable ON THE LIVE
+         SITE. Stay LIVE so nothing is ever saved in the browser
+         and the setup form never reappears (setupRequired stays
+         false); catalogue sync stays blocked and the panel shows
+         the connection error with a retry until it is back. */
       SM_API.mode = "live";
-      SM_API.lastSyncError = healthError.message;
+      SM_API.setupRequired = false;
+      SM_API.lastSyncError = healthError && healthError.isApiError
+        ? healthError.message
+        : "Could not reach the database. Check your connection and try again.";
       SM_API.localBackup = smDetectLocalBackup();
       return SM_API.mode;
     }

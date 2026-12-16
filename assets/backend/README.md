@@ -47,6 +47,12 @@
    `/admin`-এ গেলে নিজের নাম, ইউজারনেম আর পাসওয়ার্ড দিয়ে
    সুপার অ্যাডমিন অ্যাকাউন্ট তৈরি করতে বলবে। তারপর **Admin Users**
    থেকে যাদের দরকার তাদের আলাদা নামে admin user তৈরি করে দিন।
+   একবার তৈরি হয়ে গেলে setup **চিরতরে lock** হয়ে যায় — পরে
+   আর কখনো নতুন করে admin account তৈরি করতে বলবে না, শুধু
+   login চাইবে। সব admin login হারিয়ে গেলে (lockout) hosting
+   panel-এর phpMyAdmin থেকে `site_settings` table-এর
+   `admin_setup_done` row মুছে দিলেই আবার setup খুলবে — এটা
+   শুধু hosting access থাকলেই সম্ভব, বাইরের কেউ পারবে না।
 
 ## ছবি compress (hosting storage বাঁচাতে)
 
@@ -67,7 +73,7 @@ GET  api.php?action=health
 GET  api.php?action=products | categories | site
 GET  api.php?action=verify_serial&serial=SM-2026-001
 POST api.php?action=order_create        (customer order + TrxID)
-POST api.php?action=setup               প্রথম সুপার অ্যাডমিন তৈরি (শুধু admin_users খালি থাকলে)
+POST api.php?action=setup               প্রথম সুপার অ্যাডমিন তৈরি (শুধু setup claim হওয়ার আগে; পরে চিরতরে lock)
 POST api.php?action=login               {username, password}
 POST api.php?action=upload_image        (photo, compressed server-side)
 POST api.php?action=product_save | product_delete

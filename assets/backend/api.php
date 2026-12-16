@@ -13,9 +13,11 @@
  *   POST api.php?action=customer_login    {phone, password}
  *   GET  api.php?action=customer_me       session customer + orders
  *   POST api.php?action=customer_logout
- *   POST api.php?action=setup           first super-admin (only while
- *                                       admin_users is empty; no default
- *                                       password ships with the site)
+ *   POST api.php?action=setup           first super-admin (only before
+ *                                       setup has ever completed — once
+ *                                       claimed it stays locked forever,
+ *                                       even if admin_users later empties;
+ *                                       no default password ships)
  *   POST api.php?action=login           admin login {username,password}
  *   POST api.php?action=logout
  *   GET  api.php?action=me              current admin + CSRF token
@@ -59,6 +61,11 @@ declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
+/* API answers must never come from a browser/proxy cache — a stale
+   health answer once kept showing the first-run setup form after
+   the admin account already existed. */
+header('Cache-Control: no-store, no-cache, must-revalidate');
+header('Pragma: no-cache');
 
 $config = require __DIR__ . '/config.php';
 
@@ -175,6 +182,47 @@ function requireAdmin(PDO $pdo, array $roles = ['super', 'admin', 'editor']): ar
         fail('Your role cannot do this.', 403);
     }
     return $user;
+}
+/* First-run setup lock. The moment an admin account exists, setup
+   is claimed forever: a permanent marker in site_settings keeps
+   the public setup endpoint closed even if every admin row is
+   later deleted (trash purge, partial restore…), so a stranger
+   can never re-claim the panel. Recovery from a total lockout is
+   a hosting/phpMyAdmin job, never a public form. */
+function adminSetupDone(PDO $pdo): bool {
+    /* Older imports already have this table; create it if a
+       partial import missed it, so health never dies on it. */
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS site_settings (
+           setting_key VARCHAR(60) NOT NULL,
+           setting_value LONGTEXT NULL,
+           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+             ON UPDATE CURRENT_TIMESTAMP,
+           PRIMARY KEY (setting_key)
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+           COLLATE=utf8mb4_unicode_ci');
+    $stmt = $pdo->prepare(
+        "SELECT setting_value FROM site_settings
+         WHERE setting_key = 'admin_setup_done'");
+    $stmt->execute();
+    $value = $stmt->fetchColumn();
+    if ($value !== false && json_decode((string)$value, true) === true) {
+        return true;
+    }
+    /* Backfill for databases claimed before this lock existed:
+       any existing admin means setup already happened. */
+    $admins = (int)$pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
+    if ($admins > 0) {
+        markAdminSetupDone($pdo);
+        return true;
+    }
+    return false;
+}
+function markAdminSetupDone(PDO $pdo): void {
+    $pdo->prepare(
+        "INSERT INTO site_settings (setting_key, setting_value)
+         VALUES ('admin_setup_done', 'true')
+         ON DUPLICATE KEY UPDATE setting_value = 'true'")->execute();
 }
 function requireCsrf(): void {
     $sent = $_SERVER['HTTP_X_CSRF'] ?? '';
@@ -539,9 +587,9 @@ if ($action === 'health') {
     $pdo->query('SELECT 1');
     /* Every visit purges trash older than 24 hours for good. */
     try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
-    $admins = (int)$pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
     respond(['ok' => true, 'service' => 'SheikMart API',
-             'database' => 'connected', 'setup_required' => $admins === 0]);
+             'database' => 'connected',
+             'setup_required' => !adminSetupDone($pdo)]);
 }
 $pdo = db($config);
 
@@ -569,6 +617,7 @@ if ($action === 'site') {
         ->fetchAll();
     $settings = [];
     foreach ($rows as $row) {
+        if ($row['setting_key'] === 'admin_setup_done') continue;
         $settings[$row['setting_key']] = json_decode($row['setting_value'] ?? 'null', true);
     }
     respond(['ok' => true, 'settings' => $settings]);
@@ -819,8 +868,9 @@ if ($action === 'customer_logout' && $method === 'POST') {
 
 /* ---------- first-run setup + admin auth ---------- */
 if ($action === 'setup' && $method === 'POST') {
-    $count = (int)$pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
-    if ($count > 0) fail('Setup is already complete. Please log in.', 409);
+    if (adminSetupDone($pdo)) {
+        fail('Setup is already complete. Please log in.', 409);
+    }
     $d = body();
     $name = trim($d['name'] ?? '');
     $username = trim($d['username'] ?? '');
@@ -828,12 +878,18 @@ if ($action === 'setup' && $method === 'POST') {
     if ($name === '' || $username === '' || strlen($password) < 8) {
         fail('Please give your name, a username and a password of at least 8 characters.');
     }
+    $pdo->beginTransaction();
     $pdo->prepare(
         'INSERT INTO admin_users (name, username, password_hash, role, last_login_at)
          VALUES (?, ?, ?, \'super\', NOW())')
         ->execute([$name, $username, password_hash($password, PASSWORD_DEFAULT)]);
+    $newAdminId = (int)$pdo->lastInsertId();
+    /* Claim setup permanently in the same transaction, so the
+       public setup form can never reopen. */
+    markAdminSetupDone($pdo);
+    $pdo->commit();
     session_regenerate_id(true);
-    $_SESSION['admin_id'] = (int)$pdo->lastInsertId();
+    $_SESSION['admin_id'] = $newAdminId;
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
     respond(['ok' => true, 'csrf' => $_SESSION['csrf'], 'user' => [
         'id' => $_SESSION['admin_id'], 'name' => $name,
@@ -1075,6 +1131,23 @@ if ($action === 'admin_user_save' && $method === 'POST') {
         $id = (int)$d['id'];
         if ($id === (int)$me['id'] && $active === 0) {
             fail('You cannot deactivate your own login.');
+        }
+        /* Never strand the shop without an active super admin:
+           setup stays locked forever once claimed, so deactivating
+           or demoting the last one would lock everyone out. */
+        $target = $pdo->prepare('SELECT role, is_active FROM admin_users WHERE id = ?');
+        $target->execute([$id]);
+        $targetRow = $target->fetch();
+        if ($targetRow && $targetRow['role'] === 'super' &&
+            (int)$targetRow['is_active'] === 1 &&
+            ($role !== 'super' || $active === 0)) {
+            $others = $pdo->prepare(
+                "SELECT COUNT(*) FROM admin_users
+                 WHERE role = 'super' AND is_active = 1 AND id <> ?");
+            $others->execute([$id]);
+            if ((int)$others->fetchColumn() < 1) {
+                fail('At least one active super admin must remain.');
+            }
         }
         if (!empty($d['password'])) {
             if (strlen($d['password']) < 4) fail('Password must be at least 4 characters.');

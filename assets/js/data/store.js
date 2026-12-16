@@ -97,7 +97,12 @@ function hasAdminUsers() {
 async function createFirstAdmin(name, username, password) {
   if (smLive()) {
     try { await smAdminSetup(name, String(username || "").trim(), password); return { ok: true }; }
-    catch (e) { return { error: e.message }; }
+    catch (e) {
+      /* 409 = setup was already claimed (the form was stale).
+         Flip to the login form instead of asking to create again. */
+      if (e.status === 409) SM_API.setupRequired = false;
+      return { error: e.message, setupDone: e.status === 409 };
+    }
   }
   if (hasAdminUsers()) return { error: null };
   const user = { id: "adm-" + Date.now().toString(36),

@@ -255,8 +255,10 @@ CREATE TABLE IF NOT EXISTS serials (
 -- ============================================================
 
 -- admin_users starts EMPTY on purpose: the owner creates the
--- first super-admin login on the first visit to /admin
--- (api.php?action=setup works only while this table is empty).
+-- first super-admin login on the first visit to /admin. That
+-- claims setup permanently (site_settings.admin_setup_done):
+-- api.php?action=setup never works again afterwards, even if
+-- admin_users later becomes empty.
 
 INSERT INTO categories (slug, name_en, name_bn, sort_order) VALUES
   ('drone',    'Drone',     'ড্রোন',     1),

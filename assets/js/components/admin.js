@@ -23,6 +23,10 @@ const ADM_STR = {
     setupP: "First time here — create the main (super admin) account with your own name, username and password. You can add more admin users later inside the panel.",
     setupBtn: "Create admin account & enter",
     setupNote: "Choose a password only you know. On the live site it is stored hashed in the database; in demo mode it stays in this browser.",
+    setupDone: "The admin account already exists — setup is locked. Log in with your username and password.",
+    connProblem: "Could not reach the database, so the panel cannot check your login right now. Nothing was changed — check your connection and try again.",
+    retryBtn: "Try again",
+    demoLoginNote: "Demo preview — no database is connected here, so this login is saved only in this browser. On sheikmart.cu.ma the admin account lives in the database.",
     backStore: "← Back to the store", viewStore: "View store", logout: "Log out",
     showPass: "Show password", hidePass: "Hide password",
     nav: { dashboard: "Dashboard", orders: "Orders & Sales", products: "Products",
@@ -202,6 +206,10 @@ const ADM_STR = {
     setupP: "প্রথমবার এসেছেন — নিজের নাম, ইউজারনেম আর পাসওয়ার্ড দিয়ে মূল (সুপার অ্যাডমিন) অ্যাকাউন্ট তৈরি করুন। পরে প্যানেলের ভেতর থেকে আরও অ্যাডমিন ইউজার যোগ করতে পারবেন।",
     setupBtn: "অ্যাডমিন অ্যাকাউন্ট তৈরি করে ঢুকুন",
     setupNote: "শুধু আপনার জানা পাসওয়ার্ড দিন। লাইভ সাইটে এটি ডেটাবেসে hash করে সংরক্ষিত হয়; ডেমো mode-এ এই ব্রাউজারেই থাকে।",
+    setupDone: "অ্যাডমিন অ্যাকাউন্ট ইতিমধ্যে তৈরি আছে — setup lock করা। আপনার ইউজারনেম আর পাসওয়ার্ড দিয়ে লগইন করুন।",
+    connProblem: "ডেটাবেসে পৌঁছানো যাচ্ছে না, তাই এখন লগইন যাচাই করা যাচ্ছে না। কিছুই বদলায়নি — connection দেখে আবার চেষ্টা করুন।",
+    retryBtn: "আবার চেষ্টা করুন",
+    demoLoginNote: "ডেমো preview — এখানে কোনো ডেটাবেস connected নেই, তাই এই লগইন শুধু এই ব্রাউজারেই save হয়। sheikmart.cu.ma-তে অ্যাডমিন অ্যাকাউন্ট ডেটাবেসে থাকে।",
     backStore: "← স্টোরে ফিরুন", viewStore: "স্টোর দেখুন", logout: "লগ আউট",
     showPass: "পাসওয়ার্ড দেখুন", hidePass: "পাসওয়ার্ড লুকান",
     nav: { dashboard: "ড্যাশবোর্ড", orders: "অর্ডার ও সেলস", products: "প্রোডাক্ট",
@@ -455,7 +463,10 @@ function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit }) {
       const r = await createFirstAdmin(form.name, form.user, form.pass);
       setBusy(false);
       if (r && r.ok) { onLogin(); return; }
-      setError((r && r.error) || a.needAdminFields);
+      /* Setup already claimed on the server: this re-render now
+         shows the normal login form with the explanation. */
+      setError(r && r.setupDone ? a.setupDone
+        : (r && r.error) || a.needAdminFields);
       return;
     }
     setBusy(true);
@@ -476,6 +487,11 @@ function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit }) {
         <h1>${setup ? a.setupH : html`Sheik<b>Mart</b> ${a.panel}`}</h1>
         <p>${setup ? a.setupP : a.loginP}</p>
       </div>
+      ${smIsLive() && SM_API.lastSyncError && !SM_API.catalogLoaded && html`
+      <p className="form-error" role="alert">${a.connProblem}</p>
+      <button type="button" className="adm-btn" style=${{ width: "100%", marginBottom: "14px" }}
+        onClick=${() => window.location.reload()}>${a.retryBtn}</button>`}
+      ${!smIsLive() && html`<p className="adm-demo-hint" style=${{ margin: "0 0 14px" }}>${a.demoLoginNote}</p>`}
       <form onSubmit=${submit}>
         ${setup && html`
         <div className="field">
