@@ -1,11 +1,15 @@
 "use strict";
 /* SheikMart — product cards + collection grid.
-   With sale=true (the sale page) a product carrying a salePrice in
-   catalog.js shows the sale price, the regular price struck through
-   and the saving; viewing / adding then uses the sale price. */
+   Three prices (store.js): normally the card charges the
+   discountPrice with the regular price struck through; while a
+   sale is live (or on the sale page, sale=true) it charges the
+   salePrice instead. Viewing / adding always uses the price
+   the card shows. */
 function ProductCard({ t, lang, p, onAdd, onView, sale }) {
-  const onSale = !!(sale && p.salePrice && p.salePrice < p.price);
-  const viewP = onSale ? { ...p, price: p.salePrice, wasPrice: p.price } : p;
+  const { live } = useSaleClock(t);
+  const viewP = pricedProduct(p, sale || live);
+  const onSale = viewP.priceKind === "sale";
+  const reduced = !!viewP.wasPrice;
   const tilt = e => {
     if (e.pointerType === "touch") return;
     const el = e.currentTarget, r = el.getBoundingClientRect();
@@ -31,18 +35,18 @@ function ProductCard({ t, lang, p, onAdd, onView, sale }) {
       <span className="plinth-face" style=${{ background: p.bg }}>
         <${ProductImage} p=${p} />
       </span>
-      <span className="card-index has-aura" style=${{ "--badge-hue": p.hue }}><${Aura} /><span className="badge-text">${p.index} — ${p.brand.toUpperCase()}</span></span>
+      <span className="card-index has-aura" style=${{ "--badge-hue": p.hue }}><${Aura} /><span className="badge-text">${p.brand.toUpperCase()}</span></span>
       <span className="card-badge"><${Badge} t=${t} p=${p} /></span>
-      ${onSale && html`<span className="sale-off">−${Math.round((1 - p.salePrice / p.price) * 100)}%</span>`}
+      ${onSale && html`<span className="sale-off">−${Math.round((1 - viewP.price / p.price) * 100)}%</span>`}
     </button>
     <div className="card-body">
       <span className="mono card-cat">${catLabel(t, p.cat)}</span>
       <h3 className="card-name">${p.name}</h3>
       <p className="card-line">${p.line[lang]}</p>
       <div className="card-foot">
-        ${onSale
-          ? html`<div className="card-price sale-price">${taka(p.salePrice)}<s>${taka(p.price)}</s>
-              <small>${t.save} ${taka(p.price - p.salePrice)} · EMI</small></div>`
+        ${reduced
+          ? html`<div className="card-price sale-price">${taka(viewP.price)}<s>${taka(p.price)}</s>
+              <small>${t.save} ${taka(p.price - viewP.price)} · EMI</small></div>`
           : html`<div className="card-price">${taka(p.price)}<small>${t.from} · EMI</small></div>`}
         <div className="card-actions">
           <button className="btn-view" onClick=${() => onView(viewP)}>${t.view}</button>

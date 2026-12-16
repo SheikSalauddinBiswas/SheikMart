@@ -36,6 +36,14 @@
   .stage-card .meta{min-width:0}
   .stage-card .name{font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stage-card .price{color:var(--accent);font-family:var(--mono);font-size:14px;margin-top:3px}
+  .stage-card .price s{color:var(--faint);font-size:12px;margin-left:8px}
+  .stage-card .price{white-space:nowrap}
+  /* "From" would push the struck regular price under the buttons */
+  .stage-card .from-word{display:none}
+  .stage-card .meta{flex:1}
+  /* slider buttons: words on desktop, eye/cart icons on phones
+     (responsive.css swaps them — the words never fitted there) */
+  .stage-card .btn-ic{display:none}
   .stage-add{margin-left:auto;background:var(--ink);color:var(--bg);border:0;border-radius:999px;
     padding:12px 20px;font-weight:700;font-size:14px;flex:none;transition:background .2s}
   .stage-add:hover{background:var(--accent)}

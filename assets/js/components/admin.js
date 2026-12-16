@@ -68,9 +68,11 @@ const ADM_STR = {
     paymentRejectedMsg: "Payment rejected",
     addProduct: "＋ Add product", edit: "Edit", hide: "Hide", show: "Show",
     hiddenTag: "Hidden", saleTag: "On sale", lowTag: "Low stock",
-    productsSub: "Edit price, sale price, stock or hide a gadget — saved to the database, the storefront updates right away on every device.",
-    fName: "Product name", fBrand: "Brand", fCat: "Category", fPrice: "Price (৳)",
+    productsSub: "Edit the three prices, stock or hide a gadget — saved to the database, the storefront updates right away on every device.",
+    fName: "Product name", fBrand: "Brand", fCat: "Category", fPrice: "Regular price (৳)",
+    fDiscountPrice: "Discount price (৳, blank = none)",
     fSalePrice: "Sale price (৳, blank = no sale)", fStock: "Stock", fTag: "Badge",
+    priceHint: "Customers normally pay the discount price, with the regular price struck through (e.g. regular ৳3,000 → discount ৳2,900). When you switch a sale on, the price drops to the sale price everywhere (e.g. ৳2,850) — keep it below the discount price.",
     tagNone: "No badge", fImg: "Image path / URL", fImgHint: "e.g. assets/img/products/drone.webp — new photos get the watermark overlay automatically.",
     fLineEn: "Short line (English)", fLineBn: "Short line (বাংলা)",
     save: "Save changes", cancel: "Cancel", saved: "Saved — the storefront is updated",
@@ -78,9 +80,10 @@ const ADM_STR = {
     productHidden: "Hidden from the storefront", productShown: "Visible on the storefront again",
     lastVisible: "At least one gadget must stay visible on the storefront.",
     needNamePrice: "Please give the product a name and a price above 0.",
-    salePriceBad: "Sale price must be lower than the regular price (or blank).",
+    discountPriceBad: "Discount price must be lower than the regular price (or blank).",
+    salePriceBad: "Sale price must be lower than the discount price — or the regular price when there is no discount (or blank).",
     newProduct: "New product",
-    saleToggle: "Sale live on the site", saleToggleSub: "Shows the sale bar above the navbar and fills the sale page with every product that has a sale price.",
+    saleToggle: "Sale live on the site", saleToggleSub: "Shows the sale bar above the navbar, fills the sale page, and drops every product with a sale price to that price across the whole site.",
     saleLabelEn: "Sale label (English)", saleLabelBn: "Sale label (বাংলা)",
     offersH: "Offers in the sale bar", offersSub: "They rotate one by one in the bar above the navbar, and list on the sale page.",
     offerEn: "Offer (English)", offerBn: "Offer (বাংলা)", addOffer: "＋ Add offer", removeOffer: "Remove",
@@ -251,9 +254,11 @@ const ADM_STR = {
     paymentRejectedMsg: "পেমেন্ট বাতিল করা হয়েছে",
     addProduct: "＋ প্রোডাক্ট যোগ করুন", edit: "এডিট", hide: "লুকান", show: "দেখান",
     hiddenTag: "লুকানো", saleTag: "সেলে আছে", lowTag: "স্টক কম",
-    productsSub: "দাম, সেলের দাম, স্টক বদলান বা গ্যাজেট লুকান — ডেটাবেসে save হয়ে সব ডিভাইসে স্টোরফ্রন্ট সঙ্গে সঙ্গে আপডেট হবে।",
-    fName: "প্রোডাক্টের নাম", fBrand: "ব্র্যান্ড", fCat: "ক্যাটাগরি", fPrice: "দাম (৳)",
-    fSalePrice: "সেলের দাম (৳, খালি = সেল নেই)", fStock: "স্টক", fTag: "ব্যাজ",
+    productsSub: "তিনটি দাম, স্টক বদলান বা গ্যাজেট লুকান — ডেটাবেসে save হয়ে সব ডিভাইসে স্টোরফ্রন্ট সঙ্গে সঙ্গে আপডেট হবে।",
+    fName: "প্রোডাক্টের নাম", fBrand: "ব্র্যান্ড", fCat: "ক্যাটাগরি", fPrice: "রেগুলার প্রাইস (৳)",
+    fDiscountPrice: "ডিসকাউন্ট প্রাইস (৳, খালি = নেই)",
+    fSalePrice: "সেল প্রাইস (৳, খালি = সেল নেই)", fStock: "স্টক", fTag: "ব্যাজ",
+    priceHint: "কাস্টমার সাধারণত ডিসকাউন্ট প্রাইসেই কিনবেন, পাশে রেগুলার প্রাইস কাটা দেখাবে (যেমন রেগুলার ৳৩,০০০ → ডিসকাউন্ট ৳২,৯০০)। সেল চালু করলেই সারা সাইটে দাম সেল প্রাইসে আরও কমে যাবে (যেমন ৳২,৮৫০) — সেল প্রাইস ডিসকাউন্ট প্রাইসের চেয়ে কম রাখুন।",
     tagNone: "ব্যাজ নেই", fImg: "ছবির পাথ / URL", fImgHint: "যেমন assets/img/products/drone.webp — নতুন ছবিতেও watermark overlay নিজে থেকেই আসবে।",
     fLineEn: "ছোট বিবরণ (English)", fLineBn: "ছোট বিবরণ (বাংলা)",
     save: "পরিবর্তন সংরক্ষণ করুন", cancel: "বাতিল", saved: "সংরক্ষিত — স্টোরফ্রন্ট আপডেট হয়েছে",
@@ -261,9 +266,10 @@ const ADM_STR = {
     productHidden: "স্টোরফ্রন্ট থেকে লুকানো হয়েছে", productShown: "স্টোরফ্রন্টে আবার দেখা যাচ্ছে",
     lastVisible: "স্টোরফ্রন্টে অন্তত একটি গ্যাজেট দেখাতেই হবে।",
     needNamePrice: "প্রোডাক্টের নাম আর ০-এর বেশি দাম দিন।",
-    salePriceBad: "সেলের দাম আসল দামের চেয়ে কম হতে হবে (অথবা খালি রাখুন)।",
+    discountPriceBad: "ডিসকাউন্ট প্রাইস রেগুলার প্রাইসের চেয়ে কম হতে হবে (অথবা খালি রাখুন)।",
+    salePriceBad: "সেল প্রাইস ডিসকাউন্ট প্রাইসের চেয়ে কম হতে হবে — ডিসকাউন্ট না থাকলে রেগুলার প্রাইসের চেয়ে কম (অথবা খালি রাখুন)।",
     newProduct: "নতুন প্রোডাক্ট",
-    saleToggle: "সাইটে সেল চালু", saleToggleSub: "Navbar-এর উপরে সেল বার দেখাবে এবং সেলের দাম থাকা সব প্রোডাক্ট দিয়ে সেল পেজ ভরবে।",
+    saleToggle: "সাইটে সেল চালু", saleToggleSub: "Navbar-এর উপরে সেল বার দেখাবে, সেল পেজ ভরবে, আর সেল প্রাইস থাকা সব প্রোডাক্টের দাম সারা সাইটে সেল প্রাইসে কমিয়ে দেবে।",
     saleLabelEn: "সেলের লেবেল (English)", saleLabelBn: "সেলের লেবেল (বাংলা)",
     offersH: "সেল বারের অফার", offersSub: "Navbar-এর উপরের বারে একে একে ঘুরে দেখায়, আর সেল পেজে তালিকা আকারে থাকে।",
     offerEn: "অফার (English)", offerBn: "অফার (বাংলা)", addOffer: "＋ অফার যোগ করুন", removeOffer: "বাদ দিন",
@@ -858,6 +864,7 @@ function AdmProductEditPage({ A, productId, onBack }) {
   const [f, setF] = useState(() => product ? {
     name: product.name, brand: product.brand, cat: product.cat,
     price: String(product.price),
+    discountPrice: product.discountPrice ? String(product.discountPrice) : "",
     salePrice: product.salePrice ? String(product.salePrice) : "",
     stock: String(product.stock), tag: product.tag || "",
     img: product.img, sku: product.sku || "",
@@ -871,7 +878,7 @@ function AdmProductEditPage({ A, productId, onBack }) {
     variants: (product.variants || [["Standard", 0]]).map(r => [r[0], String(r[1] || 0)])
   } : {
     name: "", brand: "", cat: (sortedCategories()[0] || {}).id || "creative",
-    price: "", salePrice: "", stock: "1", tag: "new", img: "", sku: "",
+    price: "", discountPrice: "", salePrice: "", stock: "1", tag: "new", img: "", sku: "",
     lineEn: "", lineBn: "", chipEn: ["", ""], chipBn: ["", ""],
     hue: "#c9a24b", fit: "contain", bg: ADM_BG_PRESETS[0][1], hidden: false,
     gallery: [], specs: [["", ""]], finishes: [["Standard", "#c9c9c7"]],
@@ -923,10 +930,15 @@ function AdmProductEditPage({ A, productId, onBack }) {
 
   const save = () => {
     const price = parseInt(f.price, 10);
+    const discountPrice = f.discountPrice.trim() ? parseInt(f.discountPrice, 10) : null;
     const salePrice = f.salePrice.trim() ? parseInt(f.salePrice, 10) : null;
     const stock = Math.max(0, parseInt(f.stock, 10) || 0);
     if (!f.name.trim() || !Number.isFinite(price) || price <= 0) { setError(a.needNamePrice); return; }
-    if (salePrice != null && (!Number.isFinite(salePrice) || salePrice <= 0 || salePrice >= price)) {
+    if (discountPrice != null && (!Number.isFinite(discountPrice) || discountPrice <= 0 || discountPrice >= price)) {
+      setError(a.discountPriceBad); return;
+    }
+    if (salePrice != null && (!Number.isFinite(salePrice) || salePrice <= 0 ||
+        salePrice >= (discountPrice || price))) {
       setError(a.salePriceBad); return;
     }
     const clean = {
@@ -954,11 +966,13 @@ function AdmProductEditPage({ A, productId, onBack }) {
         index: String(maxIndex + 1).padStart(2, "0")
       }, clean);
       if (f.tag) created.tag = f.tag;
+      if (discountPrice) created.discountPrice = discountPrice;
       if (salePrice) created.salePrice = salePrice;
       PRODUCTS.push(created);
     } else {
       Object.assign(product, clean);
       if (f.tag) product.tag = f.tag; else delete product.tag;
+      if (discountPrice) product.discountPrice = discountPrice; else delete product.discountPrice;
       if (salePrice) product.salePrice = salePrice; else delete product.salePrice;
     }
     if (!persistAdminCatalog()) { setError(a.storageFull); return; }
@@ -1061,10 +1075,14 @@ function AdmProductEditPage({ A, productId, onBack }) {
 
         <section className="adm-card">
           <h3>${a.priceStock}</h3>
+          <p className="adm-card-sub">${a.priceHint}</p>
           <div className="adm-field-grid" style=${{ marginTop: "14px" }}>
             <div className="field"><label>${a.fPrice} *</label>
               <input value=${f.price} inputMode="numeric"
                 onInput=${e => set("price", e.target.value.replace(/[^0-9]/g, ""))} /></div>
+            <div className="field"><label>${a.fDiscountPrice}</label>
+              <input value=${f.discountPrice} inputMode="numeric"
+                onInput=${e => set("discountPrice", e.target.value.replace(/[^0-9]/g, ""))} /></div>
             <div className="field"><label>${a.fSalePrice}</label>
               <input value=${f.salePrice} inputMode="numeric"
                 onInput=${e => set("salePrice", e.target.value.replace(/[^0-9]/g, ""))} /></div>
@@ -1160,9 +1178,15 @@ function AdmProductEditPage({ A, productId, onBack }) {
           <p className="adm-card-sub" style=${{ margin: 0 }}>
             ${(A.lang === "bn" ? f.lineBn : f.lineEn) || f.brand}</p>
           <p className="adm-preview-price">
-            ${f.salePrice && parseInt(f.salePrice, 10) < parseInt(f.price, 10)
-              ? html`${taka(parseInt(f.salePrice, 10) || 0)}<s>${taka(parseInt(f.price, 10) || 0)}</s>`
-              : taka(parseInt(f.price, 10) || 0)}
+            ${(() => {
+              const reg = parseInt(f.price, 10) || 0;
+              const disc = parseInt(f.discountPrice, 10) || 0;
+              const sale = parseInt(f.salePrice, 10) || 0;
+              const everyday = disc > 0 && disc < reg ? disc : reg;
+              return html`${taka(everyday)}${everyday < reg
+                ? html`<s>${taka(reg)}</s>` : ""}${sale > 0 && sale < everyday
+                ? html`<span className="adm-preview-sale">${a.saleTag}: ${taka(sale)}</span>` : ""}`;
+            })()}
           </p>
           <div className="field"><label>${a.fFit} — background</label>
             <div className="adm-bg-swatches">
@@ -1234,12 +1258,13 @@ function AdmProducts({ A, onAdd, onEdit }) {
           <div className="adm-prod-meta">
             <b>${p.name}
               ${p.hidden && html`<span className="adm-tag hidden-tag">${a.hiddenTag}</span>`}
-              ${p.salePrice && p.salePrice < p.price && html`<span className="adm-tag sale">${a.saleTag}</span>`}
+              ${salePriceOf(p) && html`<span className="adm-tag sale">${a.saleTag}</span>`}
               ${!p.hidden && p.stock <= 2 && html`<span className="adm-tag low">${a.lowTag}</span>`}
             </b>
             <span>${p.index} · ${p.brand} · ${catLabel(t, p.cat)} · ${a.fStock}: ${p.stock}${p.sku ? " · " + p.sku : ""}</span>
-            <span className="price">${p.salePrice && p.salePrice < p.price
-              ? html`${taka(p.salePrice)}<s>${taka(p.price)}</s>` : taka(p.price)}</span>
+            <span className="price">${discountPriceOf(p)
+              ? html`${taka(p.discountPrice)}<s>${taka(p.price)}</s>` : taka(p.price)}${salePriceOf(p)
+              ? html`<span className="adm-list-sale">${a.saleTag}: ${taka(p.salePrice)}</span>` : ""}</span>
           </div>
           <div className="adm-row-actions">
             <button className="adm-btn small" onClick=${() => onEdit(p.id)}>${a.edit}</button>
@@ -2423,11 +2448,12 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
   return html`
   <div className="adm-shell">
     <aside className="adm-side">
-      <div className="adm-brand">
+      <button type="button" className="adm-brand" onClick=${() => go("dashboard")}
+        aria-label=${a.nav.dashboard} title=${a.nav.dashboard}>
         <${LogoMark} />
         <span><span className="adm-brand-word">${t.brandA}<b>${t.brandB}</b></span>
           <span className="adm-brand-sub">${a.panel}</span></span>
-      </div>
+      </button>
       <nav className="adm-nav" aria-label=${a.panel}>
         ${visibleSections.map(navBtn)}
       </nav>
@@ -2492,9 +2518,12 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
       <div className="adm-drawer-scrim" onClick=${() => setDrawer(false)}></div>
       <div className="adm-drawer" role="dialog" aria-label=${a.menuWord}>
         <div className="adm-brand">
-          <${LogoMark} />
-          <span><span className="adm-brand-word">${t.brandA}<b>${t.brandB}</b></span>
-            <span className="adm-brand-sub">${me ? me.name : a.panel}</span></span>
+          <button type="button" className="adm-brand-main" onClick=${() => go("dashboard")}
+            aria-label=${a.nav.dashboard} title=${a.nav.dashboard}>
+            <${LogoMark} />
+            <span><span className="adm-brand-word">${t.brandA}<b>${t.brandB}</b></span>
+              <span className="adm-brand-sub">${me ? me.name : a.panel}</span></span>
+          </button>
           <button className="icon-btn adm-drawer-x" onClick=${() => setDrawer(false)}
             aria-label=${a.cancel}>✕</button>
         </div>

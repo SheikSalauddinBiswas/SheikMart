@@ -156,6 +156,9 @@ function smMapProduct(row) {
   };
   if (row.badge) p.tag = row.badge;
   else if (sample.tag && !row.chip_en_1) p.tag = sample.tag;
+  if (row.discount_price != null && Number(row.discount_price) > 0) {
+    p.discountPrice = Number(row.discount_price);
+  }
   if (row.sale_price != null && Number(row.sale_price) > 0) {
     p.salePrice = Number(row.sale_price);
   }
@@ -561,7 +564,8 @@ function smProductPayload(p, position) {
     sku: p.sku || null,
     slug: p.id,
     name: p.name, brand: p.brand,
-    price: p.price, sale_price: p.salePrice || null,
+    price: p.price, discount_price: p.discountPrice || null,
+    sale_price: p.salePrice || null,
     stock: p.stock, badge: p.tag || null,
     line_en: p.line ? p.line.en : "", line_bn: p.line ? p.line.bn : "",
     chip_en_1: (p.chip || [])[0] || null, chip_en_2: (p.chip || [])[1] || null,

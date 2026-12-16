@@ -29,7 +29,19 @@
     .services{grid-template-columns:1fr}
     .card-foot{flex-wrap:wrap}
     .stage-card .name{font-size:15px}
-    .stage-card .btn-view{display:none}
+    /* slider on phones: eye (details) + cart icons instead of the
+       words — both fit beside the name/price, nothing hidden */
+    .stage-card{gap:10px;padding:14px}
+    .stage-card .meta{flex:1}
+    .stage-card .btn-label{display:none}
+    .stage-card .btn-ic{display:block}
+    .stage-card .btn-view,.stage-card .stage-add{width:46px;height:46px;
+      padding:0;border-radius:50%;display:grid;place-items:center;flex:none}
+    .stage-card .stage-add{margin-left:0}
+    /* price + struck regular on one line beside the icons */
+    .stage-card .from-word{display:none}
+    .stage-card .price{font-size:13px}
+    .stage-card .price s{font-size:11px;margin-left:6px}
     .stage-main{width:90%}
     .peek{width:42%;top:14%}
     .peek.prev{left:-9%}.peek.next{right:-9%}

@@ -15,7 +15,7 @@ function ProductModal({ t, lang, p, onClose, onAdd }) {
       <div className="modal-box">
         <div className="modal-img" style=${{ background: p.bg }}>
           <${ProductImage} p=${shown} loading="eager" imgKey=${shown.img} />
-          <span className="card-index has-aura" style=${{ "--badge-hue": p.hue }}><${Aura} /><span className="badge-text">${p.index} — ${p.brand.toUpperCase()}</span></span>
+          <span className="card-index has-aura" style=${{ "--badge-hue": p.hue }}><${Aura} /><span className="badge-text">${p.brand.toUpperCase()}</span></span>
           ${photos.length > 1 && html`
           <span className="modal-thumbs">
             ${photos.map((src, i) => html`
@@ -28,7 +28,7 @@ function ProductModal({ t, lang, p, onClose, onAdd }) {
         <div className="modal-body" style=${{ position: "relative" }}>
           <button className="x-btn" onClick=${onClose} aria-label="Close">✕</button>
           <div className="modal-meta"><span className="mono card-cat">${catLabel(t, p.cat)}</span><${Badge} t=${t} p=${p} />
-            ${p.wasPrice && html`<span className="mono sale-pill">${SALE.label[lang]}</span>`}</div>
+            ${p.priceKind === "sale" && html`<span className="mono sale-pill">${SALE.label[lang]}</span>`}</div>
           <h3>${p.name}</h3>
           <p className="line">${p.line[lang]}</p>
 
@@ -82,12 +82,13 @@ function SearchOverlay({ t, onClose, onView }) {
       <div className="search-panel">
         <input ref=${inputRef} value=${q} onInput=${e => setQ(e.target.value)} placeholder=${t.searchPh} />
         <div style=${{ marginTop: "10px" }}>
-          ${hits.length ? hits.map(p => html`
-            <button className="search-hit" key=${p.id} onClick=${() => onView(p)}>
+          ${hits.length ? hits.map(p => { const viewP = pricedProduct(p, saleIsLive()); return html`
+            <button className="search-hit" key=${p.id} onClick=${() => onView(viewP)}>
               <span className="thumb"><${ProductImage} p=${p} alt="" size="sm" /></span>
               <span><b>${p.name}</b><span>${p.brand} · ${catLabel(t, p.cat)}</span></span>
-              <span className="price">${taka(p.price)}</span>
-            </button>`)
+              <span className="price">${taka(viewP.price)}${viewP.wasPrice
+                ? html`<s>${taka(viewP.wasPrice)}</s>` : ""}</span>
+            </button>`; })
           : html`<p className="empty">${t.searchNone}</p>`}
         </div>
       </div>

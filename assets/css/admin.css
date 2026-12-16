@@ -31,6 +31,13 @@
   .adm-side{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;gap:6px;
     padding:22px 16px 18px;border-right:1px solid var(--line);background:var(--nav-bg)}
   .adm-brand{display:flex;align-items:center;gap:10px;padding:2px 8px 18px}
+  button.adm-brand{width:100%;background:transparent;border:0;color:inherit;
+    font:inherit;text-align:left;cursor:pointer;border-radius:14px}
+  button.adm-brand:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .adm-brand-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0;
+    background:transparent;border:0;color:inherit;font:inherit;text-align:left;
+    cursor:pointer;padding:0;border-radius:14px}
+  .adm-brand-main:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .adm-brand .brand-mark{height:34px}
   .adm-brand-word{font-weight:800;font-size:19px;letter-spacing:.04em;line-height:1.1}
   .adm-brand-word b{color:var(--accent)}
@@ -208,6 +215,7 @@
   .adm-prod-meta span{color:var(--muted);font-size:13px;line-height:1.6;display:block;margin-top:2px}
   .adm-prod-meta .price{color:var(--ink);font-weight:800;font-size:15px}
   .adm-prod-meta .price s{color:var(--faint);font-weight:500;margin-left:7px}
+  .adm-list-sale{color:var(--accent);font-weight:700;font-size:13px;margin-left:10px}
   .adm-prod-meta .adm-tag{display:inline-flex}
   .adm-tag{display:inline-flex;align-items:center;border-radius:999px;padding:3px 10px;font-size:11.5px;
     font-weight:700;border:1px solid var(--line);color:var(--muted);margin-left:8px;vertical-align:2px}
@@ -285,6 +293,7 @@
   .adm-preview-plinth img.prod{width:100%;height:100%;object-fit:contain;padding:12px}
   .adm-preview-price{font-weight:800;font-size:19px;margin:10px 0 16px}
   .adm-preview-price s{color:var(--faint);font-weight:500;margin-left:8px;font-size:15px}
+  .adm-preview-sale{display:block;color:var(--accent);font-size:14px;margin-top:4px}
   .adm-bg-swatches{display:flex;gap:9px}
   .adm-bg-swatches button{width:42px;height:42px;border-radius:12px;border:2px solid var(--line);
     cursor:pointer;padding:0}

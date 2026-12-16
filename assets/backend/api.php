@@ -160,6 +160,51 @@ function ensureCustomerPasswordColumn(PDO $pdo): void {
         $pdo->exec('ALTER TABLE customers ADD COLUMN password_hash VARCHAR(255) NULL');
     }
 }
+/* Discount prices arrived after the first database import, so add
+   the column on the fly when an older database lacks it. Three
+   prices per product: price (regular, struck through),
+   discount_price (everyday selling price), sale_price (extra
+   drop on the sale page while a sale is live). */
+function ensureDiscountPriceColumn(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    $stmt = $pdo->prepare(
+        "SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'products'
+           AND COLUMN_NAME = 'discount_price'");
+    $stmt->execute();
+    if ((int)$stmt->fetchColumn() === 0) {
+        $pdo->exec(
+            'ALTER TABLE products ADD COLUMN discount_price
+             INT UNSIGNED NULL AFTER price');
+    }
+}
+/* Is a sale running right now? Mirrors saleIsLive() in
+   catalog.js: switched on, at least one offer, end time not
+   passed. While it is, products with a sale_price sell at that
+   price everywhere — the order endpoint enforces it server-side
+   so a stale bag can neither keep nor claim the wrong tier. */
+function saleLiveOnServer(PDO $pdo): bool {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT setting_value FROM site_settings
+             WHERE setting_key = 'sale'");
+        $stmt->execute();
+        $sale = json_decode((string)$stmt->fetchColumn(), true);
+    } catch (Throwable $e) {
+        return false;
+    }
+    if (!is_array($sale) || empty($sale['active']) ||
+        empty($sale['offers']) || !is_array($sale['offers'])) {
+        return false;
+    }
+    if (!empty($sale['endsAt']) &&
+        strtotime((string)$sale['endsAt']) <= time()) {
+        return false;
+    }
+    return true;
+}
 function normalizeBdPhone(string $raw): string {
     $phone = preg_replace('/\D/', '', $raw);
     if (strlen($phone) === 13 && strpos($phone, '880') === 0) {
@@ -456,14 +501,17 @@ function trashRestoreItem(PDO $pdo, array $config, array $trash): string {
         }
         $slug = uniqueSlug($pdo, 'products', $p['slug'] ?? slugify($p['name'] ?? 'product'));
         $pdo->beginTransaction();
+        ensureDiscountPriceColumn($pdo);
         $pdo->prepare(
             'INSERT INTO products
-               (category_id, sku, slug, name, brand, price, sale_price, stock,
+               (category_id, sku, slug, name, brand, price, discount_price,
+                sale_price, stock,
                 badge, line_en, line_bn, chip_en_1, chip_en_2, chip_bn_1,
                 chip_bn_2, hue, bg, fit, is_hidden, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([$catId, $p['sku'] ?? null, $slug, $p['name'],
                 $p['brand'] ?? 'SheikMart', (int)$p['price'],
+                $p['discount_price'] ?? null,
                 $p['sale_price'] ?? null, (int)($p['stock'] ?? 0),
                 $p['badge'] ?? null, $p['line_en'] ?? null, $p['line_bn'] ?? null,
                 $p['chip_en_1'] ?? null, $p['chip_en_2'] ?? null,
@@ -602,6 +650,7 @@ if ($action === 'categories') {
 
 if ($action === 'products' || $action === 'admin_products') {
     if ($action === 'admin_products') requireAdmin($pdo);
+    ensureDiscountPriceColumn($pdo);
     $where = $action === 'products' ? 'WHERE p.is_hidden = 0 AND c.is_active = 1' : '';
     $rows = $pdo->query(
         "SELECT p.*, c.slug AS category_slug, c.name_en AS category_en,
@@ -658,10 +707,11 @@ if ($action === 'order_create' && $method === 'POST') {
     /* Prices and stock come from the database, never from the
        browser: a tampered request cannot order a ৳50,000 gadget
        for ৳1 or buy more than the stock. The browser's unit is
-       accepted only when it matches a real price (regular or
-       sale, plus the variant's extra); otherwise the regular
-       price applies. Items without a product are only allowed
-       for a logged-in admin (importing old orders). */
+       accepted only when it matches a real price (regular,
+       discount or sale, plus the variant's extra); otherwise the
+       everyday price (discount, else regular) applies. Items
+       without a product are only allowed for a logged-in admin
+       (importing old orders). */
     $isAdminImport = currentAdmin($pdo) !== null;
     $pricedItems = [];
     $total = 0;
@@ -669,8 +719,10 @@ if ($action === 'order_create' && $method === 'POST') {
         $qty = max(1, (int)($item['qty'] ?? 1));
         $productId = isset($item['product_id']) ? (int)$item['product_id'] : 0;
         if ($productId > 0) {
+            ensureDiscountPriceColumn($pdo);
             $stmt = $pdo->prepare(
-                'SELECT id, name, price, sale_price, stock, is_hidden
+                'SELECT id, name, price, discount_price, sale_price,
+                        stock, is_hidden
                  FROM products WHERE id = ?');
             $stmt->execute([$productId]);
             $product = $stmt->fetch();
@@ -690,11 +742,25 @@ if ($action === 'order_create' && $method === 'POST') {
                 $extra = (int)($stmt->fetchColumn() ?: 0);
             }
             $regular = (int)$product['price'] + $extra;
-            $sale = !empty($product['sale_price'])
+            $discount = !empty($product['discount_price']) &&
+                (int)$product['discount_price'] < (int)$product['price']
+                ? (int)$product['discount_price'] + $extra : null;
+            $everyday = $discount ?? $regular;
+            $sale = !empty($product['sale_price']) &&
+                (int)$product['sale_price'] + $extra < $everyday
                 ? (int)$product['sale_price'] + $extra : null;
             $sent = (int)($item['unit'] ?? 0);
-            $unit = ($sent === $regular || ($sale !== null && $sent === $sale))
-                ? $sent : $regular;
+            if ($sale !== null && saleLiveOnServer($pdo)) {
+                $unit = $sale;
+            } elseif (in_array($sent,
+                        array_filter([$regular, $discount],
+                                     fn($v) => $v !== null), true)) {
+                $unit = $sent;
+            } else {
+                /* Stale sale price after the sale ended, or a
+                   tampered unit: charge the everyday price. */
+                $unit = $everyday;
+            }
             $item['name'] = $product['name'];
             $item['product_id'] = $productId;
         } elseif ($isAdminImport) {
@@ -946,10 +1012,18 @@ if ($action === 'product_save' && $method === 'POST') {
     if ($name === '' || $price <= 0 || $categoryId <= 0) {
         fail('Please give the product a name, a category and a price above 0.');
     }
+    ensureDiscountPriceColumn($pdo);
+    $discountPrice = isset($d['discount_price']) &&
+        $d['discount_price'] !== null ? (int)$d['discount_price'] : null;
+    if ($discountPrice !== null &&
+        ($discountPrice <= 0 || $discountPrice >= $price)) {
+        fail('Discount price must be lower than the regular price (or empty).');
+    }
     $salePrice = isset($d['sale_price']) && $d['sale_price'] !== null
         ? (int)$d['sale_price'] : null;
-    if ($salePrice !== null && ($salePrice <= 0 || $salePrice >= $price)) {
-        fail('Sale price must be lower than the regular price (or empty).');
+    if ($salePrice !== null && ($salePrice <= 0 ||
+        $salePrice >= ($discountPrice ?? $price))) {
+        fail('Sale price must be lower than the discount price (or empty).');
     }
     $productId = !empty($d['id']) ? (int)$d['id'] : 0;
     $slug = uniqueSlug($pdo, 'products', slugify($d['slug'] ?? $name), $productId);
@@ -959,7 +1033,7 @@ if ($action === 'product_save' && $method === 'POST') {
         $slug,
         $name,
         trim($d['brand'] ?? '') ?: 'SheikMart',
-        $price, $salePrice,
+        $price, $discountPrice, $salePrice,
         max(0, (int)($d['stock'] ?? 0)),
         in_array($d['badge'] ?? null, ['hot', 'best', 'new'], true) ? $d['badge'] : null,
         trim($d['line_en'] ?? '') ?: null,
@@ -979,16 +1053,18 @@ if ($action === 'product_save' && $method === 'POST') {
         $fields[] = $productId;
         $pdo->prepare(
             'UPDATE products SET category_id=?, sku=?, slug=?, name=?, brand=?,
-             price=?, sale_price=?, stock=?, badge=?, line_en=?, line_bn=?,
+             price=?, discount_price=?, sale_price=?, stock=?, badge=?,
+             line_en=?, line_bn=?,
              chip_en_1=?, chip_en_2=?, chip_bn_1=?, chip_bn_2=?, hue=?, bg=?,
              fit=?, is_hidden=?, sort_order=? WHERE id=?')->execute($fields);
     } else {
         $pdo->prepare(
             'INSERT INTO products
-               (category_id, sku, slug, name, brand, price, sale_price, stock,
+               (category_id, sku, slug, name, brand, price, discount_price,
+                sale_price, stock,
                 badge, line_en, line_bn, chip_en_1, chip_en_2, chip_bn_1,
                 chip_bn_2, hue, bg, fit, is_hidden, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute($fields);
         $productId = (int)$pdo->lastInsertId();
     }

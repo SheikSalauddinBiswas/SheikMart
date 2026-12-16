@@ -24,6 +24,10 @@ function Hero({ t, lang, onAdd, onView }) {
   const wrapRef = useRef(null);
   const drag = useRef(null);
   const chip = lang === "bn" ? p.chipBn : p.chip;
+  /* Slider charges what the cards charge: discount normally,
+     sale price while a sale is live. */
+  const { live: saleLive } = useSaleClock(t);
+  const viewP = pricedProduct(p, saleLive);
 
   /* auto-rotate only while the stage is on screen and the tab is
      visible, so it never competes with scrolling further down */
@@ -118,10 +122,19 @@ function Hero({ t, lang, onAdd, onView }) {
               <div className="stage-card">
                 <div className="meta">
                   <div className="name">${p.name}</div>
-                  <div className="price">${t.from} ${taka(p.price)}</div>
+                  <div className="price"><span className="from-word">${t.from} </span>${taka(viewP.price)}${viewP.wasPrice
+                    ? html`<s>${taka(viewP.wasPrice)}</s>` : ""}</div>
                 </div>
-                <button className="btn-view" onClick=${() => onView(p)}>${t.view}</button>
-                <button className="stage-add" onClick=${() => onAdd(p)}>${t.add}</button>
+                <button className="btn-view" onClick=${() => onView(viewP)}
+                  aria-label=${t.view + " — " + p.name} title=${t.view}>
+                  <span className="btn-label">${t.view}</span>
+                  <svg className="btn-ic ic-eye" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+                <button className="stage-add" onClick=${() => onAdd(viewP)}
+                  aria-label=${t.add + " — " + p.name} title=${t.add}>
+                  <span className="btn-label">${t.add}</span>
+                  <svg className="btn-ic bag-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 3h2l2.6 12.4a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L21.5 7H6"/><circle cx="10" cy="20.6" r="1.5"/><circle cx="18" cy="20.6" r="1.5"/></svg>
+                </button>
               </div>
             </div>
           </div>

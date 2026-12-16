@@ -40,6 +40,41 @@ function initialsOf(name) {
 
 const taka = n => "৳" + n.toLocaleString("en-IN");
 
+/* ---------------- three prices ----------------
+   Every product carries up to three prices (Admin → Products):
+     price         regular price — shown struck through whenever a
+                   lower price applies
+     discountPrice the everyday selling price: what visitors
+                   normally see and pay (blank = regular price)
+     salePrice     the extra-low price while a sale is live
+                   (blank = not on sale)
+   e.g. regular ৳3,000, discount ৳2,900, sale ৳2,850 — normally
+   the shop shows ৳2,900 with ৳3,000 struck through, and the
+   moment a sale is switched on the price drops to ৳2,850
+   everywhere (home, slider, search, sale page). pricedProduct() returns the copy
+   the storefront renders / adds to the bag: `price` becomes the
+   amount actually charged, `wasPrice` keeps the regular price for
+   the strikethrough, `priceKind` says which tier applied. */
+function discountPriceOf(p) {
+  return p.discountPrice && p.discountPrice > 0 && p.discountPrice < p.price
+    ? p.discountPrice : null;
+}
+function normalPriceOf(p) { return discountPriceOf(p) || p.price; }
+function salePriceOf(p) {
+  return p.salePrice && p.salePrice > 0 && p.salePrice < normalPriceOf(p)
+    ? p.salePrice : null;
+}
+function pricedProduct(p, saleContext) {
+  const sale = saleContext ? salePriceOf(p) : null;
+  const effective = sale || normalPriceOf(p);
+  const out = { ...p, price: effective,
+                priceKind: sale ? "sale"
+                  : discountPriceOf(p) ? "discount" : "regular" };
+  if (effective < p.price) out.wasPrice = p.price;
+  else delete out.wasPrice;
+  return out;
+}
+
 /* Pristine sample data + default texts, captured before any saved
    overrides are applied. api.js uses these to fill presentation
    details the database seed never stored, and to reset the site

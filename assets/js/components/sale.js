@@ -4,12 +4,13 @@
    the navbar, the nav "Sale" link and the footer link all open this
    page, and the logo (or "Back to home") returns to the home page.
    It lists the live offers from SALE (catalog.js) and every product
-   carrying a salePrice, at its sale price. When no sale is running
+   carrying a salePrice below its discount price, at that sale
+   price. When no sale is running
    it shows an empty state instead of stale prices.
    PHP phase: SALE + salePrice arrive from GET /api/sale. */
 function SalePage({ t, lang, onAdd, onView, onHome, onSection }) {
   const { live, countdown } = useSaleClock(t);
-  const items = live ? visibleProducts().filter(p => p.salePrice && p.salePrice < p.price) : [];
+  const items = live ? visibleProducts().filter(p => salePriceOf(p)) : [];
   return html`
   <main className="sale-page">
     <section className="sale-hero"><span className="deco-ring deco-b" aria-hidden="true"></span><div className="wrap">
