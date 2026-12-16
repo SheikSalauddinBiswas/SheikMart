@@ -291,20 +291,22 @@
      with its pale halo at this strength is plainly visible on the
      light product shots and the dark ones alike, in either theme,
      while the gadget itself stays clearly visible underneath.
-     (At the old .17 opacity the marks were too faint to notice.) */
+     (At the old .17 opacity the marks were too faint to notice.
+     The owner later asked for the same pattern with 15–20% less
+     transparency, so .26/.25/.28 became .31/.30/.33.) */
   .wm-wrap{position:absolute;inset:0;display:block;overflow:hidden;user-select:none;-webkit-user-select:none}
   .wm-wrap img.prod{-webkit-user-drag:none}
-  .wm-tile{position:absolute;inset:-40px;z-index:2;pointer-events:none;opacity:.26;
+  .wm-tile{position:absolute;inset:-40px;z-index:2;pointer-events:none;opacity:.31;
     background-image:url(../img/logo/logo-watermark-tile.webp);
     background-size:80px auto;background-repeat:repeat;background-position:center}
   .wm-tile::after{content:"";position:absolute;inset:0;opacity:.65;
     background-image:url(../img/logo/logo-watermark-tile.webp);
     background-size:80px auto;background-repeat:repeat;
     background-position:calc(50% + 40px) calc(50% + 33px)}
-  .wm-md .wm-tile{background-size:64px auto;opacity:.25}
+  .wm-md .wm-tile{background-size:64px auto;opacity:.30}
   .wm-md .wm-tile::after{background-size:64px auto;
     background-position:calc(50% + 32px) calc(50% + 26px)}
-  .wm-sm .wm-tile{background-size:32px auto;opacity:.28}
+  .wm-sm .wm-tile{background-size:32px auto;opacity:.33}
   .wm-sm .wm-tile::after{background-size:32px auto;
     background-position:calc(50% + 16px) calc(50% + 13px)}
   .bag-item .thumb,.search-hit .thumb{position:relative}

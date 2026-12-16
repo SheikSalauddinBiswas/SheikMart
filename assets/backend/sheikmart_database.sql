@@ -471,3 +471,29 @@ CREATE TABLE IF NOT EXISTS trash_items (
   KEY idx_trash_expires (expires_at),
   KEY idx_trash_type (item_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- Admin login history: one row per admin-panel login — who,
+-- when, from which IP/device, last activity, and when/how the
+-- session ended (manual logout, or auto logout after 15 minutes
+-- without activity). Powers Admin → Reports → Admin login
+-- report (session duration per admin user). api.php also
+-- creates this table on its own when missing, so an
+-- already-imported database needs no re-import.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS admin_login_logs (
+  id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  admin_user_id    BIGINT UNSIGNED NULL,
+  admin_name       VARCHAR(120) NOT NULL,
+  username         VARCHAR(60)  NOT NULL,
+  role             VARCHAR(20)  NOT NULL DEFAULT 'admin',
+  ip_address       VARCHAR(45)  NULL,
+  user_agent       VARCHAR(255) NULL,
+  created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_activity_at DATETIME NULL,
+  logout_at        DATETIME NULL,
+  logout_reason    VARCHAR(20) NULL,
+  PRIMARY KEY (id),
+  KEY idx_admin_login_created (created_at),
+  KEY idx_admin_login_user (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -149,9 +149,64 @@ async function createFirstAdmin(name, username, password) {
   if (!user.user || !password || password.length < 4) return { error: null };
   saveAdminUsers([user]);
   saveDemo(ADMIN_KEYS.session, user.user);
+  recordDemoAdminLogin(user);
   return { ok: true };
 }
 function saveAdminUsers(list) { saveDemo(ADMIN_KEYS.users, list); }
+
+/* ---- admin login history (Admin → Reports → Admin login report) ----
+   Live mode: every login is a row of admin_login_logs in MySQL
+   (api.php), with last-activity and logout time, so the owner can
+   see who logged in when and how long each session lasted.
+   Demo mode mirrors the same shape in this browser. */
+const ADMIN_LOGIN_LOG_KEY = "sheikmart_demo_admin_login_logs_v1";
+const ADMIN_LOGIN_LOG_ID_KEY = "sheikmart_demo_admin_login_log_id_v1";
+function demoAdminLoginLogs() {
+  const list = loadDemo(ADMIN_LOGIN_LOG_KEY, []);
+  return Array.isArray(list) ? list : [];
+}
+function recordDemoAdminLogin(user) {
+  if (smLive() || !user) return;
+  const now = new Date().toISOString();
+  const entry = {
+    id: "log-" + Date.now().toString(36),
+    name: user.name, username: user.user, role: user.role,
+    ip: "", device: (navigator.userAgent || "").slice(0, 255),
+    createdAt: now, lastActivityAt: now,
+    logoutAt: null, logoutReason: null
+  };
+  saveDemo(ADMIN_LOGIN_LOG_KEY, [entry].concat(demoAdminLoginLogs()).slice(0, 500));
+  saveDemo(ADMIN_LOGIN_LOG_ID_KEY, entry.id);
+}
+function touchDemoAdminLogin() {
+  if (smLive()) return;
+  const id = loadDemo(ADMIN_LOGIN_LOG_ID_KEY, "");
+  if (!id) return;
+  const list = demoAdminLoginLogs();
+  const entry = list.find(l => l.id === id && !l.logoutAt);
+  if (!entry) return;
+  entry.lastActivityAt = new Date().toISOString();
+  saveDemo(ADMIN_LOGIN_LOG_KEY, list);
+}
+/* reason: "manual" (Log out button) or "idle" (15 minutes with no
+   activity — the session then ends at the last activity, so the
+   idle quarter-hour is not counted as time in the panel). */
+function closeDemoAdminLogin(reason) {
+  if (smLive()) return;
+  const id = loadDemo(ADMIN_LOGIN_LOG_ID_KEY, "");
+  if (id) {
+    const list = demoAdminLoginLogs();
+    const entry = list.find(l => l.id === id && !l.logoutAt);
+    if (entry) {
+      entry.logoutReason = reason || "manual";
+      entry.logoutAt = reason === "idle"
+        ? (entry.lastActivityAt || entry.createdAt)
+        : new Date().toISOString();
+      saveDemo(ADMIN_LOGIN_LOG_KEY, list);
+    }
+  }
+  saveDemo(ADMIN_LOGIN_LOG_ID_KEY, "");
+}
 function currentAdmin() {
   if (smLive()) return smCurrentAdmin();
   const sessionUser = loadDemo(ADMIN_KEYS.session, "");
@@ -159,11 +214,12 @@ function currentAdmin() {
   return adminUsers().find(u => u.user === sessionUser && u.active) || null;
 }
 function adminLoggedIn() { return !!currentAdmin(); }
-function setAdminSession(on, username) {
+function setAdminSession(on, username, reason) {
   if (smLive()) {
-    if (!on) return smAdminLogout();
+    if (!on) return smAdminLogout(reason);
     return Promise.resolve();
   }
+  if (!on) closeDemoAdminLogin(reason);
   saveDemo(ADMIN_KEYS.session, on ? (username || (currentAdmin() || {}).user || "") : "");
 }
 /* {ok:true} on success (session started), {error} otherwise.
@@ -180,6 +236,7 @@ async function adminLogin(username, password) {
   found.lastLoginAt = new Date().toISOString();
   saveAdminUsers(list);
   saveDemo(ADMIN_KEYS.session, found.user);
+  recordDemoAdminLogin(found);
   return { ok: true };
 }
 /* Back-compat helpers (Settings → change my login). */
@@ -202,13 +259,14 @@ function saveAdminCred(cred) {
   saveDemo(ADMIN_KEYS.session, target.user);
 }
 /* Which panel sections each role may open. Editors run the shop
-   day-to-day (orders, products, categories, sale); Site Edit,
-   Admin Users and Settings stay with admins. */
+   day-to-day (orders, products, categories, sale, and the sales /
+   product reports); Site Edit, Users, Admin Users, Settings and
+   the user / admin-login reports stay with admins. */
 function adminCan(section) {
   const me = currentAdmin();
   if (!me) return false;
   if (me.role === "super" || me.role === "admin") return true;
-  return ["dashboard", "orders", "products", "productEdit",
+  return ["dashboard", "orders", "reports", "products", "productEdit",
           "categories", "categoryEdit", "sale", "trash"].includes(section);
 }
 

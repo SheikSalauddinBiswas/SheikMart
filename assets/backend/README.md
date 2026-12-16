@@ -19,12 +19,13 @@
 2. **SQL import করুন**
    Panel থেকে **phpMyAdmin** খুলুন → বামে নতুন database-টা select করুন →
    উপরে **Import** tab → `sheikmart_database.sql` file-টা choose করে **Go**।
-   13টা table তৈরি হবে: `admin_users`, `categories`, `products`,
+   14টা table তৈরি হবে: `admin_users`, `categories`, `products`,
    `product_images`, `product_specs`, `product_finishes`,
    `product_variants`, `customers`, `orders`, `order_items`,
-   `site_settings`, `serials`, `trash_items` — sample category ও
-   6টা product-সহ। (`trash_items` api.php নিজেও তৈরি করে নেয়,
-   তাই আগের import করা database-এ আবার import লাগবে না।)
+   `site_settings`, `serials`, `trash_items`, `admin_login_logs`
+   — sample category ও 6টা product-সহ। (`trash_items` আর
+   `admin_login_logs` api.php নিজেও তৈরি করে নেয়, তাই আগের
+   import করা database-এ আবার import লাগবে না।)
 
 3. **config.php-তে তথ্য বসান**
    Server-এ `public_html/assets/backend/config.php` খুলে
@@ -88,7 +89,15 @@ GET  api.php?action=serials             (admin)
 POST api.php?action=serials_save | change_password
 GET  api.php?action=trash_list          (১ দিনের trash)
 POST api.php?action=trash_restore | trash_purge | trash_empty
+GET  api.php?action=admin_login_logs    (কে কখন login করেছে, কতক্ষণ ছিল — super/admin)
+POST api.php?action=admin_heartbeat     (panel activity ping; ১৫ মিনিট inactive হলে auto logout)
 ```
+
+Admin Panel → **Reports** থেকে Excel (.xls) download করা যায়:
+Sales report (date-wise), Product report (inventory), User report
+আর Admin login report (login time, session duration, IP/device)।
+কোনো admin user একটানা ১৫ মিনিট inactive থাকলে তাকে automatic
+log out করে দেওয়া হয়।
 
 Admin API-তে session login + CSRF token লাগে; password
 `password_hash()` দিয়ে hash করে রাখা হয়, কখনো plain text-এ নয়।

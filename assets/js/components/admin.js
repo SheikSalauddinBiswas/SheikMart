@@ -3,12 +3,15 @@
    sheikmart.cu.ma/admin (or #admin). There is deliberately no
    button or link to it anywhere on the storefront.
    First visit asks the owner to create their admin login
-   (no shipped default password). Sections: Dashboard, Orders & Sales,
+   (no shipped default password). Sections: Dashboard, Orders &
+   Sales, Reports (Excel downloads: date-wise sales, product
+   inventory, users, admin login history with session durations),
    Products (add / edit opens its own page, with photo upload that
    is compressed before saving), Categories, Sale & Offers,
    Site Edit (every storefront text EN + বাংলা, logo, serials),
-   Users, Admin Users (several admin logins with roles) and
+   Users, Admin Users (several admin logins with roles), Trash and
    Settings (payment numbers, database / PHP backend, demo data).
+   An admin idle for 15 minutes is logged out automatically.
    When the PHP/MySQL backend answers (live hosting) every edit,
    login, account and order goes to the database through
    assets/js/data/api.js, so changes show on every device. With no
@@ -28,13 +31,16 @@ const ADM_STR = {
     retryBtn: "Try again",
     demoLoginNote: "Demo preview — no database is connected here, so this login is saved only in this browser. On sheikmart.cu.ma the admin account lives in the database.",
     backStore: "← Back to the store", viewStore: "View store", logout: "Log out",
+    idleLogout: "You were logged out automatically after 15 minutes without activity. Please log in again.",
+    idleWarn: "Still there? You will be logged out in 1 minute without activity.",
     showPass: "Show password", hidePass: "Hide password",
-    nav: { dashboard: "Dashboard", orders: "Orders & Sales", products: "Products",
+    nav: { dashboard: "Dashboard", orders: "Orders & Sales", reports: "Reports", products: "Products",
            categories: "Categories", sale: "Sale & Offers", site: "Site Edit",
            users: "Users", adminUsers: "Admin Users", trash: "Trash", settings: "Settings",
            productEdit: "Product", categoryEdit: "Category" },
     sub: { dashboard: "The whole shop at a glance — sales, payments waiting, stock.",
            orders: "Every order, its TrxID and payment — verify, confirm, deliver.",
+           reports: "Download Excel reports — date-wise sales, inventory, users and admin logins.",
            products: "Add or edit a gadget on its own page — photo, category, price, stock.",
            categories: "Group gadgets category-wise — add, rename, reorder, hide.",
            sale: "The sale bar above the navbar and the sale page, controlled from here.",
@@ -199,6 +205,60 @@ const ADM_STR = {
     trashTypes: { product: "Product", category: "Category", order: "Order",
                   customer: "User", admin_user: "Admin user", serial: "Serial" },
     orderDeleted: "Moved to Trash — permanently deleted after 1 day",
+    rep: {
+      rangeH: "Date range",
+      rangeSub: "The sales, user and admin-login reports use this range. The product report is always today's inventory.",
+      from: "From", to: "To",
+      presets: { today: "Today", d7: "Last 7 days", d30: "Last 30 days", all: "All time" },
+      download: "Download Excel", downloaded: "Report downloaded — check your downloads",
+      salesH: "Sales report",
+      salesSub: "Date-wise sales summary plus every order in the range, in one Excel file.",
+      productH: "Product report",
+      productSub: "Full inventory — every product, its three prices, stock quantity and stock value.",
+      userH: "User report",
+      userSub: "Customers who joined in the range, newest first, with their orders and due.",
+      loginH: "Admin login report",
+      loginSub: "Who logged in to the panel, when, how long each session lasted, and from which IP / device.",
+      loginNote: "Login history is recorded from now on. Earlier logins show only as each admin's last-login time in the summary. An admin idle for 15 minutes is logged out automatically.",
+      recentSessions: "Recent sessions",
+      loading: "Loading…", loadFailed: "Could not load login history: ",
+      ordersInRange: "orders in range", salesInRange: "sales in range",
+      productsTotal: "products in inventory", unitsInStock: "units in stock",
+      stockValue: "stock value (selling price)",
+      newUsers: "new users in range", totalUsers: "users in total",
+      loginsInRange: "logins in range", adminUsersCount: "admin users",
+      noData: "No data in this range yet — the Excel file still downloads with its headings.",
+      activeNow: "Active now", loggedOut: "Logged out",
+      idleOut: "Auto logout (15 min idle)", sessionEnded: "Session ended (browser closed)",
+      durH: "h", durM: "m", durS: "s", lastSession: "Last session",
+      cols: {
+        date: "Date", orders: "Orders", units: "Units sold",
+        gross: "Gross sales (৳)", collected: "Collected — verified (৳)",
+        due: "Due (৳)", cancelled: "Cancelled orders",
+        orderId: "Order ID", dateTime: "Date & time", customer: "Customer",
+        phone: "Mobile", items: "Items", qty: "Qty", total: "Total (৳)",
+        paidNow: "Paid now (৳)", channel: "Payment channel", trx: "TrxID",
+        payStatus: "Payment status", ordStatus: "Order status",
+        product: "Product", brand: "Brand", category: "Category", sku: "SKU",
+        regular: "Regular price (৳)", discount: "Discount price (৳)",
+        sale: "Sale price (৳)", selling: "Selling price now (৳)",
+        stock: "Stock qty", value: "Stock value (৳)", status: "Status",
+        visible: "Visible", hidden: "Hidden",
+        name: "Name", joined: "Joined", ordersCount: "Orders",
+        totalOrdered: "Total ordered (৳)",
+        admin: "Admin", username: "Username", role: "Role",
+        loginAt: "Login time", lastActivity: "Last activity",
+        logoutAt: "Logout time", duration: "Session duration",
+        durationMin: "Duration (minutes)", ip: "IP address",
+        device: "Device / browser", logins: "Logins in range",
+        totalTime: "Total time in range", totalMin: "Total minutes",
+        lastLogin: "Last login", currentStatus: "Current status",
+        summaryDaily: "Daily summary", orderDetails: "Order details",
+        inventory: "Inventory", usersSheet: "Users",
+        loginsSheet: "Admin logins", adminSummary: "Admin summary",
+        totalRow: "TOTAL"
+      }
+    },
     demoNote: "Demo panel: everything is saved in this browser only, so the storefront on this device reflects your edits. With the PHP backend, the same panel will control the live site for every visitor."
   },
   bn: {
@@ -214,13 +274,16 @@ const ADM_STR = {
     retryBtn: "আবার চেষ্টা করুন",
     demoLoginNote: "ডেমো preview — এখানে কোনো ডেটাবেস connected নেই, তাই এই লগইন শুধু এই ব্রাউজারেই save হয়। sheikmart.cu.ma-তে অ্যাডমিন অ্যাকাউন্ট ডেটাবেসে থাকে।",
     backStore: "← স্টোরে ফিরুন", viewStore: "স্টোর দেখুন", logout: "লগ আউট",
+    idleLogout: "১৫ মিনিট কোনো activity না থাকায় আপনাকে automatic log out করে দেওয়া হয়েছে। আবার লগইন করুন।",
+    idleWarn: "আছেন তো? আর ১ মিনিট activity না থাকলে automatic log out হয়ে যাবে।",
     showPass: "পাসওয়ার্ড দেখুন", hidePass: "পাসওয়ার্ড লুকান",
-    nav: { dashboard: "ড্যাশবোর্ড", orders: "অর্ডার ও সেলস", products: "প্রোডাক্ট",
+    nav: { dashboard: "ড্যাশবোর্ড", orders: "অর্ডার ও সেলস", reports: "রিপোর্ট", products: "প্রোডাক্ট",
            categories: "ক্যাটাগরি", sale: "সেল ও অফার", site: "সাইট এডিট",
            users: "ইউজার", adminUsers: "অ্যাডমিন ইউজার", trash: "ট্র্যাশ", settings: "সেটিংস",
            productEdit: "প্রোডাক্ট", categoryEdit: "ক্যাটাগরি" },
     sub: { dashboard: "পুরো দোকান এক নজরে — সেলস, যাচাই বাকি পেমেন্ট, স্টক।",
            orders: "প্রতিটি অর্ডার, তার TrxID ও পেমেন্ট — যাচাই, নিশ্চিত, ডেলিভারি।",
+           reports: "Excel রিপোর্ট ডাউনলোড করুন — তারিখ অনুযায়ী সেলস, ইনভেন্টরি, ইউজার আর অ্যাডমিন লগইন।",
            products: "নতুন পেজে গ্যাজেট যোগ বা এডিট করুন — ছবি, ক্যাটাগরি, দাম, স্টক।",
            categories: "ক্যাটাগরি অনুযায়ী গ্যাজেট সাজান — যোগ, নাম বদল, ক্রম, লুকানো।",
            sale: "Navbar-এর উপরের সেল বার আর সেল পেজ — এখান থেকে নিয়ন্ত্রণ করুন।",
@@ -385,6 +448,60 @@ const ADM_STR = {
     trashTypes: { product: "প্রোডাক্ট", category: "ক্যাটাগরি", order: "অর্ডার",
                   customer: "ইউজার", admin_user: "অ্যাডমিন ইউজার", serial: "সিরিয়াল" },
     orderDeleted: "ট্র্যাশে গেছে — ১ দিন পর permanently মুছে যাবে",
+    rep: {
+      rangeH: "তারিখের range",
+      rangeSub: "সেলস, ইউজার আর অ্যাডমিন লগইন রিপোর্ট এই range অনুযায়ী হবে। প্রোডাক্ট রিপোর্ট সবসময় আজকের ইনভেন্টরি।",
+      from: "থেকে", to: "পর্যন্ত",
+      presets: { today: "আজ", d7: "শেষ ৭ দিন", d30: "শেষ ৩০ দিন", all: "সব সময়" },
+      download: "Excel ডাউনলোড করুন", downloaded: "রিপোর্ট ডাউনলোড হয়েছে — downloads দেখুন",
+      salesH: "সেলস রিপোর্ট",
+      salesSub: "তারিখ অনুযায়ী সেলসের হিসাব আর range-এর প্রতিটি অর্ডার, একটাই Excel ফাইলে।",
+      productH: "প্রোডাক্ট রিপোর্ট",
+      productSub: "পুরো ইনভেন্টরি — প্রতিটি প্রোডাক্ট, তার তিনটি দাম, স্টকের পরিমাণ আর স্টকের মূল্য।",
+      userH: "ইউজার রিপোর্ট",
+      userSub: "Range-এর মধ্যে যোগ দেওয়া নতুন কাস্টমাররা, নতুন থেকে পুরনো — তাদের অর্ডার ও বকেয়াসহ।",
+      loginH: "অ্যাডমিন লগইন রিপোর্ট",
+      loginSub: "কে কখন প্যানেলে লগইন করেছেন, প্রতিটি session কতক্ষণ ছিল, আর কোন IP / ডিভাইস থেকে।",
+      loginNote: "লগইনের ইতিহাস এখন থেকে record হবে। আগের লগইনগুলো summary-তে শুধু প্রত্যেকের শেষ লগইনের সময় হিসেবে দেখা যাবে। কোনো অ্যাডমিন ১৫ মিনিট inactive থাকলে automatic log out হয়ে যাবে।",
+      recentSessions: "সাম্প্রতিক session",
+      loading: "লোড হচ্ছে…", loadFailed: "লগইনের ইতিহাস লোড করা যায়নি: ",
+      ordersInRange: "range-এ অর্ডার", salesInRange: "range-এ সেলস",
+      productsTotal: "ইনভেন্টরিতে প্রোডাক্ট", unitsInStock: "স্টকে মোট পরিমাণ",
+      stockValue: "স্টকের মূল্য (বিক্রয়মূল্যে)",
+      newUsers: "range-এ নতুন ইউজার", totalUsers: "মোট ইউজার",
+      loginsInRange: "range-এ লগইন", adminUsersCount: "অ্যাডমিন ইউজার",
+      noData: "এই range-এ এখনো কোনো data নেই — Excel ফাইলটি heading-সহই ডাউনলোড হবে।",
+      activeNow: "এখন সক্রিয়", loggedOut: "Log out করেছেন",
+      idleOut: "Automatic log out (১৫ মিনিট inactive)", sessionEnded: "Session শেষ (ব্রাউজার বন্ধ)",
+      durH: "ঘণ্টা", durM: "মিনিট", durS: "সেকেন্ড", lastSession: "শেষ session",
+      cols: {
+        date: "তারিখ", orders: "অর্ডার", units: "বিক্রিত পরিমাণ",
+        gross: "মোট সেলস (৳)", collected: "সংগৃহীত — যাচাইকৃত (৳)",
+        due: "বকেয়া (৳)", cancelled: "বাতিল অর্ডার",
+        orderId: "অর্ডার আইডি", dateTime: "তারিখ ও সময়", customer: "কাস্টমার",
+        phone: "মোবাইল", items: "পণ্য", qty: "পরিমাণ", total: "মোট (৳)",
+        paidNow: "এখন পরিশোধিত (৳)", channel: "পেমেন্ট মাধ্যম", trx: "TrxID",
+        payStatus: "পেমেন্টের অবস্থা", ordStatus: "অর্ডারের অবস্থা",
+        product: "প্রোডাক্ট", brand: "ব্র্যান্ড", category: "ক্যাটাগরি", sku: "SKU",
+        regular: "রেগুলার প্রাইস (৳)", discount: "ডিসকাউন্ট প্রাইস (৳)",
+        sale: "সেল প্রাইস (৳)", selling: "বর্তমান বিক্রয়মূল্য (৳)",
+        stock: "স্টকের পরিমাণ", value: "স্টকের মূল্য (৳)", status: "অবস্থা",
+        visible: "দেখা যাচ্ছে", hidden: "লুকানো",
+        name: "নাম", joined: "যোগ দিয়েছেন", ordersCount: "অর্ডার",
+        totalOrdered: "মোট অর্ডার (৳)",
+        admin: "অ্যাডমিন", username: "ইউজারনেম", role: "ভূমিকা",
+        loginAt: "লগইনের সময়", lastActivity: "শেষ activity",
+        logoutAt: "Log out-এর সময়", duration: "Session-এর সময়কাল",
+        durationMin: "সময়কাল (মিনিট)", ip: "IP address",
+        device: "ডিভাইস / ব্রাউজার", logins: "Range-এ লগইন",
+        totalTime: "Range-এ মোট সময়", totalMin: "মোট মিনিট",
+        lastLogin: "শেষ লগইন", currentStatus: "বর্তমান অবস্থা",
+        summaryDaily: "তারিখ অনুযায়ী", orderDetails: "অর্ডারের বিবরণ",
+        inventory: "ইনভেন্টরি", usersSheet: "ইউজার",
+        loginsSheet: "অ্যাডমিন লগইন", adminSummary: "অ্যাডমিন summary",
+        totalRow: "মোট"
+      }
+    },
     demoNote: "ডেমো প্যানেল: সবকিছু শুধু এই ব্রাউজারেই সংরক্ষিত থাকে, তাই এই ডিভাইসের স্টোরফ্রন্টে আপনার এডিট দেখা যাবে। PHP ব্যাকএন্ড এলে একই প্যানেল সব ভিজিটরের জন্য লাইভ সাইট নিয়ন্ত্রণ করবে।"
   }
 };
@@ -404,6 +521,8 @@ const ADM_ICONS = {
   eyeOff: '<path d="M10.73 5.08a10.43 10.43 0 0 1 11.2 6.57 1 1 0 0 1 0 .7 10.8 10.8 0 0 1-1.91 2.7"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2.07 11.65a1 1 0 0 0 0 .7 10.75 10.75 0 0 0 19.88 0"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="m2 2 20 20"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   chart: '<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>',
+  reports: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 18v-3M12 18V9M16 18v-5"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
   categories: '<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
   site: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   adminUsers: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
@@ -444,7 +563,7 @@ function AdmDangerBtn({ label, armedLabel, onConfirm, small }) {
     ${armed ? armedLabel : label}</button>`;
 }
 
-function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit }) {
+function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit, idleNotice }) {
   /* First visit (no admin user yet): the owner creates their own
      super-admin login. No default username/password ships. */
   const setup = !hasAdminUsers();
@@ -529,6 +648,8 @@ function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit }) {
             autoComplete="new-password"
             onInput=${e => setForm({ ...form, confirm: e.target.value })} />
         </div>`}
+        ${idleNotice && !error &&
+          html`<p className="form-error" role="alert">${a.idleLogout}</p>`}
         ${error && html`<p className="form-error" role="alert">${error}</p>`}
         <button className="btn-primary adm-login-btn" type="submit" disabled=${busy}>
           ${busy ? "…" : setup ? a.setupBtn : a.loginBtn}</button>
@@ -1527,6 +1648,389 @@ function AdmUsers({ A }) {
   </div>`;
 }
 
+/* ---------------- reports (Excel downloads) ----------------
+   Admin → Reports: four Excel (.xls) downloads — date-wise sales,
+   product inventory, users, and the admin login history with
+   each session's duration. The file is SpreadsheetML, which
+   Excel / LibreOffice / Google Sheets open natively, generated
+   in the browser from the same data the panel already shows
+   (live: straight from MySQL through api.js). Editors get the
+   sales + product reports; the user and admin-login reports
+   stay with super/admin, like the Users / Admin Users sections. */
+function admPad2(n) { return String(n).padStart(2, "0"); }
+function admDayStr(d) {
+  return d.getFullYear() + "-" + admPad2(d.getMonth() + 1) + "-" + admPad2(d.getDate());
+}
+function admStamp(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  return admDayStr(d) + " " + admPad2(d.getHours()) + ":" + admPad2(d.getMinutes());
+}
+function admInRange(iso, from, to) {
+  if (!iso) return !from && !to;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return false;
+  const day = admDayStr(d);
+  return (!from || day >= from) && (!to || day <= to);
+}
+/* One admin session: still active (activity in the last ~2.5
+   minutes), logged out by hand, auto-logged-out after 15 idle
+   minutes, or the browser was closed without logging out. */
+function admSessionActive(log) {
+  if (!log || log.logoutAt) return false;
+  const last = new Date(log.lastActivityAt || log.createdAt).getTime();
+  return Date.now() - last < 150000;
+}
+function admSessionMs(log) {
+  const start = new Date(log.createdAt).getTime();
+  const end = log.logoutAt ? new Date(log.logoutAt).getTime()
+    : admSessionActive(log) ? Date.now()
+    : new Date(log.lastActivityAt || log.createdAt).getTime();
+  return Math.max(0, end - start);
+}
+function admSessionStatus(log, r) {
+  if (log.logoutReason === "idle") return r.idleOut;
+  if (log.logoutAt) return r.loggedOut;
+  return admSessionActive(log) ? r.activeNow : r.sessionEnded;
+}
+function admDurationText(ms, r) {
+  const s = Math.round(ms / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (h) return h + " " + r.durH + " " + m + " " + r.durM;
+  if (m) return m + " " + r.durM + (sec ? " " + sec + " " + r.durS : "");
+  return sec + " " + r.durS;
+}
+const admMoney = v => ({ v: Number(v) || 0, s: "money" });
+const admTotalMoney = v => ({ v: Number(v) || 0, s: "totalMoney" });
+const admTotalCell = v => ({ v: v, s: "total" });
+function admXmlEsc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+/* sheets: [{ name, widths: [..], rows: [[cell, ..], ..] }] — the
+   first row is the heading. A cell is a string/number, or
+   { v, s } with a style id (money / total / totalMoney). */
+function admExcelDownload(filename, sheets) {
+  const cellXml = c => {
+    let v = c, style = "";
+    if (c && typeof c === "object") { v = c.v; style = c.s || ""; }
+    const num = typeof v === "number" && isFinite(v);
+    return "<Cell" + (style ? ' ss:StyleID="' + style + '"' : "") +
+      '><Data ss:Type="' + (num ? "Number" : "String") + '">' +
+      admXmlEsc(num ? v : (v == null ? "" : v)) + "</Data></Cell>";
+  };
+  const sheetXml = sheet => {
+    const cols = (sheet.widths || []).map(w =>
+      '<Column ss:AutoFitWidth="0" ss:Width="' + w + '"/>').join("");
+    const rows = sheet.rows.map((row, ri) => "<Row>" + row.map(c =>
+      cellXml(ri === 0 && !(c && typeof c === "object") ? { v: c, s: "hdr" } : c)
+    ).join("") + "</Row>").join("");
+    return '<Worksheet ss:Name="' + admXmlEsc(String(sheet.name).slice(0, 31)) +
+      '"><Table>' + cols + rows + "</Table></Worksheet>";
+  };
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<?mso-application progid="Excel.Sheet"?>\n' +
+    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" ' +
+    'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+    "<Styles>" +
+    '<Style ss:ID="hdr"><Font ss:Bold="1" ss:Color="#FFFFFF"/>' +
+    '<Interior ss:Color="#3F6212" ss:Pattern="Solid"/></Style>' +
+    '<Style ss:ID="money"><NumberFormat ss:Format="#,##0"/></Style>' +
+    '<Style ss:ID="total"><Font ss:Bold="1"/></Style>' +
+    '<Style ss:ID="totalMoney"><Font ss:Bold="1"/>' +
+    '<NumberFormat ss:Format="#,##0"/></Style>' +
+    "</Styles>" + sheets.map(sheetXml).join("") + "</Workbook>";
+  const blob = new Blob(["\ufeff" + xml],
+    { type: "application/vnd.ms-excel;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function AdmReports({ A }) {
+  const { a, t, lang, orders, accounts, toast, refreshAdminData } = A;
+  const r = a.rep, c = r.cols;
+  const me = currentAdmin();
+  const canSensitive = !!me && (me.role === "super" || me.role === "admin");
+  const today = admDayStr(new Date());
+  const [preset, setPreset] = useState("d30");
+  const [from, setFrom] = useState(() =>
+    admDayStr(new Date(Date.now() - 29 * 86400000)));
+  const [to, setTo] = useState(today);
+  const [logs, setLogs] = useState(() => smIsLive() ? null : demoAdminLoginLogs());
+  const [adminList, setAdminList] = useState(() => smIsLive() ? [] : adminUsers());
+  const [logError, setLogError] = useState("");
+  const [, setTick] = useState(0);
+  /* Fresh orders/users, and a slow tick so "active now" session
+     durations keep counting while the page is open. */
+  useEffect(() => { if (refreshAdminData) refreshAdminData(); }, []);
+  useEffect(() => {
+    const id = setInterval(() => setTick(x => x + 1), 60000);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => {
+    if (!smIsLive() || !canSensitive) return;
+    let dead = false;
+    Promise.all([smAdminLoginLogs(),
+                 smListAdminUsers().catch(() => [])])
+      .then(([l, admins]) => {
+        if (!dead) { setLogs(l); setAdminList(admins); }
+      })
+      .catch(e => {
+        if (!dead) { setLogs([]); setLogError(e.message || ""); }
+      });
+    return () => { dead = true; };
+  }, []);
+  const applyPreset = p => {
+    setPreset(p);
+    if (p === "all") { setFrom(""); setTo(""); return; }
+    const days = p === "today" ? 0 : p === "d7" ? 6 : 29;
+    setFrom(admDayStr(new Date(Date.now() - days * 86400000)));
+    setTo(today);
+  };
+  const effFrom = from && to && from > to ? to : from;
+  const effTo = from && to && from > to ? from : to;
+  const rangeLabel = effFrom && effTo ? effFrom + "_to_" + effTo
+    : effFrom ? "from_" + effFrom : effTo ? "until_" + effTo : "all-time";
+
+  const rangeOrders = orders.filter(o => admInRange(o.createdAt, effFrom, effTo));
+  const liveOrders = rangeOrders.filter(o => o.orderStatus !== "cancelled");
+  const salesTotal = liveOrders.reduce((s, o) => s + o.total, 0);
+  const rangeUsers = Object.values(accounts)
+    .filter(u => admInRange(u.createdAt, effFrom, effTo))
+    .sort((x, y) => String(y.createdAt || "").localeCompare(String(x.createdAt || "")));
+  const rangeLogs = (logs || [])
+    .filter(l => admInRange(l.createdAt, effFrom, effTo));
+  const stockUnits = PRODUCTS.reduce((s, p) => s + (p.stock || 0), 0);
+  const stockValue = PRODUCTS.reduce((s, p) =>
+    s + pricedProduct(p, saleIsLive()).price * (p.stock || 0), 0);
+
+  const downloadSales = () => {
+    const byDay = {};
+    rangeOrders.forEach(o => {
+      const day = admDayStr(new Date(o.createdAt));
+      const d = byDay[day] || (byDay[day] =
+        { orders: 0, units: 0, gross: 0, collected: 0, due: 0, cancelled: 0 });
+      if (o.orderStatus === "cancelled") { d.cancelled++; return; }
+      d.orders++;
+      d.units += o.items.reduce((s, i) => s + i.qty, 0);
+      d.gross += o.total;
+      if (o.paymentStatus === "verified") d.collected += o.amountNow;
+      if (o.orderStatus !== "delivered") d.due += o.due || 0;
+    });
+    const days = Object.keys(byDay).sort();
+    const dailyRows = [[c.date, c.orders, c.units, c.gross, c.collected, c.due, c.cancelled]]
+      .concat(days.map(day => {
+        const d = byDay[day];
+        return [day, d.orders, d.units, admMoney(d.gross),
+                admMoney(d.collected), admMoney(d.due), d.cancelled];
+      }))
+      .concat([[admTotalCell(c.totalRow),
+        admTotalCell(days.reduce((s, day) => s + byDay[day].orders, 0)),
+        admTotalCell(days.reduce((s, day) => s + byDay[day].units, 0)),
+        admTotalMoney(days.reduce((s, day) => s + byDay[day].gross, 0)),
+        admTotalMoney(days.reduce((s, day) => s + byDay[day].collected, 0)),
+        admTotalMoney(days.reduce((s, day) => s + byDay[day].due, 0)),
+        admTotalCell(days.reduce((s, day) => s + byDay[day].cancelled, 0))]]);
+    const payLabel = s => s === "verified" ? t.verified
+      : s === "rejected" ? t.paymentRejected : t.paymentPending;
+    const ordLabel = s => s === "confirmed" ? t.confirmed
+      : s === "delivered" ? t.delivered
+      : s === "cancelled" ? t.cancelled : t.pendingVerification;
+    const detailRows = [[c.orderId, c.dateTime, c.customer, c.phone, c.items,
+      c.qty, c.total, c.paidNow, c.due, c.channel, c.trx, c.payStatus, c.ordStatus]]
+      .concat(rangeOrders.slice()
+        .sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)))
+        .map(o => [o.id, admStamp(o.createdAt), o.name, o.phone,
+          o.items.map(i => i.qty + " × " + i.name +
+            (i.variant ? " (" + i.variant + ")" : "")).join("; "),
+          o.items.reduce((s, i) => s + i.qty, 0),
+          admMoney(o.total), admMoney(o.amountNow), admMoney(o.due || 0),
+          (t.channels && t.channels[o.channel]) || o.channel || "",
+          o.trxId || "", payLabel(o.paymentStatus), ordLabel(o.orderStatus)]));
+    admExcelDownload("sheikmart-sales-report-" + rangeLabel + ".xls", [
+      { name: c.summaryDaily, widths: [110, 70, 90, 120, 150, 100, 120], rows: dailyRows },
+      { name: c.orderDetails, widths: [110, 130, 140, 110, 260, 50, 100, 110, 90, 130, 120, 130, 130], rows: detailRows }
+    ]);
+    toast(r.downloaded);
+  };
+
+  const downloadProducts = () => {
+    const rows = [[c.product, c.brand, c.category, c.sku, c.regular,
+      c.discount, c.sale, c.selling, c.stock, c.value, c.status]]
+      .concat(PRODUCTS.map(p => {
+        const selling = pricedProduct(p, saleIsLive()).price;
+        return [p.name, p.brand, catLabel(t, p.cat), p.sku || "",
+          admMoney(p.price),
+          p.discountPrice ? admMoney(p.discountPrice) : "",
+          p.salePrice ? admMoney(p.salePrice) : "",
+          admMoney(selling), p.stock || 0,
+          admMoney(selling * (p.stock || 0)),
+          p.hidden ? c.hidden : c.visible];
+      }))
+      .concat([[admTotalCell(c.totalRow + " (" + PRODUCTS.length + ")"),
+        "", "", "", "", "", "", "",
+        admTotalCell(stockUnits), admTotalMoney(stockValue), ""]]);
+    admExcelDownload("sheikmart-product-report-" + today + ".xls", [
+      { name: c.inventory, widths: [220, 110, 120, 110, 130, 140, 120, 150, 90, 130, 100], rows }
+    ]);
+    toast(r.downloaded);
+  };
+
+  const downloadUsers = () => {
+    const rows = [[c.name, c.phone, c.joined, c.ordersCount, c.totalOrdered, c.due]]
+      .concat(rangeUsers.map(u => {
+        const mine = orders.filter(o => o.phone === u.phone);
+        const live = mine.filter(o => o.orderStatus !== "cancelled");
+        return [u.name, u.phone, admStamp(u.createdAt), mine.length,
+          admMoney(live.reduce((s, o) => s + o.total, 0)),
+          admMoney(live.filter(o => o.orderStatus !== "delivered")
+            .reduce((s, o) => s + (o.due || 0), 0))];
+      }));
+    admExcelDownload("sheikmart-user-report-" + rangeLabel + ".xls", [
+      { name: c.usersSheet, widths: [200, 120, 140, 80, 140, 100], rows }
+    ]);
+    toast(r.downloaded);
+  };
+
+  const downloadLogins = () => {
+    const detailRows = [[c.admin, c.username, c.role, c.loginAt,
+      c.lastActivity, c.logoutAt, c.duration, c.durationMin,
+      c.status, c.ip, c.device]]
+      .concat(rangeLogs.map(l => [l.name, l.username,
+        a.roles[l.role] || l.role, admStamp(l.createdAt),
+        admStamp(l.lastActivityAt), admStamp(l.logoutAt),
+        admDurationText(admSessionMs(l), r),
+        Math.round(admSessionMs(l) / 60000),
+        admSessionStatus(l, r), l.ip || "", l.device || ""]));
+    /* One summary row per admin user (plus anyone in the history
+       who is no longer in the admin list). */
+    const summaryFor = (name, username, role, lastLoginAt) => {
+      const mine = rangeLogs.filter(l => l.username === username);
+      const totalMs = mine.reduce((s, l) => s + admSessionMs(l), 0);
+      const latest = (logs || []).find(l => l.username === username);
+      return [name, username, a.roles[role] || role, mine.length,
+        admDurationText(totalMs, r), Math.round(totalMs / 60000),
+        admStamp(lastLoginAt || (latest && latest.createdAt)),
+        latest ? admSessionStatus(latest, r) : "—"];
+    };
+    const summaryRows = [[c.admin, c.username, c.role, c.logins,
+      c.totalTime, c.totalMin, c.lastLogin, c.currentStatus]]
+      .concat(adminList.map(u =>
+        summaryFor(u.name, u.user, u.role, u.lastLoginAt)));
+    const known = {};
+    adminList.forEach(u => { known[u.user] = true; });
+    const extra = {};
+    rangeLogs.forEach(l => { if (!known[l.username]) extra[l.username] = l; });
+    Object.values(extra).forEach(l =>
+      summaryRows.push(summaryFor(l.name, l.username, l.role, null)));
+    admExcelDownload("sheikmart-admin-login-report-" + rangeLabel + ".xls", [
+      { name: c.loginsSheet, widths: [170, 120, 110, 130, 130, 130, 130, 120, 190, 110, 300], rows: detailRows },
+      { name: c.adminSummary, widths: [170, 120, 110, 110, 150, 110, 140, 190], rows: summaryRows }
+    ]);
+    toast(r.downloaded);
+  };
+
+  const stat = (value, label) => html`
+    <div><b>${value}</b><span>${label}</span></div>`;
+  const downloadBtn = (onClick, disabled) => html`
+    <button className="adm-btn primary" onClick=${onClick} disabled=${!!disabled}>
+      <${AdmIcon} name="download" size=${17} /> ${r.download}</button>`;
+
+  return html`
+  <div>
+    <section className="adm-card adm-report-range">
+      <h3>${r.rangeH}</h3>
+      <p className="adm-card-sub">${r.rangeSub}</p>
+      <div className="adm-filters">
+        ${Object.keys(r.presets).map(p => html`
+          <button key=${p} className=${preset === p ? "on" : ""}
+            onClick=${() => applyPreset(p)}>${r.presets[p]}</button>`)}
+      </div>
+      <div className="adm-field-grid">
+        <div className="field"><label>${r.from}</label>
+          <input type="date" value=${from} max=${today}
+            onInput=${e => { setFrom(e.target.value); setPreset("custom"); }} /></div>
+        <div className="field"><label>${r.to}</label>
+          <input type="date" value=${to} max=${today}
+            onInput=${e => { setTo(e.target.value); setPreset("custom"); }} /></div>
+      </div>
+    </section>
+
+    <div className="adm-grid2">
+      <section className="adm-card">
+        <h3><${AdmIcon} name="chart" size=${18} /> ${r.salesH}</h3>
+        <p className="adm-card-sub">${r.salesSub}</p>
+        <div className="adm-report-stats">
+          ${stat(String(liveOrders.length), r.ordersInRange)}
+          ${stat(taka(salesTotal), r.salesInRange)}
+        </div>
+        ${downloadBtn(downloadSales)}
+        ${rangeOrders.length === 0 && html`<p className="adm-note">${r.noData}</p>`}
+      </section>
+
+      <section className="adm-card">
+        <h3><${AdmIcon} name="products" size=${18} /> ${r.productH}</h3>
+        <p className="adm-card-sub">${r.productSub}</p>
+        <div className="adm-report-stats">
+          ${stat(String(PRODUCTS.length), r.productsTotal)}
+          ${stat(String(stockUnits), r.unitsInStock)}
+          ${stat(taka(stockValue), r.stockValue)}
+        </div>
+        ${downloadBtn(downloadProducts)}
+      </section>
+
+      ${canSensitive && html`
+      <section className="adm-card">
+        <h3><${AdmIcon} name="users" size=${18} /> ${r.userH}</h3>
+        <p className="adm-card-sub">${r.userSub}</p>
+        <div className="adm-report-stats">
+          ${stat(String(rangeUsers.length), r.newUsers)}
+          ${stat(String(Object.keys(accounts).length), r.totalUsers)}
+        </div>
+        ${downloadBtn(downloadUsers)}
+        ${rangeUsers.length === 0 && html`<p className="adm-note">${r.noData}</p>`}
+      </section>`}
+
+      ${canSensitive && html`
+      <section className="adm-card">
+        <h3><${AdmIcon} name="adminUsers" size=${18} /> ${r.loginH}</h3>
+        <p className="adm-card-sub">${r.loginSub}</p>
+        <div className="adm-report-stats">
+          ${stat(logs === null ? "…" : String(rangeLogs.length), r.loginsInRange)}
+          ${stat(String(adminList.length), r.adminUsersCount)}
+        </div>
+        ${downloadBtn(downloadLogins, logs === null)}
+        ${logError && html`<p className="form-error" role="alert">${r.loadFailed}${logError}</p>`}
+        ${logs !== null && rangeLogs.length === 0 &&
+          html`<p className="adm-note">${r.noData}</p>`}
+        <p className="adm-note">${r.loginNote}</p>
+        ${logs !== null && logs.length > 0 && html`
+        <div className="adm-report-sessions">
+          <h4>${r.recentSessions}</h4>
+          ${logs.slice(0, 8).map((l, i) => html`
+            <div className="adm-row" key=${i}>
+              <div className="grow">
+                <b>${l.name} <span className="adm-dim">(${l.username})</span></b>
+                <span>${admDate(l.createdAt, lang)} · ${admDurationText(admSessionMs(l), r)}</span>
+              </div>
+              <span className=${"status-pill " + (admSessionActive(l) ? "verified"
+                : l.logoutReason === "idle" ? "pending" : "neutral")}>
+                ${admSessionStatus(l, r)}</span>
+            </div>`)}
+        </div>`}
+      </section>`}
+    </div>
+  </div>`;
+}
+
 /* ---------------- site edit ----------------
    The whole storefront A to Z: every text in English and বাংলা
    (header, hero, collection, authenticity, services, sale page,
@@ -1849,6 +2353,8 @@ function AdmAdminUsers({ A }) {
   const me = currentAdmin();
   const live = smIsLive();
   const [list, setList] = useState(() => live ? [] : adminUsers());
+  const [loginLogs, setLoginLogs] = useState(() =>
+    live ? [] : demoAdminLoginLogs());
   const [form, setForm] = useState({ name: "", user: "", pass: "", role: "admin" });
   const [error, setError] = useState("");
   const [resetFor, setResetFor] = useState("");
@@ -1860,6 +2366,18 @@ function AdmAdminUsers({ A }) {
     catch (e) { setError(e.message); }
   };
   useEffect(() => { if (live) refresh(); }, []);
+  /* Latest session per admin (login time + how long it lasted),
+     the same history the Admin login report exports. */
+  useEffect(() => {
+    if (!live) return;
+    let dead = false;
+    smAdminLoginLogs()
+      .then(l => { if (!dead) setLoginLogs(l); })
+      .catch(() => {});
+    return () => { dead = true; };
+  }, []);
+  const lastSessionOf = username =>
+    loginLogs.find(l => l.username === username) || null;
 
   const add = async () => {
     const name = form.name.trim(), user = form.user.trim();
@@ -1975,6 +2493,13 @@ function AdmAdminUsers({ A }) {
             <span>${a.username}: <b style=${{ display: "inline" }}>${u.user}</b>
               · ${a.roles[u.role] || u.role}
               · ${a.lastLogin}: ${u.lastLoginAt ? admDate(u.lastLoginAt, lang) : a.neverWord}</span>
+            ${(() => {
+              const s = lastSessionOf(u.user);
+              return s ? html`<span>${a.rep.lastSession}:
+                ${admDate(s.createdAt, lang)} ·
+                ${admDurationText(admSessionMs(s), a.rep)} ·
+                ${admSessionStatus(s, a.rep)}</span>` : "";
+            })()}
           </div>
           <div className="adm-row-actions">
             <select className="adm-role-select" value=${u.role} aria-label=${a.fRole}
@@ -2174,7 +2699,8 @@ function AdmDatabaseCard({ A }) {
   };
   const tables = ["admin_users", "categories", "products", "product_images",
     "product_specs", "product_finishes", "product_variants", "customers",
-    "orders", "order_items", "site_settings", "serials", "trash_items"];
+    "orders", "order_items", "site_settings", "serials", "trash_items",
+    "admin_login_logs"];
   const check = async () => {
     setChecking(true); setStatus("");
     try {
@@ -2331,8 +2857,9 @@ function AdmSettings({ A }) {
    category add/edit are separate pages with their own address
    (#admin/products/new, #admin/products/edit/<id>,
    #admin/categories/new, …) so Back returns to the list. */
-const ADM_SECTIONS = ["dashboard", "orders", "products", "categories",
-                      "sale", "site", "users", "adminUsers", "trash", "settings"];
+const ADM_SECTIONS = ["dashboard", "orders", "reports", "products",
+                      "categories", "sale", "site", "users", "adminUsers",
+                      "trash", "settings"];
 function admRouteFromHash() {
   const hash = window.location.hash || "";
   const m = hash.match(/^#admin\/(products|categories)\/(new|edit\/(.+))$/);
@@ -2356,6 +2883,7 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
                       refreshAdminData, onExit }) {
   const a = ADM_STR[lang];
   const [authed, setAuthed] = useState(() => adminLoggedIn());
+  const [idleNotice, setIdleNotice] = useState(false);
   const [route, setRoute] = useState(() => admRouteFromHash());
   const [drawer, setDrawer] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
@@ -2416,14 +2944,67 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
   const logout = async () => {
     await setAdminSession(false);
     setDrawer(false);
+    setIdleNotice(false);
     setAuthed(false);
     if (onAdminAuthChange) onAdminAuthChange();
   };
+  /* Idle auto-logout: 15 minutes with no activity (mouse, keys,
+     touch, scroll) ends the session — with a warning toast one
+     minute before. While the admin IS active, a heartbeat about
+     once a minute keeps the login-history row's last-activity
+     (and the server-side idle check in api.php) truthful, so
+     session durations in the Admin login report are real. */
+  useEffect(() => {
+    if (!authed) return;
+    const IDLE_MS = 15 * 60 * 1000;
+    let lastActivity = Date.now();
+    let lastBeat = 0;
+    let warned = false;
+    let gone = false;
+    const mark = () => { lastActivity = Date.now(); warned = false; };
+    const events = ["pointerdown", "keydown", "touchstart", "wheel", "mousemove"];
+    events.forEach(ev =>
+      window.addEventListener(ev, mark, { passive: true }));
+    const idleLogout = async () => {
+      if (gone) return;
+      gone = true;
+      await setAdminSession(false, null, "idle");
+      setDrawer(false);
+      setIdleNotice(true);
+      setAuthed(false);
+      if (onAdminAuthChange) onAdminAuthChange();
+    };
+    const id = setInterval(() => {
+      const now = Date.now();
+      const idleFor = now - lastActivity;
+      if (idleFor >= IDLE_MS) { idleLogout(); return; }
+      if (idleFor >= IDLE_MS - 60000 && !warned) {
+        warned = true;
+        toast(a.idleWarn);
+      }
+      if (now - lastActivity < 70000 && now - lastBeat >= 55000) {
+        lastBeat = now;
+        if (smIsLive()) {
+          smFetch("admin_heartbeat", { body: {} }).catch(e => {
+            /* Server session already expired (idle) — follow it. */
+            if (e && e.status === 401) idleLogout();
+          });
+        } else {
+          touchDemoAdminLogin();
+        }
+      }
+    }, 15000);
+    return () => {
+      clearInterval(id);
+      events.forEach(ev => window.removeEventListener(ev, mark));
+    };
+  }, [authed, lang]);
 
   if (!authed) return html`
     <${AdminLogin} a=${a} lang=${lang} setLang=${setLang} theme=${theme}
-      toggleTheme=${toggleTheme}
-      onLogin=${() => { setAuthed(true); if (onAdminAuthChange) onAdminAuthChange(); }}
+      toggleTheme=${toggleTheme} idleNotice=${idleNotice}
+      onLogin=${() => { setIdleNotice(false); setAuthed(true);
+                        if (onAdminAuthChange) onAdminAuthChange(); }}
       onExit=${onExit} />`;
 
   const navBtn = key => html`
@@ -2491,6 +3072,7 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
 
       ${section === "dashboard" && html`<${AdmDashboard} A=${A} />`}
       ${section === "orders" && html`<${AdmOrders} A=${A} />`}
+      ${section === "reports" && html`<${AdmReports} A=${A} />`}
       ${section === "products" && html`
         <${AdmProducts} A=${A} onAdd=${() => openProduct("new")}
           onEdit=${id => openProduct(id)} />`}

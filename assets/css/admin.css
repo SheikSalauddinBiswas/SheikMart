@@ -131,7 +131,16 @@
   .field select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:14px;
     padding:13px 14px;color:var(--ink);font-size:15px;font-family:inherit;min-height:50px}
   .field select:focus{border-color:var(--accent);outline:none}
-  .field input[type="datetime-local"]{color-scheme:inherit}
+  .field input[type="datetime-local"],.field input[type="date"]{color-scheme:inherit}
+  /* ---------- reports ---------- */
+  .adm-report-range .adm-filters{margin:0 0 14px}
+  .adm-report-range .adm-field-grid{margin-bottom:2px}
+  .adm-report-stats{display:flex;gap:26px;flex-wrap:wrap;margin:2px 0 18px}
+  .adm-report-stats b{display:block;font-size:21px;letter-spacing:-.01em;line-height:1.15}
+  .adm-report-stats span{color:var(--muted);font-size:12.5px;line-height:1.5;display:block;margin-top:3px}
+  .adm-report-sessions{margin-top:18px}
+  .adm-report-sessions h4{margin:0 0 4px;font-size:14.5px}
+  .adm-dim{color:var(--faint);font-weight:600}
   .adm-toggle-row{display:flex;align-items:center;gap:14px;padding:14px 0}
   .adm-toggle-row .grow{flex:1;min-width:0}
   .adm-toggle-row b{display:block;font-size:15px}
@@ -584,7 +593,8 @@
   @keyframes adm-ic-flip2{0%{transform:perspective(300px) rotateY(0) scale(1)}
     45%{transform:perspective(300px) rotateY(200deg) scale(1.16)}
     100%{transform:perspective(300px) rotateY(360deg) scale(1)}}
-  .adm-shell .ic-anim .adm-ic-upload,.adm-shell .ic-anim .adm-ic-image{
+  .adm-shell .ic-anim .adm-ic-upload,.adm-shell .ic-anim .adm-ic-image,
+  .adm-shell .ic-anim .adm-ic-reports,.adm-shell .ic-anim .adm-ic-download{
     animation:adm-ic-rise 2s cubic-bezier(.22,1,.36,1)}
   @keyframes adm-ic-rise{0%{transform:none}
     24%{transform:translateY(-6px) scale(1.14) rotate(-4deg)}

@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="bn">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="color-scheme" content="light dark" />
-<meta name="description" content="SheikMart — Chattogram's minimal atelier for a small number of premium, authentic gadgets. No phones, ever." />
+<meta name="color-scheme" content="light" />
+<meta name="description" content="SheikMart — চট্টগ্রামের প্রিমিয়াম, অথেনটিক গ্যাজেটের ছোট্ট সংগ্রহ। মোবাইল ফোন কখনোই নয়।" />
 <link rel="icon" type="image/png" href="assets/img/favicon.png" />
 <link rel="apple-touch-icon" href="assets/img/favicon.png" />
-<title>SheikMart — Fewer Gadgets. Finer Ones.</title>
+<title>SheikMart — কম গ্যাজেট। সেরা মান।</title>
 <!--
   SheikMart file structure (development layout):
     index.html                      this shell only
@@ -41,10 +41,13 @@
     assets/js/components/account.js     account + dashboard
     assets/js/components/checkout.js    bag + checkout / payment
     assets/js/components/admin.js       admin panel (login, dashboard, orders,
-                                        products + categories (own add/edit
-                                        pages, photo upload + compression),
-                                        sale, site edit, users, admin users,
-                                        settings + database)
+                                        reports (Excel: sales / product /
+                                        user / admin-login), products +
+                                        categories (own add/edit pages,
+                                        photo upload + compression), sale,
+                                        site edit, users, admin users,
+                                        trash, settings + database;
+                                        15-min idle auto-logout)
     assets/js/app.js                app state + render
     assets/js/vendor/               react, react-dom, htm (production builds)
     assets/img/products/            product photos (webp)
@@ -53,8 +56,8 @@
     assets/backend/sheikmart_database.sql  MySQL database (import in phpMyAdmin)
     assets/backend/config.php           DB name / user / password (server only)
     assets/backend/api.php              PHP API (products, categories, site
-                                        edit, admin users, orders, compressed
-                                        photo upload)
+                                        edit, admin users + login history,
+                                        orders, compressed photo upload)
     assets/backend/README.md            database setup guide (বাংলা + English)
     assets/backend/uploads/products/    compressed product photos (server)
   CSS/JS load order matters (later sheets override earlier ones);
@@ -66,10 +69,11 @@
   that changes CSS/JS.
 -->
 <script>
-/* Set the theme before first paint so the page (and the logo, which
-   follows data-theme) never flashes the wrong mode. */
-document.documentElement.dataset.theme =
-  window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+/* Default view is light mode + বাংলা for every visitor (the
+   navbar buttons switch to dark / English for the visit). Set
+   light before first paint so the page — and the logo, which
+   follows data-theme — never flashes dark first. */
+document.documentElement.dataset.theme = "light";
 /* Admin panel route: sheikmart.cu.ma/admin serves this same page
    (see .htaccess). Point relative asset URLs at the site root so
    CSS / JS / images still load from under /admin. */
@@ -91,9 +95,9 @@ document.documentElement.dataset.theme =
 <link rel="stylesheet" href="assets/css/sale.css?v=20261216a" />
 <link rel="stylesheet" href="assets/css/sections.css?v=20261216a" />
 <link rel="stylesheet" href="assets/css/overlays.css?v=20261216e" />
-<link rel="stylesheet" href="assets/css/effects.css?v=20261216a" />
+<link rel="stylesheet" href="assets/css/effects.css?v=20261217b" />
 <link rel="stylesheet" href="assets/css/account.css?v=20261216a" />
-<link rel="stylesheet" href="assets/css/admin.css?v=20261216e" />
+<link rel="stylesheet" href="assets/css/admin.css?v=20261217a" />
 <link rel="stylesheet" href="assets/css/responsive.css?v=20261216e" />
 <link rel="preload" as="image" href="assets/img/products/drone.webp" fetchpriority="high" />
 </head>
@@ -105,8 +109,8 @@ document.documentElement.dataset.theme =
 <script src="assets/js/vendor/htm.umd.js?v=20261216a"></script>
 <script src="assets/js/data/catalog.js?v=20261216e"></script>
 <script src="assets/js/data/strings.js?v=20261216a"></script>
-<script src="assets/js/data/store.js?v=20261216e"></script>
-<script src="assets/js/data/api.js?v=20261216e"></script>
+<script src="assets/js/data/store.js?v=20261217a"></script>
+<script src="assets/js/data/api.js?v=20261217a"></script>
 <script src="assets/js/components/brand.js?v=20261216a"></script>
 <script src="assets/js/components/hero.js?v=20261216e"></script>
 <script src="assets/js/components/collection.js?v=20261216e"></script>
@@ -115,7 +119,7 @@ document.documentElement.dataset.theme =
 <script src="assets/js/components/overlays.js?v=20261216e"></script>
 <script src="assets/js/components/account.js?v=20261216a"></script>
 <script src="assets/js/components/checkout.js?v=20261216a"></script>
-<script src="assets/js/components/admin.js?v=20261216e"></script>
-<script src="assets/js/app.js?v=20261216c"></script>
+<script src="assets/js/components/admin.js?v=20261217a"></script>
+<script src="assets/js/app.js?v=20261217a"></script>
 </body>
 </html>

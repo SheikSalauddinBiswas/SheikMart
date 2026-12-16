@@ -448,8 +448,8 @@ async function smAdminLogin(username, password) {
   return data.user;
 }
 
-async function smAdminLogout() {
-  try { await smFetch("logout", { body: {} }); } catch (e) {}
+async function smAdminLogout(reason) {
+  try { await smFetch("logout", { body: { reason: reason || "manual" } }); } catch (e) {}
   SM_API.adminUser = null;
   SM_API.csrf = "";
 }
@@ -468,6 +468,23 @@ async function smListAdminUsers() {
     createdAt: String(row.created_at || "").replace(" ", "T"),
     lastLoginAt: row.last_login_at
       ? String(row.last_login_at).replace(" ", "T") : null
+  }));
+}
+
+/* Admin login history for Admin → Reports (super/admin only on
+   the server): who logged in, when, from which IP/device, when
+   they were last active and when/how the session ended — so each
+   session's duration can be shown and exported. */
+async function smAdminLoginLogs() {
+  const data = await smFetch("admin_login_logs");
+  const stamp = v => v ? String(v).replace(" ", "T") : null;
+  return (data.login_logs || []).map(row => ({
+    name: row.admin_name, username: row.username, role: row.role,
+    ip: row.ip_address || "", device: row.user_agent || "",
+    createdAt: stamp(row.created_at),
+    lastActivityAt: stamp(row.last_activity_at),
+    logoutAt: stamp(row.logout_at),
+    logoutReason: row.logout_reason || null
   }));
 }
 

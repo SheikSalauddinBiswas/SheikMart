@@ -2,9 +2,12 @@
 /* SheikMart — app shell + state (assets/js/app.js) */
 /* ---------------- app ---------------- */
 function App() {
-  const [lang, setLang] = useState("en");
-  const [theme, setTheme] = useState(() =>
-    window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  /* Default view for every visitor: light mode + বাংলা. The
+     navbar buttons switch to dark mode / English for the visit;
+     nothing is remembered, so the next open starts light + বাংলা
+     again, exactly as the owner asked. */
+  const [lang, setLang] = useState("bn");
+  const [theme, setTheme] = useState("light");
   const [cat, setCat] = useState("all");
   const [bag, setBag] = useState([]);
   const [viewing, setViewing] = useState(null);

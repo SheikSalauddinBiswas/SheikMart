@@ -19,8 +19,16 @@
  *                                       even if admin_users later empties;
  *                                       no default password ships)
  *   POST api.php?action=login           admin login {username,password}
- *   POST api.php?action=logout
+ *   POST api.php?action=logout          {reason: manual|idle}
+ *   POST api.php?action=admin_heartbeat panel activity ping (keeps
+ *                                       the login-history session alive)
  *   GET  api.php?action=me              current admin + CSRF token
+ *   GET  api.php?action=admin_login_logs login history (super/admin):
+ *                                       who, when, IP/device, last
+ *                                       activity, logout + duration.
+ *                                       Admin sessions also expire
+ *                                       after 15 minutes with no
+ *                                       activity (auto logout).
  *   GET  api.php?action=admin_products  all products incl. hidden
  *   POST api.php?action=product_save    create / update a product
  *   POST api.php?action=product_delete  {id}
@@ -220,11 +228,108 @@ function currentAdmin(PDO $pdo): ?array {
     $user = $stmt->fetch();
     return ($user && (int)$user['is_active'] === 1) ? $user : null;
 }
+/* Admin sessions end by themselves after 15 minutes with no
+   activity in the panel (the panel also logs itself out and says
+   so; this server check is the guarantee behind it). */
+define('ADMIN_IDLE_SECONDS', 15 * 60);
+/* Login history: one row per admin login — who, when, from which
+   IP/device, when they were last active, and when/how the session
+   ended — so the owner can see each session's duration in
+   Admin → Reports → Admin login report. Created on the fly, so an
+   already-imported database needs no re-import. */
+function ensureAdminLoginLogTable(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS admin_login_logs (
+           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+           admin_user_id BIGINT UNSIGNED NULL,
+           admin_name VARCHAR(120) NOT NULL,
+           username VARCHAR(60) NOT NULL,
+           role VARCHAR(20) NOT NULL DEFAULT \'admin\',
+           ip_address VARCHAR(45) NULL,
+           user_agent VARCHAR(255) NULL,
+           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+           last_activity_at DATETIME NULL,
+           logout_at DATETIME NULL,
+           logout_reason VARCHAR(20) NULL,
+           PRIMARY KEY (id),
+           KEY idx_admin_login_created (created_at),
+           KEY idx_admin_login_user (username)
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+           COLLATE=utf8mb4_unicode_ci');
+}
+function recordAdminLogin(PDO $pdo, array $user): ?int {
+    try {
+        ensureAdminLoginLogTable($pdo);
+        $pdo->prepare(
+            'INSERT INTO admin_login_logs
+               (admin_user_id, admin_name, username, role,
+                ip_address, user_agent, last_activity_at)
+             VALUES (?, ?, ?, ?, ?, ?, NOW())')
+            ->execute([
+                isset($user['id']) ? (int)$user['id'] : null,
+                mb_substr((string)($user['name'] ?? ''), 0, 120),
+                mb_substr((string)($user['username'] ?? ''), 0, 60),
+                mb_substr((string)($user['role'] ?? 'admin'), 0, 20),
+                mb_substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45),
+                mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255),
+            ]);
+        return (int)$pdo->lastInsertId();
+    } catch (Throwable $e) {
+        return null; /* history must never block a login */
+    }
+}
+function touchAdminLoginLog(PDO $pdo): void {
+    if (empty($_SESSION['admin_login_log_id'])) return;
+    try {
+        ensureAdminLoginLogTable($pdo);
+        $pdo->prepare(
+            'UPDATE admin_login_logs SET last_activity_at = NOW()
+             WHERE id = ? AND logout_at IS NULL')
+            ->execute([(int)$_SESSION['admin_login_log_id']]);
+    } catch (Throwable $e) { /* never block the panel */ }
+}
+/* reason "manual" = Log out button (ends now); "idle" = 15 minutes
+   without activity (ends at the last activity, so the idle
+   quarter-hour is not counted as time in the panel). */
+function closeAdminLoginLog(PDO $pdo, string $reason): void {
+    if (empty($_SESSION['admin_login_log_id'])) return;
+    try {
+        ensureAdminLoginLogTable($pdo);
+        $pdo->prepare(
+            'UPDATE admin_login_logs
+             SET logout_at = CASE WHEN ? = \'idle\'
+                     THEN COALESCE(last_activity_at, created_at)
+                     ELSE NOW() END,
+                 logout_reason = ?
+             WHERE id = ? AND logout_at IS NULL')
+            ->execute([$reason, $reason,
+                       (int)$_SESSION['admin_login_log_id']]);
+    } catch (Throwable $e) { /* never block logout */ }
+}
 function requireAdmin(PDO $pdo, array $roles = ['super', 'admin', 'editor']): array {
+    if (!empty($_SESSION['admin_id'])
+        && isset($_SESSION['admin_last_activity'])
+        && time() - (int)$_SESSION['admin_last_activity'] > ADMIN_IDLE_SECONDS) {
+        closeAdminLoginLog($pdo, 'idle');
+        $_SESSION = [];
+        session_destroy();
+        fail('Session expired after 15 minutes without activity. Please log in again.', 401);
+    }
     $user = currentAdmin($pdo);
     if (!$user) fail('Please log in first.', 401);
     if (!in_array($user['role'], $roles, true)) {
         fail('Your role cannot do this.', 403);
+    }
+    $_SESSION['admin_last_activity'] = time();
+    /* Keep the login-history row's last-activity fresh (throttled;
+       the panel pings admin_heartbeat only while truly active). */
+    if (empty($_SESSION['admin_log_touched'])
+        || time() - (int)$_SESSION['admin_log_touched'] >= 30) {
+        $_SESSION['admin_log_touched'] = time();
+        touchAdminLoginLog($pdo);
     }
     return $user;
 }
@@ -957,6 +1062,11 @@ if ($action === 'setup' && $method === 'POST') {
     session_regenerate_id(true);
     $_SESSION['admin_id'] = $newAdminId;
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    $_SESSION['admin_login_log_id'] = recordAdminLogin($pdo, [
+        'id' => $newAdminId, 'name' => $name,
+        'username' => $username, 'role' => 'super',
+    ]);
+    $_SESSION['admin_last_activity'] = time();
     respond(['ok' => true, 'csrf' => $_SESSION['csrf'], 'user' => [
         'id' => $_SESSION['admin_id'], 'name' => $name,
         'username' => $username, 'role' => 'super',
@@ -976,14 +1086,28 @@ if ($action === 'login' && $method === 'POST') {
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
     $pdo->prepare('UPDATE admin_users SET last_login_at = NOW() WHERE id = ?')
         ->execute([$user['id']]);
+    $_SESSION['admin_login_log_id'] = recordAdminLogin($pdo, $user);
+    $_SESSION['admin_last_activity'] = time();
     respond(['ok' => true, 'csrf' => $_SESSION['csrf'], 'user' => [
         'id' => (int)$user['id'], 'name' => $user['name'],
         'username' => $user['username'], 'role' => $user['role'],
     ]]);
 }
 if ($action === 'logout' && $method === 'POST') {
+    $d = body();
+    closeAdminLoginLog($pdo,
+        (($d['reason'] ?? '') === 'idle') ? 'idle' : 'manual');
     $_SESSION = [];
     session_destroy();
+    respond(['ok' => true]);
+}
+/* The panel pings this about once a minute ONLY while the admin
+   is actually active (mouse / keys / touch / scroll), so
+   last_activity_at — and the 15-minute idle auto-logout — track
+   real activity, not just an open tab. */
+if ($action === 'admin_heartbeat' && $method === 'POST') {
+    requireAdmin($pdo);
+    requireCsrf();
     respond(['ok' => true]);
 }
 if ($action === 'me') {
@@ -1186,6 +1310,15 @@ if ($action === 'admin_users') {
         'SELECT id, name, username, role, is_active, last_login_at, created_at
          FROM admin_users ORDER BY id')->fetchAll();
     respond(['ok' => true, 'admin_users' => $rows]);
+}
+if ($action === 'admin_login_logs') {
+    requireAdmin($pdo, ['super', 'admin']);
+    ensureAdminLoginLogTable($pdo);
+    $rows = $pdo->query(
+        'SELECT admin_name, username, role, ip_address, user_agent,
+                created_at, last_activity_at, logout_at, logout_reason
+         FROM admin_login_logs ORDER BY id DESC LIMIT 1000')->fetchAll();
+    respond(['ok' => true, 'login_logs' => $rows]);
 }
 if ($action === 'admin_user_save' && $method === 'POST') {
     $me = requireAdmin($pdo, ['super', 'admin']);
