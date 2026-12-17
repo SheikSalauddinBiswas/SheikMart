@@ -2043,6 +2043,7 @@ const SITE_FIELD_GROUPS = [
     ["brandB", "Shop name — highlighted part", "input"],
     ["top", "Top bar — left", "input"],
     ["topR", "Top bar — right", "input"],
+    ["navProducts", "Navbar — Products link", "input"],
     ["navSale", "Navbar — Sale link", "input"],
     ["bag", "Navbar — Bag button", "input"],
     ["search", "Search label", "input"],
@@ -2072,6 +2073,11 @@ const SITE_FIELD_GROUPS = [
     ["colH1", "Collection heading", "input"],
     ["colH2", "Collection heading — highlighted", "input"],
     ["colSub", "Collection paragraph", "textarea"],
+    ["more", "Category — More link", "input"],
+    ["moreCategories", "More categories button", "input"],
+    ["productsH1", "Products page heading", "input"],
+    ["productsH2", "Products page heading — highlighted", "input"],
+    ["productsSub", "Products page paragraph", "textarea"],
     ["noResults", "Empty category text", "input"]
   ], allCatLabel: true },
   { tab: "authenticity", fields: [

@@ -13,10 +13,12 @@
     index.html                      this shell only
     assets/css/base.css             theme vars, reset, nav, theme button
     assets/css/hero.css             hero + 3D orbit stage + marquee
-    assets/css/collection.css       section heads, filters, product cards
+    assets/css/collection.css       section heads, category rows,
+                                    products toolbar, product cards
     assets/css/sale.css             sale page (#sale) + sale prices
     assets/css/sections.css         authenticity, services, footer
-    assets/css/overlays.css         product modal, bag drawer, search, toast
+    assets/css/overlays.css         product modal (fixed photo, details
+                                    scroll), bag drawer, search, toast
     assets/css/effects.css          reveal, badge aura, depth, logo, watermark
     assets/css/account.css          account button, checkout, dashboard
     assets/css/admin.css            admin panel (/admin — no storefront button)
@@ -34,7 +36,10 @@
                                     browser-only demo runs
     assets/js/components/brand.js   badge, logo, ProductImage, Nav
     assets/js/components/hero.js    hero orbit stage + marquee
-    assets/js/components/collection.js  product cards + grid
+    assets/js/components/collection.js  product cards, home category rows
+                                    (2 per category + More), Products
+                                    page (#products, sort + filters),
+                                    category pages (#category/<id>)
     assets/js/components/sale.js        sale page (#sale, separate page)
     assets/js/components/sections.js    authenticity, services, footer
     assets/js/components/overlays.js    product modal + search
@@ -89,16 +94,16 @@ document.documentElement.dataset.theme = "light";
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@1,6..72,500&family=IBM+Plex+Mono:wght@400;500&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="assets/css/base.css?v=20261216a" />
+<link rel="stylesheet" href="assets/css/base.css?v=20261218a" />
 <link rel="stylesheet" href="assets/css/hero.css?v=20261216e" />
-<link rel="stylesheet" href="assets/css/collection.css?v=20261216a" />
+<link rel="stylesheet" href="assets/css/collection.css?v=20261218a" />
 <link rel="stylesheet" href="assets/css/sale.css?v=20261216a" />
 <link rel="stylesheet" href="assets/css/sections.css?v=20261216a" />
-<link rel="stylesheet" href="assets/css/overlays.css?v=20261216e" />
+<link rel="stylesheet" href="assets/css/overlays.css?v=20261218a" />
 <link rel="stylesheet" href="assets/css/effects.css?v=20261217b" />
 <link rel="stylesheet" href="assets/css/account.css?v=20261216a" />
 <link rel="stylesheet" href="assets/css/admin.css?v=20261217a" />
-<link rel="stylesheet" href="assets/css/responsive.css?v=20261216e" />
+<link rel="stylesheet" href="assets/css/responsive.css?v=20261218a" />
 <link rel="preload" as="image" href="assets/img/products/drone.webp" fetchpriority="high" />
 </head>
 <body>
@@ -108,18 +113,18 @@ document.documentElement.dataset.theme = "light";
 <script src="assets/js/vendor/react-dom.min.js?v=20261216a"></script>
 <script src="assets/js/vendor/htm.umd.js?v=20261216a"></script>
 <script src="assets/js/data/catalog.js?v=20261216e"></script>
-<script src="assets/js/data/strings.js?v=20261216a"></script>
+<script src="assets/js/data/strings.js?v=20261218a"></script>
 <script src="assets/js/data/store.js?v=20261217a"></script>
 <script src="assets/js/data/api.js?v=20261217a"></script>
-<script src="assets/js/components/brand.js?v=20261216a"></script>
+<script src="assets/js/components/brand.js?v=20261218a"></script>
 <script src="assets/js/components/hero.js?v=20261216e"></script>
-<script src="assets/js/components/collection.js?v=20261216e"></script>
-<script src="assets/js/components/sale.js?v=20261216e"></script>
-<script src="assets/js/components/sections.js?v=20261216a"></script>
-<script src="assets/js/components/overlays.js?v=20261216e"></script>
+<script src="assets/js/components/collection.js?v=20261218a"></script>
+<script src="assets/js/components/sale.js?v=20261218a"></script>
+<script src="assets/js/components/sections.js?v=20261218a"></script>
+<script src="assets/js/components/overlays.js?v=20261218a"></script>
 <script src="assets/js/components/account.js?v=20261216a"></script>
 <script src="assets/js/components/checkout.js?v=20261216a"></script>
-<script src="assets/js/components/admin.js?v=20261217a"></script>
-<script src="assets/js/app.js?v=20261217a"></script>
+<script src="assets/js/components/admin.js?v=20261218a"></script>
+<script src="assets/js/app.js?v=20261218a"></script>
 </body>
 </html>

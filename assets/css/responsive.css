@@ -1,18 +1,26 @@
 /* SheikMart — responsive breakpoints, reduced motion, perf pauses.
    Loaded last so breakpoints win. */
   @media(max-width:960px){
+    .cat-grid{grid-template-columns:1fr}
     .hero-grid{grid-template-columns:1fr}
     .stage-plinth{aspect-ratio:4/3.7}
     .chip.spec{right:-2%}.chip.stock{left:-2%}
     .auth-grid{grid-template-columns:1fr}
     .services{grid-template-columns:1fr 1fr}
     .service{border-right:0;margin-right:0;padding-right:18px}
-    .nav-links{display:none}
-    /* links hidden: the icon row must still hug the right edge.
-       (.nav .nav-actions outranks base.css's
-       .nav-links + .nav-actions{margin-left:0}, which otherwise
-       left every icon clustered next to the logo on the left.) */
+    /* Menu links (Products first) drop to their own row under the
+       logo + icons, so the Products page is reachable on phones
+       too. Row one keeps the old arrangement: logo left, icons
+       right, clear gap in the middle. (.nav .nav-actions outranks
+       base.css's .nav-links + .nav-actions{margin-left:0}, which
+       otherwise left every icon clustered next to the logo.) */
+    html{scroll-padding-top:122px}
+    .nav .wrap{flex-wrap:wrap;column-gap:16px;height:auto}
+    .nav .brand{padding:13px 0 11px}
     .nav .nav-actions{margin-left:auto}
+    .nav-links{order:3;flex-basis:100%;margin-left:0;gap:8px 22px;flex-wrap:wrap;
+      padding:0 0 10px}
+    .nav-links a{font-size:13.5px;padding:6px 2px}
   }
   @media(max-width:680px){
     .grid{grid-template-columns:1fr}
@@ -21,8 +29,12 @@
     .sale-cta{display:none}
     .hero-stats div{padding-right:16px;margin-right:16px}
     .hero-stats b{font-size:21px}
-    .modal-box{grid-template-columns:1fr}
-    .modal-img{min-height:210px;aspect-ratio:4/2.7}
+    /* details window on phones: photo fixed on top, only the
+       details underneath scroll */
+    .modal{padding:12px}
+    .modal-box{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);
+      height:min(94dvh,880px)}
+    .modal-img{height:clamp(200px,32dvh,290px);min-height:0}
     .modal-img img.prod{position:absolute}
     .checker-row{flex-direction:column}
     .checker-row .btn-primary{width:100%}
@@ -61,8 +73,10 @@
     /* navbar: ONLY the SheikMart logo on the left, every icon
        grouped on the right, clear gap in the middle — login is
        icon-only, the bag becomes a cart icon with its count */
-    .nav .wrap{gap:8px;height:60px;padding-left:14px;padding-right:14px;
+    .nav .wrap{gap:8px;height:auto;padding-left:14px;padding-right:14px;
       justify-content:space-between}
+    .nav .brand{padding:11px 0 9px}
+    .nav-links{gap:6px 18px;padding-bottom:9px}
     .brand{font-size:13.5px;letter-spacing:-.01em;gap:5px;flex:none;margin-right:auto}
     .brand-mark{height:28px}
     .foot-logo{height:122px}
@@ -83,7 +97,26 @@
     .deco-ring{width:210px;height:210px}
     .checker-seal{width:42px;height:42px;font-size:17px;top:16px;right:16px}
     .service{padding:22px 20px}
-
+    /* home category rows: one compact card per line, eye + cart
+       icons instead of words so price and actions both fit */
+    .cat-grid{grid-template-columns:1fr}
+    .mini-card{gap:14px;padding:12px}
+    .mini-thumb{width:112px}
+    .mini-line{-webkit-line-clamp:2;font-size:12.5px}
+    .mini-foot{gap:8px;padding-top:10px}
+    .mini-foot .card-price{font-size:14px}
+    .mini-actions{gap:8px}
+    .mini-btn .btn-label{display:none}
+    .mini-btn .btn-ic{display:block}
+    .mini-btn{width:44px;height:44px;padding:0;border-radius:50%;
+      display:grid;place-items:center;flex:none}
+    /* products toolbar stacks: search, sort, then filters wrap */
+    .shop-search{flex-basis:100%}
+    .shop-sort{flex:1}
+    .shop-sort select{width:100%}
+    .shop-filters .shop-field{flex:1;min-width:min(160px,100%)}
+    .shop-filters .shop-field select{width:100%}
+    .price-range input{flex:1;width:auto;min-width:0}
   }
   @media(prefers-reduced-motion:reduce){
     *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}

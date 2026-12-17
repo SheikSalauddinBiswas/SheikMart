@@ -69,7 +69,7 @@ function Services({ t }) {
   </div></section>`;
 }
 
-function Footer({ t, user, onAccount, onHome, onSale, onSection }) {
+function Footer({ t, user, onAccount, onHome, onSale, onSection, onProducts }) {
   return html`
   <footer><div className="wrap">
     <${LogoHome} t=${t} onHome=${onHome} className="foot-home">
@@ -81,6 +81,7 @@ function Footer({ t, user, onAccount, onHome, onSale, onSection }) {
       <div><b>${t.footVisit}</b><span style=${{ whiteSpace: "pre-line" }}>${t.footAddr}</span></div>
       <div><b>${t.footContact}</b>${t.footPhone}<br/>${t.footEmail}<br/>${t.footHours}</div>
       <div><b>${t.footLinks}</b>
+        <a href="#products" onClick=${onProducts}>${t.navProducts}</a>
         <a href="#collection" onClick=${e => onSection(e, "collection")}>${t.nav[0]}</a>
         ${saleIsLive() && html`<a className="foot-sale" href="#sale" onClick=${onSale}>${t.navSale}</a>`}
         <a href="#authenticity" onClick=${e => onSection(e, "authenticity")}>${t.nav[1]}</a>

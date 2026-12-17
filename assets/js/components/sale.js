@@ -8,7 +8,7 @@
    price. When no sale is running
    it shows an empty state instead of stale prices.
    PHP phase: SALE + salePrice arrive from GET /api/sale. */
-function SalePage({ t, lang, onAdd, onView, onHome, onSection }) {
+function SalePage({ t, lang, onAdd, onView, onHome, onProducts }) {
   const { live, countdown } = useSaleClock(t);
   const items = live ? visibleProducts().filter(p => salePriceOf(p)) : [];
   return html`
@@ -39,7 +39,7 @@ function SalePage({ t, lang, onAdd, onView, onHome, onSection }) {
               onAdd=${onAdd} onView=${onView} />`)}</div>`
         : html`<p className="empty">${t.saleEmpty}</p>`}
       <p className="sale-all">
-        <a href="#collection" onClick=${e => onSection(e, "collection")}>${t.saleAll}</a>
+        <a href="#products" onClick=${onProducts}>${t.saleAll}</a>
       </p>
     </div></section>
   </main>`;

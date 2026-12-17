@@ -8,16 +8,19 @@ function App() {
      again, exactly as the owner asked. */
   const [lang, setLang] = useState("bn");
   const [theme, setTheme] = useState("light");
-  const [cat, setCat] = useState("all");
   const [bag, setBag] = useState([]);
   const [viewing, setViewing] = useState(null);
   const [bagOpen, setBagOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState("");
-  /* ---- pages: "home", "sale" and "admin" are separate pages ----
-     The sale page lives at #sale (sale bar / nav / footer open it);
+  /* ---- pages: "home", "products", "category", "sale" and
+     "admin" are separate pages ----
+     The Products page lives at #products (navbar "Products" menu /
+     footer open it) and each category has its own page at
+     #category/<id> (a home-page category's "More" link opens it);
+     the sale page lives at #sale (sale bar / nav / footer open it);
      home sections keep their anchors (#collection …). Logo clicks
-     anywhere go home + top; section links clicked from the sale page
+     anywhere go home + top; section links clicked from another page
      come home first, then scroll. Back/forward work via hashchange.
      The ADMIN PANEL has no button anywhere on the storefront: it
      opens only when the address ends in /admin (sheikmart.cu.ma/admin
@@ -25,8 +28,16 @@ function App() {
   const isAdminRoute = () =>
     /\/admin\/?$/.test(window.location.pathname) ||
     window.location.hash === "#admin" || window.location.hash.indexOf("#admin/") === 0;
+  const categoryRouteId = () => {
+    const m = window.location.hash.match(/^#category\/(.+)$/);
+    return m ? decodeURIComponent(m[1]) : null;
+  };
   const [page, setPage] = useState(() =>
-    isAdminRoute() ? "admin" : window.location.hash === "#sale" ? "sale" : "home");
+    isAdminRoute() ? "admin"
+    : window.location.hash === "#sale" ? "sale"
+    : window.location.hash === "#products" ? "products"
+    : categoryRouteId() ? "category" : "home");
+  const [catPageId, setCatPageId] = useState(() => categoryRouteId() || "");
   const pageRef = useRef(page);
   /* ---- account + order store ----
      Live mode (PHP/MySQL backend answers): accounts and orders live
@@ -97,6 +108,9 @@ function App() {
     if (meta) meta.setAttribute("content", theme);
   }, [theme]);
 
+  /* No dependency list on purpose: cards mount outside page
+     changes too ("More categories" unfolding, Products-page
+     filters), and every fresh .reveal must be observed. */
   useEffect(() => {
     const els = document.querySelectorAll(".reveal:not(.in)");
     if (!window.IntersectionObserver) { els.forEach(el => el.classList.add("in")); return; }
@@ -105,7 +119,7 @@ function App() {
     }), { threshold: 0.08, rootMargin: "0px 0px 10% 0px" });
     els.forEach(el => io.observe(el));
     return () => io.disconnect();
-  }, [cat, page, dataReady]);
+  });
 
   useEffect(() => {
     document.body.classList.toggle("bn", lang === "bn");
@@ -169,7 +183,7 @@ function App() {
     document.querySelectorAll(".badge,.marquee,.stage-wrap,.checker-seal")
       .forEach(el => io.observe(el));
     return () => io.disconnect();
-  }, [cat, page, dataReady]);
+  }, [page, dataReady]);
 
   const showToast = msg => { setToast(msg); setTimeout(() => setToast(""), 2600); };
 
@@ -205,7 +219,24 @@ function App() {
     setHash("#sale");
     scrollTop();
   };
-  /* Home-section link (nav, footer, "browse" buttons): from the sale
+  /* Navbar "Products" menu / footer: the Products page. */
+  const goProducts = e => {
+    if (e) e.preventDefault();
+    closeOverlays();
+    showPage("products");
+    setHash("#products");
+    scrollTop();
+  };
+  /* A home-page category's "More" link: that category's page. */
+  const goCategory = (e, id) => {
+    if (e) e.preventDefault();
+    closeOverlays();
+    setCatPageId(id);
+    showPage("category");
+    setHash("#category/" + encodeURIComponent(id));
+    scrollTop();
+  };
+  /* Home-section link (nav, footer, "browse" buttons): from another
      page it comes home first, then scrolls to the section. */
   const goSection = (e, id) => {
     if (e) e.preventDefault();
@@ -233,6 +264,12 @@ function App() {
         if (pageRef.current !== "admin") { closeOverlays(); showPage("admin"); window.scrollTo(0, 0); }
       } else if (hash === "#sale") {
         if (pageRef.current !== "sale") { closeOverlays(); showPage("sale"); scrollTop(); }
+      } else if (hash === "#products") {
+        if (pageRef.current !== "products") { closeOverlays(); showPage("products"); scrollTop(); }
+      } else if (categoryRouteId()) {
+        const id = categoryRouteId();
+        setCatPageId(id);
+        if (pageRef.current !== "category") { closeOverlays(); showPage("category"); scrollTop(); }
       } else if (pageRef.current !== "home") {
         closeOverlays();
         showPage("home");
@@ -255,8 +292,10 @@ function App() {
     const shop = STR[lang].brandA + STR[lang].brandB;
     document.title = page === "admin" ? "Admin — " + shop
       : page === "sale" ? SALE.label[lang] + " — " + shop
+      : page === "products" ? STR[lang].navProducts + " — " + shop
+      : page === "category" ? catLabel(STR[lang], catPageId) + " — " + shop
       : shop + " — " + STR[lang].h1a + " " + STR[lang].h1b + " " + STR[lang].h1c + " " + STR[lang].h1d;
-  }, [page, lang]);
+  }, [page, lang, catPageId]);
 
   const addToBag = (p, opts) => {
     const o = opts || { finish: p.finishes[0][0], variant: p.variants[0][0], unit: p.price, qty: 1 };
@@ -458,32 +497,40 @@ function App() {
       bagCount=${bag.reduce((s, i) => s + i.qty, 0)}
       onBag=${() => setBagOpen(true)} onSearch=${() => setSearchOpen(true)}
       user=${user} onAccount=${() => setAccountOpen(true)}
-      page=${page} onHome=${goHome} onSale=${goSale} onSection=${goSection} />
+      page=${page} onHome=${goHome} onSale=${goSale} onSection=${goSection}
+      onProducts=${goProducts} />
     ${page === "sale"
       ? html`<${SalePage} t=${t} lang=${lang}
           onAdd=${p => addToBag(p)} onView=${setViewing}
-          onHome=${goHome} onSection=${goSection} />`
+          onHome=${goHome} onProducts=${goProducts} />`
+      : page === "products"
+      ? html`<${ProductsPage} t=${t} lang=${lang}
+          onAdd=${p => addToBag(p)} onView=${setViewing} onHome=${goHome} />`
+      : page === "category"
+      ? html`<${CategoryPage} key=${catPageId} t=${t} lang=${lang} catId=${catPageId}
+          onAdd=${p => addToBag(p)} onView=${setViewing} onProducts=${goProducts} />`
       : html`
     <${Hero} t=${t} lang=${lang}
       onAdd=${p => addToBag(p)} onView=${setViewing} />
     <${Marquee} t=${t} />
-    <${Collection} t=${t} lang=${lang} cat=${cat} setCat=${setCat}
-      onAdd=${p => addToBag(p)} onView=${setViewing} />
+    <${Collection} t=${t} lang=${lang}
+      onAdd=${p => addToBag(p)} onView=${setViewing} onCategory=${goCategory} />
     <${Authenticity} t=${t} onHome=${goHome} />
     <${Services} t=${t} />`}
     <${Footer} t=${t} user=${user} onAccount=${() => setAccountOpen(true)}
-      onHome=${goHome} onSale=${goSale} onSection=${goSection} />
+      onHome=${goHome} onSale=${goSale} onSection=${goSection}
+      onProducts=${goProducts} />
 
     ${viewing && html`<${ProductModal} key=${viewing.id} t=${t} lang=${lang} p=${viewing}
       onClose=${() => setViewing(null)} onAdd=${addToBag} />`}
     ${bagOpen && html`<${BagDrawer} t=${t} lang=${lang} user=${user} bag=${bag} setQty=${setItemQty} removeItem=${removeItem}
       onClose=${() => setBagOpen(false)} onPlaceOrder=${apiPlaceOrder} onHome=${goHome}
       onOpenDashboard=${() => { setBagOpen(false); setAccountOpen(true); }}
-      onBrowse=${() => goSection(null, "collection")} />`}
+      onBrowse=${() => goProducts(null)} />`}
     ${accountOpen && html`<${AccountOverlay} t=${t} lang=${lang} user=${user} orders=${myOrders}
       onClose=${() => setAccountOpen(false)} onHome=${goHome}
       onRegister=${apiRegister} onLogin=${apiLogin} onLogout=${apiLogout}
-      onBrowse=${() => goSection(null, "collection")} />`}
+      onBrowse=${() => goProducts(null)} />`}
     ${searchOpen && html`<${SearchOverlay} t=${t} onClose=${() => setSearchOpen(false)}
       onView=${p => { setSearchOpen(false); setViewing(p); }} />`}
     ${toast && html`<div className="toast" role="status"><i>✓</i> ${toast}</div>`}

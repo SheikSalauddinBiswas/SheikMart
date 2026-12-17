@@ -13,6 +13,7 @@ function ProductModal({ t, lang, p, onClose, onAdd }) {
     <div className="scrim" onClick=${onClose}></div>
     <div className="modal" role="dialog" aria-modal="true" aria-label=${p.name}>
       <div className="modal-box">
+        <button className="x-btn" onClick=${onClose} aria-label="Close">✕</button>
         <div className="modal-img" style=${{ background: p.bg }}>
           <${ProductImage} p=${shown} loading="eager" imgKey=${shown.img} />
           <span className="card-index has-aura" style=${{ "--badge-hue": p.hue }}><${Aura} /><span className="badge-text">${p.brand.toUpperCase()}</span></span>
@@ -25,8 +26,7 @@ function ProductModal({ t, lang, p, onClose, onAdd }) {
               </button>`)}
           </span>`}
         </div>
-        <div className="modal-body" style=${{ position: "relative" }}>
-          <button className="x-btn" onClick=${onClose} aria-label="Close">✕</button>
+        <div className="modal-body">
           <div className="modal-meta"><span className="mono card-cat">${catLabel(t, p.cat)}</span><${Badge} t=${t} p=${p} />
             ${p.priceKind === "sale" && html`<span className="mono sale-pill">${SALE.label[lang]}</span>`}</div>
           <h3>${p.name}</h3>

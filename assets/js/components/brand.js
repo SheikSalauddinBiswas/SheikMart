@@ -169,7 +169,7 @@ function SaleBar({ t, lang, onSale }) {
 }
 
 function Nav({ t, lang, setLang, theme, toggleTheme, bagCount, onBag, onSearch, user, onAccount,
-               page, onHome, onSale, onSection }) {
+               page, onHome, onSale, onSection, onProducts }) {
   const saleLive = saleIsLive();
   return html`
   <div>
@@ -182,6 +182,9 @@ function Nav({ t, lang, setLang, theme, toggleTheme, bagCount, onBag, onSearch, 
     <header className="nav"><div className="wrap">
       <a className="brand" href="#top" onClick=${onHome} aria-label=${t.homeLabel}><${LogoMark} /><span className="brand-word">${t.brandA}<b>${t.brandB}</b></span></a>
       <nav className="nav-links">
+        <a className=${page === "products" || page === "category" ? "on" : ""}
+          href="#products" onClick=${onProducts}
+          aria-current=${page === "products" ? "page" : null}>${t.navProducts}</a>
         <a href="#collection" onClick=${e => onSection(e, "collection")}>${t.nav[0]}</a>
         ${saleLive && html`<a className=${"nav-sale" + (page === "sale" ? " on" : "")}
           href="#sale" onClick=${onSale} aria-current=${page === "sale" ? "page" : null}>${t.navSale}</a>`}
