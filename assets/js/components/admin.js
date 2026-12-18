@@ -48,7 +48,7 @@ const ADM_STR = {
            users: "Everyone who created an account or ordered, by mobile number.",
            adminUsers: "Who can log in to this panel — add admin users with their own name and password.",
            trash: "Deleted items wait here for at most 1 day — restore them, or they are permanently deleted (photos too).",
-           settings: "Payment numbers, your login, the MySQL database and demo data.",
+           settings: "Payment numbers, your login and the MySQL database.",
            productEdit: "Fill in the details and upload the photo — it is compressed automatically.",
            categoryEdit: "Category name in English and বাংলা, order and visibility." },
     totalSales: "Total sales", todaySales: "Sales today", ordersWord: "Orders",
@@ -291,7 +291,7 @@ const ADM_STR = {
            users: "মোবাইল নম্বর অনুযায়ী অ্যাকাউন্ট খোলা বা অর্ডার করা সবাই।",
            adminUsers: "কারা এই প্যানেলে লগইন করতে পারবেন — নিজের নাম ও পাসওয়ার্ড দিয়ে অ্যাডমিন ইউজার যোগ করুন।",
            trash: "মুছে ফেলা জিনিস সর্বোচ্চ ১ দিন এখানে থাকে — ফিরিয়ে আনুন, নাহলে ছবিসহ permanently মুছে যাবে।",
-           settings: "পেমেন্ট নম্বর, আপনার লগইন, MySQL ডেটাবেস আর ডেমো ডেটা।",
+           settings: "পেমেন্ট নম্বর, আপনার লগইন আর MySQL ডেটাবেস।",
            productEdit: "বিবরণ দিন আর ছবি আপলোড করুন — ছবি নিজে থেকেই compress হয়ে ছোট হবে।",
            categoryEdit: "English ও বাংলায় ক্যাটাগরির নাম, ক্রম আর দৃশ্যমানতা।" },
     totalSales: "মোট সেলস", todaySales: "আজকের সেলস", ordersWord: "অর্ডার",
@@ -616,7 +616,7 @@ function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit, idl
       <p className="form-error" role="alert">${a.connProblem}</p>
       <button type="button" className="adm-btn" style=${{ width: "100%", marginBottom: "14px" }}
         onClick=${() => window.location.reload()}>${a.retryBtn}</button>`}
-      ${!smIsLive() && html`<p className="adm-demo-hint" style=${{ margin: "0 0 14px" }}>${a.demoLoginNote}</p>`}
+      ${smIsDemo() && html`<p className="adm-demo-hint" style=${{ margin: "0 0 14px" }}>${a.demoLoginNote}</p>`}
       <form onSubmit=${submit}>
         ${setup && html`
         <div className="field">
@@ -2839,7 +2839,7 @@ function AdmSettings({ A }) {
 
     <${AdmDatabaseCard} A=${A} />
 
-    ${smIsLive() ? html`
+    ${!smIsDemo() ? html`
     <p className="adm-note" style=${{ marginTop: "18px" }}>${a.dbLiveNote}</p>`
     : html`
     <section className="adm-card" style=${{ marginTop: "18px" }}>
@@ -2932,6 +2932,13 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
       window.removeEventListener("popstate", sync);
       window.removeEventListener("hashchange", sync);
     };
+  }, []);
+  /* Boot may finish after the panel opens (loading cap): pick up
+     a restored admin session, or the demo session, when it does. */
+  useEffect(() => {
+    const onBoot = () => { if (adminLoggedIn()) setAuthed(true); };
+    window.addEventListener("sm-boot-updated", onBoot);
+    return () => window.removeEventListener("sm-boot-updated", onBoot);
   }, []);
   /* A database save that failed must never look like it worked. */
   useEffect(() => {

@@ -91,6 +91,39 @@ const STR_DEFAULTS = { en: {}, bn: {} };
 function smLive() {
   return typeof SM_API !== "undefined" && SM_API.mode === "live";
 }
+/* The real shop domain. There the database is the ONLY source of
+   products, categories, sale, serials and payment numbers — the
+   sample/demo catalogue in catalog.js must never render there,
+   not even while the database is still loading or unreachable. */
+function smIsLiveHost() {
+  const host = String(window.location.hostname || "").toLowerCase();
+  return host === "sheikmart.cu.ma" || host.endsWith(".sheikmart.cu.ma");
+}
+/* Remove every trace of the sample/demo catalogue from the page
+   globals: no sample products or categories, no sample sale, no
+   sample serials, no placeholder payment numbers, no site texts
+   or logo an old browser copy saved. Runs before first paint on
+   the live domain, and again the moment any other host turns out
+   to have the real backend. The database state then fills these
+   in; until it arrives the shop honestly shows an empty
+   collection instead of the old demo. */
+function smPurgeSampleData() {
+  PRODUCTS.length = 0;
+  CATEGORIES.length = 0;
+  SALE.active = false;
+  SALE.offers = [];
+  SALE.endsAt = null;
+  Object.keys(SAMPLE_SERIALS).forEach(k => delete SAMPLE_SERIALS[k]);
+  Object.keys(PAYMENT_CONFIG).forEach(k => { PAYMENT_CONFIG[k].number = ""; });
+  SITE_ASSETS.logo = "";
+  SITE_ASSETS.logoFull = "";
+  ["en", "bn"].forEach(lang => {
+    Object.keys(STR_DEFAULTS[lang]).forEach(k => {
+      STR[lang][k] = JSON.parse(JSON.stringify(STR_DEFAULTS[lang][k]));
+    });
+  });
+  syncCats();
+}
 
 /* ---------------- admin panel ----------------
    The admin panel lives at /admin (or #admin) — deliberately no
@@ -125,11 +158,20 @@ function adminUsers() {
 }
 function hasAdminUsers() {
   if (smLive()) return !SM_API.setupRequired;
+  /* Boot still deciding live vs demo: show the normal login form,
+     never the first-run setup form and never a demo hint. */
+  if (typeof SM_API === "undefined" || SM_API.mode !== "demo") return true;
   return adminUsers().length > 0;
 }
 /* First-run setup: the owner creates their own super-admin login.
    No default username or password ships with the site. */
 async function createFirstAdmin(name, username, password) {
+  if (typeof SM_API !== "undefined" && SM_API.mode === "unknown") {
+    await smWaitBoot(6000);
+    if (SM_API.mode === "unknown") {
+      return { error: "সংযোগে সমস্যা — আবার চেষ্টা করুন। / Connection problem — try again." };
+    }
+  }
   if (smLive()) {
     try { await smAdminSetup(name, String(username || "").trim(), password); return { ok: true }; }
     catch (e) {
@@ -209,6 +251,9 @@ function closeDemoAdminLogin(reason) {
 }
 function currentAdmin() {
   if (smLive()) return smCurrentAdmin();
+  /* Never trust an old browser-saved admin session before boot
+     has confirmed this is really the demo preview. */
+  if (typeof SM_API === "undefined" || SM_API.mode !== "demo") return null;
   const sessionUser = loadDemo(ADMIN_KEYS.session, "");
   if (!sessionUser) return null;
   return adminUsers().find(u => u.user === sessionUser && u.active) || null;
@@ -225,6 +270,12 @@ function setAdminSession(on, username, reason) {
 /* {ok:true} on success (session started), {error} otherwise.
    Live mode checks the hashed password in the database. */
 async function adminLogin(username, password) {
+  if (typeof SM_API !== "undefined" && SM_API.mode === "unknown") {
+    await smWaitBoot(6000);
+    if (SM_API.mode === "unknown") {
+      return { error: "সংযোগে সমস্যা — আবার চেষ্টা করুন। / Connection problem — try again." };
+    }
+  }
   if (smLive()) {
     try { await smAdminLogin(String(username || "").trim(), password); return { ok: true }; }
     catch (e) { return { error: e.message }; }
@@ -304,6 +355,12 @@ const SITE_ASSETS = { logo: "", logoFull: "" };
    sale / payment overrides over the sample data (runs once,
    before first render). */
 (function applyAdminOverrides() {
+  /* Live domain: an old browser copy (demo edits, cached
+     catalogue) is NEVER applied over the shop. Sample data is
+     purged before first paint; only the database fills it in.
+     api.js sets any unsynced edits aside for Admin → Settings →
+     Database instead of showing them as the shop. */
+  if (smIsLiveHost()) { smPurgeSampleData(); return; }
   const saved = loadDemo(ADMIN_KEYS.catalog, null);
   if (saved) {
     if (Array.isArray(saved.products) && saved.products.length) {
@@ -374,6 +431,7 @@ function writeAdminCache(source, siteTexts) {
    Demo mode: keep it in this browser. Returns false only when
    demo storage is full, so the panel can warn. */
 function persistAdminCatalog(siteTexts) {
+  if (typeof SM_API !== "undefined" && SM_API.mode === "unknown") return false;
   if (smLive()) {
     smQueueSync(siteTexts);
     return true;
@@ -399,7 +457,7 @@ function demoTrashList() {
   return kept;
 }
 function addDemoTrash(type, label, payload) {
-  if (smLive()) return; /* live deletes are trashed in MySQL */
+  if (typeof SM_API !== "undefined" && SM_API.mode !== "demo") return;
   const now = Date.now();
   const list = demoTrashList();
   list.unshift({
@@ -418,10 +476,10 @@ function clearAdminCatalog() {
   try { window.localStorage.removeItem(ADMIN_KEYS.catalog); } catch (e) {}
 }
 /* Products the storefront shows (admin can hide one without
-   deleting it). Never empty, so the hero stage always has a gadget. */
+   deleting it). Empty is honest — a hidden or sample gadget is
+   never substituted in just to fill the hero stage. */
 function visibleProducts() {
-  const list = PRODUCTS.filter(p => !p.hidden);
-  return list.length ? list : PRODUCTS.slice(0, 1);
+  return PRODUCTS.filter(p => !p.hidden);
 }
 
 /* ---------------- image compression ----------------

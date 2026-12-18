@@ -32,7 +32,7 @@ function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, o
     setBusy(false);
     if (r && r.error) setError(r.error); else setError("");
   };
-  const authNote = smIsLive() ? t.authNote : t.demoAuthNote;
+  const authNote = smIsDemo() ? t.demoAuthNote : t.authNote;
 
   const pendingCount = orders.filter(o => o.paymentStatus === "pending").length;
   const dueTotal = orders.reduce((s, o) => s + (o.due || 0), 0);

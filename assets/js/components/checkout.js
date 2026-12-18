@@ -212,7 +212,8 @@ function BagDrawer({ t, lang, user, bag, setQty, removeItem, onClose, onBrowse, 
             <p className="send-label">${t.sendTo(taka(amountNow), t.channels[channel])}</p>
             <p className="pay-number">${payInfo.number}</p>
             <p className="pay-sub">${payInfo.sub[lang]}</p>
-            <p className="placeholder-note">${t.placeholderNote}</p>
+            ${(!payInfo.number || /X{3,}/.test(payInfo.number)) &&
+              html`<p className="placeholder-note">${t.placeholderNote}</p>`}
             <ol className="pay-steps">
               ${t.paySteps.map((s, i) => html`<li key=${i}>${s}</li>`)}
             </ol>

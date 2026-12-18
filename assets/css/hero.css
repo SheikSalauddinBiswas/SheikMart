@@ -26,6 +26,12 @@
   .stage-plinth img.prod{width:100%;height:100%;object-fit:cover;animation:stageIn .8s cubic-bezier(.22,1,.36,1)}
   .stage-plinth img.prod.fit-contain,.card-plinth img.prod.fit-contain{object-fit:contain;padding:6%;box-sizing:border-box}
   .stage-plinth img.prod.fit-contain{padding:9% 6% 16%}
+  /* Empty stage: database still loading, or no product yet.
+     Logo + one honest line — never a sample gadget. */
+  .stage-empty{display:flex;flex-direction:column;gap:14px;align-items:center;
+    justify-content:center;text-align:center;padding:24px;box-sizing:border-box}
+  .stage-empty img.brand-mark{width:92px;height:auto;object-fit:contain}
+  .stage-empty p{margin:0;color:var(--muted);font-weight:600}
   @keyframes stageIn{from{opacity:0;transform:scale(1.07) rotateY(9deg)}to{opacity:1;transform:scale(1) rotateY(0)}}
   .stage-tag{position:absolute;top:18px;left:18px;background:var(--glass);color:var(--glass-ink);border:1px solid var(--glass-line);
     border-radius:999px;padding:8px 14px}

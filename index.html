@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light" />
 <meta name="description" content="SheikMart — চট্টগ্রামের প্রিমিয়াম, অথেনটিক গ্যাজেটের ছোট্ট সংগ্রহ। মোবাইল ফোন কখনোই নয়।" />
-<link rel="icon" type="image/png" href="assets/img/favicon.png" />
-<link rel="apple-touch-icon" href="assets/img/favicon.png" />
+<link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261218b" />
+<link rel="apple-touch-icon" href="assets/img/favicon.png?v=20261218b" />
 <title>SheikMart — কম গ্যাজেট। সেরা মান।</title>
 <!--
   SheikMart file structure (development layout):
@@ -70,8 +70,11 @@
   The ?v=… on every CSS/JS URL is cache-busting: the host serves
   JS/CSS with a 7-day cache, so without a version bump returning
   browsers keep running the OLD files (this once hid the /admin
-  panel behind a pre-admin app.js). Bump ?v= on every release
-  that changes CSS/JS.
+  panel behind a pre-admin app.js, and later kept resurrecting
+  the old demo build). Bump ?v= on EVERY release that changes
+  CSS/JS — all files to the same new tag — and .htaccess sends
+  no-store/no-cache for HTML/JS/CSS so the new tag is seen at
+  once.
 -->
 <script>
 /* Default view is light mode + বাংলা for every visitor (the
@@ -90,41 +93,80 @@ document.documentElement.dataset.theme = "light";
     document.head.appendChild(b);
   }
 })();
+/* Old-site cache cleanup (live domain only): unregister any
+   service worker and delete any Cache Storage an older version
+   may have left, so a stale demo build can never resurrect
+   itself. This site ships neither; the check is a no-op when
+   there is nothing to clean and never blocks first paint. */
+(function () {
+  var host = String(window.location.hostname || "").toLowerCase();
+  if (host !== "sheikmart.cu.ma" && host.slice(-16) !== ".sheikmart.cu.ma") return;
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        regs.forEach(function (r) { r.unregister(); });
+      }).catch(function () {});
+    }
+    if (window.caches && caches.keys) {
+      caches.keys().then(function (keys) {
+        keys.forEach(function (k) { caches.delete(k); });
+      }).catch(function () {});
+    }
+  } catch (e) {}
+})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@1,6..72,500&family=IBM+Plex+Mono:wght@400;500&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="assets/css/base.css?v=20261218a" />
-<link rel="stylesheet" href="assets/css/hero.css?v=20261216e" />
-<link rel="stylesheet" href="assets/css/collection.css?v=20261218a" />
-<link rel="stylesheet" href="assets/css/sale.css?v=20261216a" />
-<link rel="stylesheet" href="assets/css/sections.css?v=20261216a" />
-<link rel="stylesheet" href="assets/css/overlays.css?v=20261218a" />
-<link rel="stylesheet" href="assets/css/effects.css?v=20261217b" />
-<link rel="stylesheet" href="assets/css/account.css?v=20261216a" />
-<link rel="stylesheet" href="assets/css/admin.css?v=20261217a" />
-<link rel="stylesheet" href="assets/css/responsive.css?v=20261218a" />
+<link rel="stylesheet" href="assets/css/base.css?v=20261218b" />
+<link rel="stylesheet" href="assets/css/hero.css?v=20261218b" />
+<link rel="stylesheet" href="assets/css/collection.css?v=20261218b" />
+<link rel="stylesheet" href="assets/css/sale.css?v=20261218b" />
+<link rel="stylesheet" href="assets/css/sections.css?v=20261218b" />
+<link rel="stylesheet" href="assets/css/overlays.css?v=20261218b" />
+<link rel="stylesheet" href="assets/css/effects.css?v=20261218b" />
+<link rel="stylesheet" href="assets/css/account.css?v=20261218b" />
+<link rel="stylesheet" href="assets/css/admin.css?v=20261218b" />
+<link rel="stylesheet" href="assets/css/responsive.css?v=20261218b" />
 <link rel="preload" as="image" href="assets/img/products/drone.webp" fetchpriority="high" />
 </head>
 <body>
-<div id="root"></div>
+<div id="root"><div class="app-loading" id="static-loading" role="status" aria-label="Loading">
+<img src="assets/img/logo/logo-sm.webp" alt="" width="54" height="54" />
+<span>Sheik<b>Mart</b></span>
+</div></div>
+<script>
+/* The logo screen never sits longer than ~2 seconds: React
+   replaces this static splash as soon as the app mounts (and
+   app.js caps its own loading screen at 1.8s from navigation).
+   If the scripts themselves have not arrived by then, say so
+   with a reload button instead of spinning forever. */
+setTimeout(function () {
+  var el = document.getElementById("static-loading");
+  if (!el) return;
+  el.innerHTML = "<span>Sheik<b>Mart</b></span>" +
+    "<p style='margin:0;font-size:15px;font-weight:500'>সংযোগ ধীর — আবার চেষ্টা করুন।</p>" +
+    "<button onclick='window.location.reload()' style='font:inherit;font-size:15px;" +
+    "padding:10px 22px;border-radius:999px;border:0;cursor:pointer'>আবার লোড করুন</button>";
+}, 2200);
+</script>
 <noscript><p style="padding:40px;font-family:sans-serif">SheikMart needs JavaScript enabled to browse the collection.</p></noscript>
-<script src="assets/js/vendor/react.min.js?v=20261216a"></script>
-<script src="assets/js/vendor/react-dom.min.js?v=20261216a"></script>
-<script src="assets/js/vendor/htm.umd.js?v=20261216a"></script>
-<script src="assets/js/data/catalog.js?v=20261216e"></script>
-<script src="assets/js/data/strings.js?v=20261218a"></script>
-<script src="assets/js/data/store.js?v=20261217a"></script>
-<script src="assets/js/data/api.js?v=20261217a"></script>
-<script src="assets/js/components/brand.js?v=20261218a"></script>
-<script src="assets/js/components/hero.js?v=20261216e"></script>
-<script src="assets/js/components/collection.js?v=20261218a"></script>
-<script src="assets/js/components/sale.js?v=20261218a"></script>
-<script src="assets/js/components/sections.js?v=20261218a"></script>
-<script src="assets/js/components/overlays.js?v=20261218a"></script>
-<script src="assets/js/components/account.js?v=20261216a"></script>
-<script src="assets/js/components/checkout.js?v=20261216a"></script>
-<script src="assets/js/components/admin.js?v=20261218a"></script>
-<script src="assets/js/app.js?v=20261218a"></script>
+<script src="assets/js/vendor/react.min.js?v=20261218b"></script>
+<script src="assets/js/vendor/react-dom.min.js?v=20261218b"></script>
+<script src="assets/js/vendor/htm.umd.js?v=20261218b"></script>
+<script src="assets/js/data/catalog.js?v=20261218b"></script>
+<script src="assets/js/data/strings.js?v=20261218b"></script>
+<script src="assets/js/data/store.js?v=20261218b"></script>
+<script src="assets/js/data/api.js?v=20261218b"></script>
+<script src="assets/js/components/brand.js?v=20261218b"></script>
+<script src="assets/js/components/hero.js?v=20261218b"></script>
+<script src="assets/js/components/collection.js?v=20261218b"></script>
+<script src="assets/js/components/sale.js?v=20261218b"></script>
+<script src="assets/js/components/sections.js?v=20261218b"></script>
+<script src="assets/js/components/overlays.js?v=20261218b"></script>
+<script src="assets/js/components/account.js?v=20261218b"></script>
+<script src="assets/js/components/checkout.js?v=20261218b"></script>
+<script src="assets/js/components/admin.js?v=20261218b"></script>
+<script src="assets/js/app.js?v=20261218b"></script>
 </body>
 </html>

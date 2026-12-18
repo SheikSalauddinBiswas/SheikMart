@@ -47,10 +47,14 @@ function App() {
      the server session cookie restores the dashboard. Demo mode
      (no backend at all): the same shapes persist in localStorage
      so the preview flow can be tested end-to-end. */
-  const [accounts, setAccounts] = useState(() => loadDemo(DEMO_KEYS.accounts, {}));
-  const [orders, setOrders] = useState(() => loadDemo(DEMO_KEYS.orders, []));
-  const [userPhone, setUserPhone] = useState(() => loadDemo(DEMO_KEYS.session, ""));
+  /* Start EMPTY: browser-saved demo accounts/orders/session are
+     only loaded once boot has confirmed this is the demo preview
+     (no backend). On the live shop they are never shown. */
+  const [accounts, setAccounts] = useState({});
+  const [orders, setOrders] = useState([]);
+  const [userPhone, setUserPhone] = useState("");
   const [dataReady, setDataReady] = useState(false);
+  const [, setBootTick] = useState(0);
   useEffect(() => { if (SM_API.mode === "demo") saveDemo(DEMO_KEYS.accounts, accounts); }, [accounts]);
   useEffect(() => { if (SM_API.mode === "demo") saveDemo(DEMO_KEYS.orders, orders); }, [orders]);
   useEffect(() => {
@@ -60,10 +64,13 @@ function App() {
     }
   }, [userPhone, dataReady]);
 
-  /* Wait until api.js knows whether the database is connected and
-     has applied the server catalogue, so the first paint already
-     shows database data (and /admin knows whether a login exists
-     on the server or setup is needed). */
+  /* The logo loading screen gets a hard budget: at most ~1.8s
+     from navigation, whatever the database is doing. Boot runs
+     in parallel behind it (api.js); if it finishes sooner the
+     shop opens at once with database data, and if it takes
+     longer the shop still opens — empty of any sample/demo data
+     on the live domain — and the real catalogue, account and
+     admin session fill in behind it via sm-boot-updated. */
   const refreshAdminData = async () => {
     if (!smIsLive() || !SM_API.adminUser) return;
     try {
@@ -74,13 +81,29 @@ function App() {
   };
   useEffect(() => {
     let cancelled = false;
+    const budget = Math.max(0, 1800 - (window.performance ? performance.now() : 0));
+    const cap = setTimeout(() => { if (!cancelled) setDataReady(true); }, budget);
+    const onBoot = () => { if (!cancelled) setBootTick(x => x + 1); };
+    window.addEventListener("sm-boot-updated", onBoot);
     SM_API.ready.then(async () => {
       if (cancelled) return;
+      clearTimeout(cap);
+      setDataReady(true);
+      if (smIsDemo()) {
+        /* Confirmed preview with no backend: only now may the
+           browser-saved demo store load. */
+        setAccounts(loadDemo(DEMO_KEYS.accounts, {}));
+        setOrders(loadDemo(DEMO_KEYS.orders, []));
+        setUserPhone(loadDemo(DEMO_KEYS.session, ""));
+        return;
+      }
       if (smIsLive()) {
         setAccounts({});
         setOrders([]);
+        setUserPhone("");
         /* Restore the customer dashboard from the server session;
-           the mobile number alone never unlocks it. */
+           the mobile number alone never unlocks it. Background
+           only — it never holds the loading screen. */
         try {
           const { account, orders: mine } = await smCustomerMe();
           if (!cancelled) {
@@ -88,14 +111,15 @@ function App() {
             setOrders(mine);
             setUserPhone(account.phone);
           }
-        } catch (e) {
-          if (!cancelled) setUserPhone("");
-        }
-        await refreshAdminData();
+        } catch (e) { /* not logged in — normal for visitors */ }
+        if (!cancelled) refreshAdminData();
       }
-      if (!cancelled) setDataReady(true);
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      clearTimeout(cap);
+      window.removeEventListener("sm-boot-updated", onBoot);
+    };
   }, []);
   const [accountOpen, setAccountOpen] = useState(false);
   const user = userPhone ? accounts[userPhone] : null;
@@ -321,7 +345,15 @@ function App() {
   /* Register { name, phone } — no email, ever. Live mode creates
      the customer in the database, so the account works on every
      device and appears in Admin → Users. */
+  const bootGate = async () => {
+    if (SM_API.mode === "unknown") await smWaitBoot(6000);
+    return SM_API.mode !== "unknown";
+  };
+  const connError = lang === "bn"
+    ? "সংযোগে সমস্যা — আবার চেষ্টা করুন।"
+    : "Connection problem — try again.";
   const apiRegister = async (name, phoneRaw, password, claimTrxId) => {
+    if (!(await bootGate())) return { error: connError };
     const phone = normalizePhone(phoneRaw);
     if (!validPhone(phone)) return { error: t.invalidPhone };
     if (!password || password.length < 4) return { error: t.passwordShort };
@@ -351,6 +383,7 @@ function App() {
      in live mode, so an account created on the PC logs in on the
      phone too. */
   const apiLogin = async (phoneRaw, password) => {
+    if (!(await bootGate())) return { error: connError };
     const phone = normalizePhone(phoneRaw);
     if (!validPhone(phone)) return { error: t.invalidPhone };
     if (smIsLive()) {
@@ -386,6 +419,7 @@ function App() {
      customer by mobile number, so the order is in Admin → Orders
      and in the customer's dashboard on any device. */
   const apiPlaceOrder = async draft => {
+    if (!(await bootGate())) throw new Error(connError);
     if (smIsLive()) {
       const order = await smPlaceOrder(draft);
       setAccounts(prev => prev[draft.phone] ? prev

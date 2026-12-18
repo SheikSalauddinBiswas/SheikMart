@@ -20,7 +20,16 @@ DirectoryIndex index.html
 # JS/CSS revalidate too (cheap 304 via ETag when unchanged).
 # Images keep the host's long cache.
 <IfModule mod_headers.c>
-  <FilesMatch "\.(html|js|css)$">
-    Header set Cache-Control "no-cache, must-revalidate"
+  # The page itself is never stored: a cached index.html is how
+  # the old demo build kept loading after updates.
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+  <FilesMatch "\.(js|css)$">
+    Header set Cache-Control "no-cache, must-revalidate, max-age=0"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
   </FilesMatch>
 </IfModule>

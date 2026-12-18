@@ -14,20 +14,20 @@ function OrbitRings({ hue }) {
 function Hero({ t, lang, onAdd, onView }) {
   const [featured, setFeatured] = useState(0);
   const list = visibleProducts(); /* admin-hidden gadgets leave the orbit too */
-  const fi = Math.min(featured, list.length - 1);
-  const p = list[fi];
-  const prev = list[(fi + list.length - 1) % list.length];
-  const next = list[(fi + 1) % list.length];
+  const fi = Math.max(0, Math.min(featured, list.length - 1));
+  const p = list[fi] || null; /* empty while the database loads / no products yet */
+  const prev = p ? list[(fi + list.length - 1) % list.length] : null;
+  const next = p ? list[(fi + 1) % list.length] : null;
   const [paused, setPaused] = useState(false);
   const [inView, setInView] = useState(true);
   const stageRef = useRef(null);
   const wrapRef = useRef(null);
   const drag = useRef(null);
-  const chip = lang === "bn" ? p.chipBn : p.chip;
+  const chip = p ? (lang === "bn" ? p.chipBn : p.chip) : ["", ""];
   /* Slider charges what the cards charge: discount normally,
      sale price while a sale is live. */
   const { live: saleLive } = useSaleClock(t);
-  const viewP = pricedProduct(p, saleLive);
+  const viewP = p ? pricedProduct(p, saleLive) : null;
 
   /* auto-rotate only while the stage is on screen and the tab is
      visible, so it never competes with scrolling further down */
@@ -39,7 +39,7 @@ function Hero({ t, lang, onAdd, onView }) {
     return () => io.disconnect();
   }, []);
   useEffect(() => {
-    if (paused || !inView || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!list.length || paused || !inView || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const id = setInterval(() => {
       if (!document.hidden) setFeatured(f => (f + 1) % list.length);
     }, 5200);
@@ -57,7 +57,7 @@ function Hero({ t, lang, onAdd, onView }) {
     setVar("--my", (y * 100).toFixed(1) + "%");
   };
   const resetTilt = () => { setVar("--rx", "0deg"); setVar("--ry", "0deg"); };
-  const go = d => setFeatured(f => (f + d + list.length) % list.length);
+  const go = d => { if (list.length) setFeatured(f => (f + d + list.length) % list.length); };
 
   const onDown = e => {
     if (e.target.closest("button")) return;
@@ -79,6 +79,40 @@ function Hero({ t, lang, onAdd, onView }) {
     setVar("--drag", "0deg");
     if (Math.abs(dx) > 52) go(dx < 0 ? 1 : -1);
   };
+
+  if (!p) return html`
+  <div className="hero" id="top">
+    <div className="hero-ghost" aria-hidden="true">00</div>
+    <div className="wrap hero-grid">
+      <div>
+        <p className="mono hero-kicker">${t.kicker}</p>
+        <h1>${t.h1a} <span className="serif-i">${t.h1b}</span><br/>${t.h1c} <span className="serif-i">${t.h1d}</span></h1>
+        <p className="hero-copy">${t.heroCopy}</p>
+        <div className="hero-ctas">
+          <a href="#collection"><button className="btn-primary">${t.explore}</button></a>
+          <a href="#authenticity"><button className="btn-ghost">${t.verify}</button></a>
+        </div>
+        <div className="hero-stats">
+          ${t.stats.map(([b, s]) => html`<div key=${b}><b>${b}</b><span>${s}</span></div>`)}
+        </div>
+      </div>
+      <div className="stage-wrap">
+        <div className="stage">
+          <div className="orbit-glow" aria-hidden="true"></div>
+          <${OrbitRings} hue="#c9a24b" />
+          <div className="stage-shadow" aria-hidden="true"></div>
+          <div className="stage-main">
+            <div className="stage-float">
+              <div className="stage-plinth stage-empty">
+                <${LogoMark} />
+                <p>${t.noResults}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
 
   return html`
   <div className="hero" id="top">

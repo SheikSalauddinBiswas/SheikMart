@@ -6,13 +6,15 @@ function Authenticity({ t, onHome }) {
   const verify = async (value) => {
     const key = (value != null ? value : serial).trim().toUpperCase();
     if (!key) return;
-    if (smIsLive()) {
-      /* The serial register lives in the database. */
+    if (!smIsDemo()) {
+      /* Live (or still connecting): the serial register lives in
+         the database only — sample serials never verify here. */
       try {
-        const data = await smFetch("verify_serial", { query: "serial=" + encodeURIComponent(key) });
+        const data = await smFetch("verify_serial",
+          { query: "serial=" + encodeURIComponent(key), timeout: 6000 });
         setResult(data.found ? { ok: true, device: data.device } : { ok: false });
-        return;
-      } catch (e) { /* fall through to the local list */ }
+      } catch (e) { setResult({ ok: false }); }
+      return;
     }
     setResult(SAMPLE_SERIALS[key] ? { ok: true, device: SAMPLE_SERIALS[key] } : { ok: false });
   };
@@ -39,10 +41,10 @@ function Authenticity({ t, onHome }) {
           aria-label=${t.checkerH} autoComplete="off" />
         <button className="btn-primary" type="submit">${t.checkerBtn}</button>
       </form>
-      <p className="hint">${t.trySample}
+      ${smIsDemo() && html`<p className="hint">${t.trySample}
         ${Object.keys(SAMPLE_SERIALS).map(s => html`
           <button key=${s} type="button" onClick=${() => { setSerial(s); verify(s); }}>${s}</button>`)}
-      </p>
+      </p>`}
       ${result && html`
         <div className=${"verify-result " + (result.ok ? "ok" : "bad")} role="status">
           <span className="seal">${result.ok ? "✓" : "!"}</span>

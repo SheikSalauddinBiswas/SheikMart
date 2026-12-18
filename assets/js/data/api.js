@@ -32,7 +32,15 @@
    form — a slow health check once dropped the live panel into
    demo mode, where "creating" an admin saved only in that
    browser and setup kept coming back. Demo mode exists only
-   where no backend is expected (this preview, local files). */
+   where no backend exists at all (this preview, local files):
+   a slow, timed-out or erroring backend is LIVE-blocked, never
+   demo, on any host. And the sample catalogue never renders
+   while live: it is purged before first paint on the live
+   domain and the moment any host proves to have the backend,
+   so a slow database shows an empty shop for a moment — never
+   the old demo. Boot fetches run in parallel with timeouts and
+   never hold the logo loading screen past ~2 seconds (app.js
+   caps it; late data fills in behind the open shop). */
 
 const SM_API = {
   mode: "unknown",          /* "live" | "demo" once ready resolves */
@@ -48,6 +56,26 @@ const SM_API = {
 };
 
 function smIsLive() { return SM_API.mode === "live"; }
+function smIsDemo() { return SM_API.mode === "demo"; }
+
+/* Boot finishes in the background once the loading screen's
+   ~2s budget is spent; every stage that changes what the page
+   should show (mode decided, catalogue applied, admin session
+   restored) announces itself so App/AdminPanel re-render. */
+function smBootUpdated() {
+  try { window.dispatchEvent(new CustomEvent("sm-boot-updated")); }
+  catch (e) {}
+}
+/* Actions that must know live-vs-demo before touching data
+   (login, register, order) wait for boot — bounded, so a dead
+   connection answers with an error instead of hanging. */
+function smWaitBoot(ms) {
+  if (SM_API.mode !== "unknown" || !SM_API.ready) return Promise.resolve(SM_API.mode);
+  return Promise.race([
+    SM_API.ready,
+    new Promise(r => setTimeout(() => r(SM_API.mode), ms || 6000))
+  ]);
+}
 
 function smApiUrl(action, query) {
   return "assets/backend/api.php?action=" + encodeURIComponent(action) +
@@ -233,11 +261,14 @@ function smApplySiteSettings(settings) {
 }
 
 function smApplyCatalog(categories, products) {
-  if (Array.isArray(categories) && categories.length) {
+  /* Replace even when the database list is EMPTY — keeping the
+     previous list is exactly how sample/demo gadgets used to
+     survive on the live shop. */
+  if (Array.isArray(categories)) {
     CATEGORIES.length = 0;
     categories.map(smMapCategory).forEach(c => CATEGORIES.push(c));
   }
-  if (Array.isArray(products) && products.length) {
+  if (Array.isArray(products)) {
     PRODUCTS.length = 0;
     products.map(smMapProduct).forEach(p => PRODUCTS.push(p));
   }
@@ -277,7 +308,9 @@ function smClearBrowserKeys() {
   try {
     [DEMO_KEYS.accounts, DEMO_KEYS.orders, DEMO_KEYS.session,
      ADMIN_KEYS.catalog, ADMIN_KEYS.users, ADMIN_KEYS.cred,
-     ADMIN_KEYS.session].forEach(k => window.localStorage.removeItem(k));
+     ADMIN_KEYS.session, TRASH_KEY,
+     ADMIN_LOGIN_LOG_KEY, ADMIN_LOGIN_LOG_ID_KEY]
+      .forEach(k => window.localStorage.removeItem(k));
   } catch (e) {}
 }
 function smDetectLocalBackup() {
@@ -324,75 +357,105 @@ function smClearLocalBackupKeys() {
   SM_API.localBackup = null;
 }
 
-/* ---------------- boot: detect backend, load database state ---------------- */
-/* The real shop domain. There the database MUST be the only place
-   anything is saved, so an unreachable backend blocks the panel
-   instead of falling back to browser-only demo storage. */
-function smIsLiveHost() {
-  const host = String(window.location.hostname || "").toLowerCase();
-  return host === "sheikmart.cu.ma" || host.endsWith(".sheikmart.cu.ma");
-}
+/* ---------------- boot: detect backend, load database state ----------------
+   Everything runs IN PARALLEL with a timeout (health, categories,
+   products, site settings, admin session in one round trip), so a
+   healthy database answers inside the loading screen's ~2s budget
+   and a slow one never holds the logo screen hostage — app.js
+   opens the shop at ~1.8s and late results fill in behind it via
+   smBootUpdated(). Rules that must not break:
+   - live domain, or a backend that answers with a JSON error, or
+     a backend that times out / cannot be reached: LIVE mode.
+     Nothing is saved in the browser, the setup form never
+     reappears, and the sample catalogue stays purged.
+   - demo ONLY when the answer is not JSON at all away from the
+     live domain (404 / PHP source / SPA fallback = no backend
+     exists here, i.e. this preview). */
 async function smBoot() {
-  let health = null, healthError = null;
-  /* Retry failures (connection reset, slow shared hosting) so a
-     hiccup never drops the live shop into browser-only demo mode
-     — that is what kept resurrecting the admin setup form. The
-     one immediate exit is a non-JSON answer away from the live
-     domain: that means no PHP backend exists here at all (this
-     preview), so demo mode is correct and must not hang. */
-  for (let attempt = 0; attempt < 3 && !health; attempt++) {
-    try {
-      health = await smFetch("health", { timeout: 7000 });
-    } catch (e) {
-      healthError = e;
-      if (e.isApiError) break; /* backend answered — database problem */
-      if (e.nonJson && !smIsLiveHost()) break; /* no backend here */
-      if (attempt < 2) {
-        await new Promise(r => setTimeout(r, 600 * (attempt + 1)));
-      }
-    }
+  const attempt = () => Promise.allSettled([
+    smFetch("health", { timeout: 3500 }),
+    smFetch("categories", { timeout: 3500 }),
+    smFetch("products", { timeout: 3500 }),
+    smFetch("site", { timeout: 3500 }),
+    smFetch("me", { timeout: 3500 })
+  ]);
+  let [health, cats, prods, site, me] = await attempt();
+  /* One background retry for a network hiccup / slow shared
+     hosting. The shop is already open by now; this only decides
+     how soon the real catalogue replaces the empty shop. A
+     non-JSON answer away from the live domain needs no retry:
+     there is simply no backend here. */
+  if (health.status === "rejected" && !health.reason.isApiError &&
+      !(health.reason.nonJson && !smIsLiveHost())) {
+    await new Promise(r => setTimeout(r, 500));
+    [health, cats, prods, site, me] = await attempt();
   }
-  if (!health) {
-    if ((healthError && healthError.isApiError) || smIsLiveHost()) {
-      /* The backend/database is down or unreachable ON THE LIVE
-         SITE. Stay LIVE so nothing is ever saved in the browser
-         and the setup form never reappears (setupRequired stays
-         false); catalogue sync stays blocked and the panel shows
-         the connection error with a retry until it is back. */
-      SM_API.mode = "live";
-      SM_API.setupRequired = false;
-      SM_API.lastSyncError = healthError && healthError.isApiError
-        ? healthError.message
-        : "Could not reach the database. Check your connection and try again.";
-      SM_API.localBackup = smDetectLocalBackup();
+  if (health.status === "rejected") {
+    const e = health.reason;
+    if (e.nonJson && !smIsLiveHost() && !e.isApiError) {
+      SM_API.mode = "demo"; /* no backend at all — preview only */
+      smBootUpdated();
       return SM_API.mode;
     }
-    SM_API.mode = "demo"; /* no backend at all — preview only */
+    /* Backend/database down or unreachable. Stay LIVE so nothing
+       is ever saved in the browser, the setup form never
+       reappears (setupRequired stays false) and no sample/demo
+       data renders; the panel shows the connection error with a
+       retry until it is back. */
+    SM_API.mode = "live";
+    SM_API.setupRequired = false;
+    smPurgeSampleData();
+    SM_API.lastSyncError = e.isApiError ? e.message
+      : "Could not reach the database. Check your connection and try again.";
+    SM_API.localBackup = smDetectLocalBackup();
+    smBootUpdated();
     return SM_API.mode;
   }
   SM_API.mode = "live";
-  SM_API.setupRequired = !!health.setup_required;
+  SM_API.setupRequired = !!health.value.setup_required;
+  /* Real backend proven: sample/demo data leaves the page before
+     any database state is applied, whatever happens next. */
+  smPurgeSampleData();
   SM_API.localBackup = smDetectLocalBackup();
-  try {
-    const [cats, prods, site] = await Promise.all([
-      smFetch("categories"), smFetch("products"), smFetch("site")
-    ]);
-    smApplySiteSettings(site.settings);
-    smApplyCatalog(cats.categories, prods.products);
-    SM_API.catalogLoaded = true;
-    smMarkSynced();
-  } catch (e) {
-    /* Database answered health but the catalogue failed — stay live
-       (so edits are not silently kept local) but block syncing
-       until a load succeeds; the panel toast explains. */
-    SM_API.lastSyncError = e.message;
+  smBootUpdated();
+  const applyCatalog = (c, pr, si) => {
+    if (si.status === "fulfilled") smApplySiteSettings(si.value.settings);
+    if (c.status === "fulfilled" && pr.status === "fulfilled") {
+      smApplyCatalog(c.value.categories, pr.value.products);
+      SM_API.catalogLoaded = true;
+      SM_API.lastSyncError = "";
+      smMarkSynced();
+    }
+    smBootUpdated();
+  };
+  applyCatalog(cats, prods, site);
+  if (!SM_API.catalogLoaded) {
+    /* Health answered but the catalogue timed out / failed: stay
+       live (edits are not silently kept local), block syncing,
+       and retry the catalogue in the background a few times. */
+    const failed = [cats, prods, site].find(r => r.status === "rejected");
+    SM_API.lastSyncError = failed ? failed.reason.message : "";
+    smBootUpdated();
+    (async () => {
+      for (let i = 0; i < 3 && !SM_API.catalogLoaded; i++) {
+        await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+        const [c2, p2, s2] = await Promise.allSettled([
+          smFetch("categories", { timeout: 5000 }),
+          smFetch("products", { timeout: 5000 }),
+          smFetch("site", { timeout: 5000 })
+        ]);
+        applyCatalog(c2, p2, s2);
+      }
+    })();
   }
-  try {
-    const me = await smFetch("me");
-    SM_API.adminUser = me.user;
-    SM_API.csrf = me.csrf || "";
-    await smLoadAdminCatalog();
-  } catch (e) { /* not logged in as admin — normal for visitors */ }
+  if (me.status === "fulfilled") {
+    SM_API.adminUser = me.value.user;
+    SM_API.csrf = me.value.csrf || "";
+    smBootUpdated();
+    /* Hidden products + serials for the panel; background only,
+       never blocks the shop. */
+    smLoadAdminCatalog().then(smBootUpdated).catch(() => {});
+  }
   return SM_API.mode;
 }
 
@@ -400,10 +463,10 @@ async function smBoot() {
    products including hidden ones, plus the serial register. */
 async function smLoadAdminCatalog() {
   const [prods, serials] = await Promise.all([
-    smFetch("admin_products"),
-    smFetch("serials").catch(() => null)
+    smFetch("admin_products", { timeout: 8000 }),
+    smFetch("serials", { timeout: 8000 }).catch(() => null)
   ]);
-  if (Array.isArray(prods.products) && prods.products.length) {
+  if (Array.isArray(prods.products)) {
     PRODUCTS.length = 0;
     prods.products.map(smMapProduct).forEach(p => PRODUCTS.push(p));
   }
@@ -419,8 +482,8 @@ async function smLoadAdminCatalog() {
 async function smLoadAdminData() {
   /* Editors may see orders but not the customer list. */
   const [orders, customers] = await Promise.all([
-    smFetch("orders"),
-    smFetch("customers").catch(() => ({ customers: [] }))
+    smFetch("orders", { timeout: 8000 }),
+    smFetch("customers", { timeout: 8000 }).catch(() => ({ customers: [] }))
   ]);
   const accounts = {};
   (customers.customers || []).forEach(row => {
@@ -507,7 +570,7 @@ async function smCustomerLogin(phone, password) {
 
 /* Restore the dashboard from the server session (after a reload). */
 async function smCustomerMe() {
-  const data = await smFetch("customer_me");
+  const data = await smFetch("customer_me", { timeout: 6000 });
   return { account: smMapCustomer(data.customer),
            orders: (data.orders || []).map(smMapOrder) };
 }
