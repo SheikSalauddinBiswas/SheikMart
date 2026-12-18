@@ -217,6 +217,7 @@
   .adm-avatar{width:48px;height:48px;flex:none;border-radius:50%;display:grid;place-items:center;
     background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);
     color:var(--accent);font-weight:800;font-size:16px}
+  .adm-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
   .adm-prod-row{display:flex;align-items:center;gap:15px;flex-wrap:wrap}
   .adm-prod-row .adm-thumb{width:68px;height:68px;border-radius:16px}
   .adm-prod-meta{flex:1;min-width:170px}

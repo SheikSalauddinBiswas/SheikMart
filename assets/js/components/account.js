@@ -8,8 +8,13 @@
    to the OTP step instead of the dashboard. Orders are keyed to
    the number and guarded by the password, so nobody else can
    see them. Live mode: the account and orders live in the
-   database (api.js), so they work on every device. */
-function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, onVerifyOtp, onResendOtp, onLogout, onBrowse, onHome }) {
+   database (api.js), so they work on every device.
+   The dashboard has TWO options:
+     1. Profile & address book — own photo, name/details,
+        saved delivery addresses (picked at checkout instead
+        of retyping), password change.
+     2. My orders — every order with payment/order status. */
+function AccountOverlay({ t, lang, user, orders, initialTab, onClose, onRegister, onLogin, onVerifyOtp, onResendOtp, onLogout, onBrowse, onHome, onUpdateProfile, onChangePassword, onUploadAvatar, onRemoveAvatar, onSaveAddress, onDeleteAddress, onSetDefaultAddress }) {
   const [mode, setMode] = useState(user ? "dashboard" : "create"); /* create | login | otp | dashboard */
   const [form, setForm] = useState({ name: "", phone: "", email: "", pass: "", claimTrx: "", otp: "" });
   const [error, setError] = useState("");
@@ -90,6 +95,102 @@ function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, o
     }
   };
   const authNote = smIsDemo() ? t.demoAuthNote : t.authNote;
+
+  /* ---- dashboard: two options (profile / orders) ---- */
+  const [dashTab, setDashTab] = useState(
+    initialTab === "orders" ? "orders" : "profile");
+  const [profileName, setProfileName] = useState("");
+  const [dashBusy, setDashBusy] = useState("");
+  const [dashError, setDashError] = useState("");
+  const [dashNotice, setDashNotice] = useState("");
+  const [addrForm, setAddrForm] = useState(null); /* null = closed */
+  const [deleteAddrId, setDeleteAddrId] = useState("");
+  const [passForm, setPassForm] = useState(
+    { current: "", next: "", confirm: "" });
+  const photoInputRef = useRef(null);
+  const userPhoneKey = user ? user.phone : "";
+  useEffect(() => {
+    if (user) setProfileName(user.name || "");
+  }, [userPhoneKey]);
+  const addresses = (user && user.addresses) || [];
+  const dashDone = (r, notice) => {
+    setDashBusy("");
+    if (r && r.error) { setDashError(r.error); setDashNotice(""); return false; }
+    setDashError("");
+    setDashNotice(notice || "");
+    return true;
+  };
+  const saveProfile = async e => {
+    e.preventDefault();
+    if (!profileName.trim()) { setDashError(t.nameRequired); return; }
+    setDashBusy("profile");
+    dashDone(await onUpdateProfile(profileName.trim()), t.detailsSaved);
+  };
+  const pickPhoto = async e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!/^image\//.test(file.type)) {
+      setDashError(t.photoInvalid); setDashNotice(""); return;
+    }
+    setDashBusy("photo");
+    try {
+      /* Compress in the browser first (512px, ~90 KB); the
+         server compresses once more before storing. */
+      const compressed = await compressImageFile(file,
+        { maxDim: 512, targetKB: 90 });
+      dashDone(await onUploadAvatar(compressed.dataUrl), t.photoSaved);
+    } catch (err) {
+      setDashBusy("");
+      setDashError(t.photoInvalid);
+    }
+  };
+  const removePhoto = async () => {
+    setDashBusy("photo");
+    dashDone(await onRemoveAvatar(), t.photoRemoved);
+  };
+  const openAddrForm = addr => {
+    setDashError(""); setDashNotice(""); setDeleteAddrId("");
+    setAddrForm(addr ? { ...addr } : {
+      id: "", label: "", name: user ? user.name : "",
+      phone: user ? user.phone : "", address: "", area: "",
+      isDefault: addresses.length === 0 });
+  };
+  const saveAddress = async e => {
+    e.preventDefault();
+    if (!addrForm.name.trim() || !validPhone(addrForm.phone) ||
+        !addrForm.address.trim()) {
+      setDashError(t.addressRequired); return;
+    }
+    setDashBusy("address");
+    const r = await onSaveAddress({ ...addrForm,
+      label: addrForm.label.trim(), name: addrForm.name.trim(),
+      phone: normalizePhone(addrForm.phone),
+      address: addrForm.address.trim(), area: addrForm.area.trim() });
+    if (dashDone(r, t.addressSaved)) setAddrForm(null);
+  };
+  const deleteAddress = async id => {
+    setDashBusy("address");
+    if (dashDone(await onDeleteAddress(id), t.addressDeleted)) {
+      setDeleteAddrId("");
+    }
+  };
+  const makeDefault = async id => {
+    setDashBusy("address");
+    dashDone(await onSetDefaultAddress(id), t.defaultSet);
+  };
+  const changePassword = async e => {
+    e.preventDefault();
+    if (passForm.next.length < 4) { setDashError(t.passwordShort); return; }
+    if (passForm.next !== passForm.confirm) {
+      setDashError(t.passwordMismatch); return;
+    }
+    setDashBusy("password");
+    const r = await onChangePassword(passForm.current, passForm.next);
+    if (dashDone(r, t.passwordChanged)) {
+      setPassForm({ current: "", next: "", confirm: "" });
+    }
+  };
 
   const pendingCount = orders.filter(o => o.paymentStatus === "pending").length;
   const dueTotal = orders.reduce((s, o) => s + (o.due || 0), 0);
@@ -211,7 +312,11 @@ function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, o
         : html`
         <div>
           <div className="profile-head">
-            <span className="avatar" aria-hidden="true">${initialsOf(user.name)}</span>
+            <span className="avatar" aria-hidden="true">
+              ${user.avatar
+                ? html`<img src=${user.avatar} alt="" />`
+                : initialsOf(user.name)}
+            </span>
             <div>
               <h3>${user.name}</h3>
               <div className="profile-phone">${user.phone}${user.email ? " · " + user.email : ""}</div>
@@ -224,6 +329,200 @@ function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, o
             <button className="logout-btn" onClick=${onLogout}>${t.logout}</button>
           </div>
 
+          <div className="dash-tabs" role="tablist" aria-label=${t.dashboard}>
+            <button type="button" role="tab"
+              aria-selected=${dashTab === "profile"}
+              className=${dashTab === "profile" ? "on" : ""}
+              onClick=${() => setDashTab("profile")}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+              ${t.dashProfileTab}</button>
+            <button type="button" role="tab"
+              aria-selected=${dashTab === "orders"}
+              className=${dashTab === "orders" ? "on" : ""}
+              onClick=${() => setDashTab("orders")}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 7h15l-1.5 9h-12z"/><path d="M6 7L5 3H2"/><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/></svg>
+              ${t.dashOrdersTab}
+              ${orders.length > 0 && html`<span className="dash-tab-count">${orders.length}</span>`}
+            </button>
+          </div>
+
+          ${dashTab === "profile" ? html`
+          <div className="dash-profile">
+            ${dashNotice && html`<p className="otp-notice dash-ok" role="status">${dashNotice}</p>`}
+            ${dashError && html`<p className="form-error" role="alert">${dashError}</p>`}
+
+            <section className="dash-section">
+              <h4>${t.profileDetailsH}</h4>
+              <p className="dash-section-sub">${t.profileDetailsSub}</p>
+              <div className="photo-row">
+                <span className="avatar avatar-lg" aria-hidden="true">
+                  ${user.avatar
+                    ? html`<img src=${user.avatar} alt="" />`
+                    : initialsOf(user.name)}
+                </span>
+                <div className="photo-actions">
+                  <b>${t.yourPhoto}</b>
+                  <div className="photo-btns">
+                    <button type="button" className="btn-primary photo-btn"
+                      disabled=${dashBusy === "photo"}
+                      onClick=${() => photoInputRef.current && photoInputRef.current.click()}>
+                      ${dashBusy === "photo" ? t.savingWord
+                        : user.avatar ? t.changePhoto : t.addPhoto}</button>
+                    ${user.avatar && html`
+                    <button type="button" className="btn-ghost photo-btn"
+                      disabled=${dashBusy === "photo"}
+                      onClick=${removePhoto}>${t.removePhoto}</button>`}
+                  </div>
+                  <p className="field-hint">${t.photoHint}</p>
+                  <input ref=${photoInputRef} type="file" accept="image/*"
+                    className="photo-input" aria-label=${t.yourPhoto}
+                    onChange=${pickPhoto} />
+                </div>
+              </div>
+              <form onSubmit=${saveProfile} className="profile-form">
+                <div className="field">
+                  <label htmlFor="profile-name">${t.name}</label>
+                  <input id="profile-name" value=${profileName} autoComplete="name"
+                    onInput=${e => setProfileName(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label htmlFor="profile-phone">${t.mobileNumber}</label>
+                  <input id="profile-phone" value=${user.phone} disabled />
+                  <p className="field-hint">${t.loginPhoneNote}</p>
+                </div>
+                <div className="field">
+                  <label htmlFor="profile-email">${t.email}</label>
+                  <input id="profile-email" value=${user.email || ""} disabled
+                    placeholder="—" />
+                  <p className="field-hint">${user.email ? t.emailNote : t.noEmailNote}</p>
+                </div>
+                <button className="btn-primary profile-save" type="submit"
+                  disabled=${dashBusy === "profile"}>
+                  ${dashBusy === "profile" ? t.savingWord : t.saveDetails}</button>
+              </form>
+            </section>
+
+            <section className="dash-section">
+              <div className="dash-section-head">
+                <div>
+                  <h4>${t.addressBookH}</h4>
+                  <p className="dash-section-sub">${t.addressBookSub}</p>
+                </div>
+                ${!addrForm && html`
+                <button type="button" className="btn-primary photo-btn"
+                  onClick=${() => openAddrForm(null)}>+ ${t.addAddress}</button>`}
+              </div>
+
+              ${addresses.length === 0 && !addrForm && html`
+              <div className="dash-empty dash-empty-sm">
+                <b style=${{ color: "var(--ink)" }}>${t.noAddresses}</b><br/>${t.noAddressesP}
+              </div>`}
+
+              ${addresses.map(a => html`
+              <article className="address-card" key=${a.id}>
+                <div className="address-main">
+                  <b>${a.label || t.addressBookH}
+                    ${a.isDefault && html`<span className="status-pill verified address-default-pill">${t.defaultAddress}</span>`}
+                  </b>
+                  <span>${a.name} · ${a.phone}</span>
+                  <span>${a.address}${a.area ? ", " + a.area : ""}</span>
+                </div>
+                <div className="address-actions">
+                  ${!a.isDefault && html`
+                  <button type="button" className="addr-btn"
+                    disabled=${dashBusy === "address"}
+                    onClick=${() => makeDefault(a.id)}>${t.setDefault}</button>`}
+                  <button type="button" className="addr-btn"
+                    onClick=${() => openAddrForm(a)}>${t.editWord}</button>
+                  <button type="button"
+                    className=${"addr-btn danger" + (deleteAddrId === a.id ? " armed" : "")}
+                    disabled=${dashBusy === "address"}
+                    onClick=${() => deleteAddrId === a.id
+                      ? deleteAddress(a.id) : setDeleteAddrId(a.id)}>
+                    ${deleteAddrId === a.id ? t.sureDeleteWord : t.deleteWord}</button>
+                </div>
+              </article>`)}
+
+              ${addrForm && html`
+              <form onSubmit=${saveAddress} className="address-form">
+                <h5>${addrForm.id ? t.editAddress : t.addAddress}</h5>
+                <div className="addr-grid">
+                  <div className="field">
+                    <label htmlFor="addr-label">${t.addressLabel}</label>
+                    <input id="addr-label" value=${addrForm.label}
+                      placeholder=${t.addressLabelPh} autoComplete="off"
+                      onInput=${e => setAddrForm({ ...addrForm, label: e.target.value })} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="addr-name">${t.recipientName}</label>
+                    <input id="addr-name" value=${addrForm.name} autoComplete="name"
+                      onInput=${e => setAddrForm({ ...addrForm, name: e.target.value })} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="addr-phone">${t.mobileNumber}</label>
+                    <input id="addr-phone" value=${addrForm.phone}
+                      autoComplete="tel" inputMode="tel" placeholder=${t.mobilePh}
+                      onInput=${e => setAddrForm({ ...addrForm, phone: e.target.value })} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="addr-area">${t.areaLabel}</label>
+                    <input id="addr-area" value=${addrForm.area}
+                      placeholder=${t.areaPh} autoComplete="address-level2"
+                      onInput=${e => setAddrForm({ ...addrForm, area: e.target.value })} />
+                  </div>
+                </div>
+                <div className="field">
+                  <label htmlFor="addr-address">${t.address}</label>
+                  <textarea id="addr-address" value=${addrForm.address}
+                    autoComplete="street-address" placeholder=${t.addressPh}
+                    onInput=${e => setAddrForm({ ...addrForm, address: e.target.value })}></textarea>
+                </div>
+                <button type="button" aria-pressed=${!!addrForm.isDefault}
+                  className=${"default-toggle" + (addrForm.isDefault ? " on" : "")}
+                  onClick=${() => setAddrForm({ ...addrForm, isDefault: !addrForm.isDefault })}>
+                  <span className="default-toggle-dot" aria-hidden="true"></span>
+                  ${t.setDefault}</button>
+                <div className="address-form-btns">
+                  <button className="btn-primary photo-btn" type="submit"
+                    disabled=${dashBusy === "address"}>
+                    ${dashBusy === "address" ? t.savingWord : t.saveAddress}</button>
+                  <button className="btn-ghost photo-btn" type="button"
+                    onClick=${() => setAddrForm(null)}>${t.cancelWord}</button>
+                </div>
+              </form>`}
+            </section>
+
+            ${(user.status === "active" || (user.pass && user.verified)) && html`
+            <section className="dash-section">
+              <h4>${t.changePasswordH}</h4>
+              <form onSubmit=${changePassword} className="profile-form">
+                <div className="field">
+                  <label htmlFor="pass-current">${t.currentPassword}</label>
+                  <input id="pass-current" type="password" value=${passForm.current}
+                    autoComplete="current-password"
+                    onInput=${e => setPassForm({ ...passForm, current: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label htmlFor="pass-next">${t.newPassword}</label>
+                  <input id="pass-next" type="password" value=${passForm.next}
+                    autoComplete="new-password" placeholder=${t.passwordPh}
+                    onInput=${e => setPassForm({ ...passForm, next: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label htmlFor="pass-confirm">${t.confirmPassword}</label>
+                  <input id="pass-confirm" type="password" value=${passForm.confirm}
+                    autoComplete="new-password"
+                    onInput=${e => setPassForm({ ...passForm, confirm: e.target.value })} />
+                </div>
+                <button className="btn-primary profile-save" type="submit"
+                  disabled=${dashBusy === "password"}>
+                  ${dashBusy === "password" ? t.savingWord : t.changePasswordBtn}</button>
+              </form>
+            </section>`}
+          </div>`
+
+          : html`
+          <div className="dash-orders">
           <div className="dash-stats">
             <div className="dash-stat"><b>${orders.length}</b><span>${t.totalOrders}</span></div>
             <div className="dash-stat"><b>${pendingCount}</b><span>${t.pendingPayments}</span></div>
@@ -275,6 +574,7 @@ function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, o
             </article>`)}
 
           <p className="dash-note">${t.verifyNote}</p>
+          </div>`}
         </div>`}
       </div>
     </div>

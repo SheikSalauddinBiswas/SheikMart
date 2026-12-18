@@ -8,6 +8,7 @@
 | `config.php` | Database-এর নাম / user / password বসানোর জায়গা |
 | `api.php` | PHP API — products, categories, site edit, admin users, orders, ছবি upload + compress |
 | `uploads/products/` | Admin-এর upload করা compressed product ছবি এখানে জমা হবে |
+| `uploads/avatars/` | Customer-এর dashboard থেকে দেওয়া profile ছবি (compressed) এখানে জমা হবে |
 
 ## ধাপে ধাপে setup (GoogieHost / DirectAdmin)
 
@@ -19,15 +20,15 @@
 2. **SQL import করুন**
    Panel থেকে **phpMyAdmin** খুলুন → বামে নতুন database-টা select করুন →
    উপরে **Import** tab → `sheikmart_database.sql` file-টা choose করে **Go**।
-   16টা table তৈরি হবে: `admin_users`, `categories`, `products`,
+   17টা table তৈরি হবে: `admin_users`, `categories`, `products`,
    `product_images`, `product_specs`, `product_finishes`,
    `product_variants`, `customers`, `orders`, `order_items`,
-   `site_settings`, `serials`, `trash_items`, `admin_login_logs`,
-   `mail_logs`, `customer_otp_sends`
+   `customer_addresses`, `site_settings`, `serials`, `trash_items`,
+   `admin_login_logs`, `mail_logs`, `customer_otp_sends`
    — sample category ও 6টা product-সহ। (`trash_items`,
-   `admin_login_logs`, `mail_logs` আর `customer_otp_sends`
-   api.php নিজেও তৈরি করে নেয়, তাই আগের import করা
-   database-এ আবার import লাগবে না।)
+   `admin_login_logs`, `mail_logs`, `customer_otp_sends` আর
+   `customer_addresses` api.php নিজেও তৈরি করে নেয়, তাই আগের
+   import করা database-এ আবার import লাগবে না।)
 
 3. **config.php-তে তথ্য বসান**
    Server-এ `public_html/assets/backend/config.php` খুলে
@@ -35,8 +36,8 @@
    ⚠️ আসল password GitHub-এ push করবেন না — শুধু server-এর file-এ রাখুন।
 
 4. **Uploads folder-এর permission**
-   `assets/backend/uploads/products/` folder-এর permission **755** রাখুন,
-   যাতে PHP ছবি save করতে পারে।
+   `assets/backend/uploads/products/` আর `assets/backend/uploads/avatars/`
+   folder-এর permission **755** রাখুন, যাতে PHP ছবি save করতে পারে।
 
 5. **পরীক্ষা করুন**
    Browser-এ খুলুন:
@@ -90,6 +91,12 @@ POST api.php?action=customer_register   {name, phone, email, password} — pendi
 POST api.php?action=customer_verify_otp {phone, password, otp} — OTP দিলে account active + login
 POST api.php?action=customer_resend_otp {phone, password}
 POST api.php?action=customer_login      {phone, password} — pending হলে code=otp_pending
+POST api.php?action=customer_profile_update {name} — dashboard: নিজের তথ্য বদলানো (login করা customer)
+POST api.php?action=customer_change_password {current_password, new_password}
+POST api.php?action=customer_avatar_upload (নিজের ছবি, compressed → uploads/avatars)
+POST api.php?action=customer_avatar_remove
+POST api.php?action=customer_address_save {id?, label, name, phone, address, area, is_default} — অ্যাড্রেস বুক
+POST api.php?action=customer_address_delete | customer_address_default {id}
 GET  api.php?action=serials             (admin)
 POST api.php?action=serials_save | change_password
 GET  api.php?action=trash_list          (১ দিনের trash)

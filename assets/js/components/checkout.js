@@ -1,6 +1,10 @@
 "use strict";
 /* SheikMart — bag drawer + checkout / payment */
 /* Bag + checkout.
+   Delivery address comes from the customer's address book
+   (dashboard → Profile & address book) when they have saved
+   one — default preselected — or is typed new, with an option
+   to save it into the address book for next time.
    Payment rules:
    - Cash on Delivery: ৳200–৳500 advance now via bKash / Nagad / Bank,
      the rest in cash on delivery.
@@ -10,9 +14,36 @@
    then shows Payment Pending until it is verified (admin side, PHP phase). */
 function BagDrawer({ t, lang, user, bag, setQty, removeItem, onClose, onBrowse, onPlaceOrder, onOpenDashboard, onHome }) {
   const [step, setStep] = useState("bag"); /* bag | checkout | done */
-  const [form, setForm] = useState(() => ({
+  const savedAddresses = (user && user.addresses) || [];
+  const defaultAddress = savedAddresses.find(a => a.isDefault) ||
+    savedAddresses[0] || null;
+  const fullAddress = a => a.address + (a.area ? ", " + a.area : "");
+  const [selectedAddrId, setSelectedAddrId] = useState(
+    defaultAddress ? defaultAddress.id : "");
+  const [saveToBook, setSaveToBook] = useState(false);
+  const [form, setForm] = useState(() => defaultAddress ? {
+    name: defaultAddress.name, phone: defaultAddress.phone,
+    address: fullAddress(defaultAddress)
+  } : {
     name: user ? user.name : "", phone: user ? user.phone : "", address: ""
-  }));
+  });
+  const pickSavedAddress = a => {
+    setSelectedAddrId(a.id);
+    setSaveToBook(false);
+    setForm({ name: a.name, phone: a.phone, address: fullAddress(a) });
+    setError("");
+  };
+  const pickNewAddress = () => {
+    setSelectedAddrId("");
+    setForm({ name: user ? user.name : "",
+              phone: user ? user.phone : "", address: "" });
+    setError("");
+  };
+  /* Typing over a picked address makes it a new address again. */
+  const editForm = patch => {
+    setSelectedAddrId("");
+    setForm({ ...form, ...patch });
+  };
   const [payType, setPayType] = useState("cod"); /* cod | full */
   const [channel, setChannel] = useState("bkash");
   const [advance, setAdvance] = useState("300");
@@ -56,6 +87,8 @@ function BagDrawer({ t, lang, user, bag, setQty, removeItem, onClose, onBrowse, 
         items: bag.map(i => ({ name: i.p.name, productId: i.p.dbId || null,
                                finish: i.finish, variant: i.variant, qty: i.qty, unit: i.unit })),
         total: subtotal, payType, channel,
+        saveAddress: !!(user && saveToBook && !selectedAddrId &&
+          normalizePhone(form.phone) === user.phone),
         amountNow, due, trxId: trx, sender: sender.trim() ? normalizePhone(sender) : ""
       });
       setLastOrder(order);
@@ -148,21 +181,51 @@ function BagDrawer({ t, lang, user, bag, setQty, removeItem, onClose, onBrowse, 
                 <span>${t.orderingAs} <b>${user.name}</b> · ${user.phone}</span></div>`
             : html`<div className="ordering-as"><span>${t.guestAccountNote}</span></div>`}
 
+          ${savedAddresses.length > 0 && html`
+          <div className="field">
+            <label>${t.savedAddressesH}</label>
+            <div className="saved-addr-list">
+              ${savedAddresses.map(a => html`
+              <button key=${a.id} type="button"
+                aria-pressed=${selectedAddrId === a.id}
+                className=${"saved-addr" + (selectedAddrId === a.id ? " on" : "")}
+                onClick=${() => pickSavedAddress(a)}>
+                <b>${a.label || t.addressBookH}
+                  ${a.isDefault && html`<span className="status-pill verified address-default-pill">${t.defaultAddress}</span>`}
+                </b>
+                <span>${a.name} · ${a.phone}</span>
+                <span>${fullAddress(a)}</span>
+              </button>`)}
+              <button type="button" aria-pressed=${!selectedAddrId}
+                className=${"saved-addr new" + (!selectedAddrId ? " on" : "")}
+                onClick=${pickNewAddress}>
+                <b>+ ${t.newAddressWord}</b>
+              </button>
+            </div>
+          </div>`}
+
           <div className="field">
             <label htmlFor="co-name">${t.name}</label>
             <input id="co-name" value=${form.name} autoComplete="name"
-              onInput=${e => setForm({ ...form, name: e.target.value })} />
+              onInput=${e => editForm({ name: e.target.value })} />
           </div>
           <div className="field">
             <label htmlFor="co-phone">${t.mobileNumber}</label>
             <input id="co-phone" value=${form.phone} autoComplete="tel" inputMode="tel"
               placeholder=${t.mobilePh}
-              onInput=${e => setForm({ ...form, phone: e.target.value })} />
+              onInput=${e => editForm({ phone: e.target.value })} />
           </div>
           <div className="field">
             <label htmlFor="co-addr">${t.address}</label>
             <textarea id="co-addr" value=${form.address} autoComplete="street-address" placeholder=${t.addressPh}
-              onInput=${e => setForm({ ...form, address: e.target.value })}></textarea>
+              onInput=${e => editForm({ address: e.target.value })}></textarea>
+            ${user && !selectedAddrId &&
+              normalizePhone(form.phone) === user.phone && html`
+            <button type="button" aria-pressed=${saveToBook}
+              className=${"default-toggle save-book-toggle" + (saveToBook ? " on" : "")}
+              onClick=${() => setSaveToBook(!saveToBook)}>
+              <span className="default-toggle-dot" aria-hidden="true"></span>
+              ${t.saveToAddressBook}</button>`}
           </div>
 
           <div className="field">

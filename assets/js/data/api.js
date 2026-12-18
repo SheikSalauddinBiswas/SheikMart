@@ -270,6 +270,21 @@ function smMapOrder(row) {
   };
 }
 
+/* One saved delivery address (dashboard → Address book).
+   The customer picks one at checkout instead of retyping it. */
+function smMapAddress(row) {
+  return {
+    id: row.id != null ? Number(row.id) : row.id,
+    label: row.label || "",
+    name: row.recipient_name || row.name || "",
+    phone: row.phone || "",
+    address: row.address || "",
+    area: row.area || "",
+    isDefault: row.is_default !== undefined
+      ? Number(row.is_default) === 1 : !!row.isDefault
+  };
+}
+
 function smMapCustomer(row) {
   /* status: "pending" (signed up, email OTP not entered yet),
      "active", or "guest" (ordered without an account password). */
@@ -279,6 +294,17 @@ function smMapCustomer(row) {
        ? "guest" : "active");
   return {
     name: row.name, phone: row.phone, email: row.email || "",
+    /* Profile photo the customer added in their dashboard
+       (compressed upload path; "" = initials avatar). */
+    avatar: row.avatar_path || row.avatar || "",
+    /* Saved delivery addresses, when the call carried them
+       (login / session / profile saves). Admin list rows carry
+       only the count + default address instead. */
+    addresses: Array.isArray(row.addresses)
+      ? row.addresses.map(smMapAddress) : [],
+    addressCount: row.address_count != null
+      ? Number(row.address_count) : null,
+    defaultAddress: row.default_address || "",
     status,
     createdAt: String(row.created_at || "").replace(" ", "T"),
     /* Last OTP mail outcome (Admin → Users, pending accounts):
@@ -497,7 +523,8 @@ function smApplySessionData(data) {
   SM_API.csrf = data.csrf || "";
   SM_API.customerChecked = true;
   SM_API.customerSession = data.customer
-    ? { account: smMapCustomer(data.customer),
+    ? { account: smMapCustomer({ ...data.customer,
+          addresses: data.customer_addresses || [] }),
         orders: (data.customer_orders || []).map(smMapOrder) }
     : null;
   smBootUpdated();
@@ -942,16 +969,24 @@ async function smCustomerRegister(name, phone, email, password, claimTrxId) {
              mailSent: data.mail_sent,
              cooldown: data.cooldown_seconds || 0 };
   }
-  return { account: smMapCustomer(data.customer),
-           orders: (data.orders || []).map(smMapOrder) };
+  return smCustomerBundle(data);
+}
+
+/* Customer + orders + address book, as the account calls
+   return them. */
+function smCustomerBundle(data) {
+  return {
+    account: smMapCustomer({ ...data.customer,
+      addresses: data.addresses || [] }),
+    orders: (data.orders || []).map(smMapOrder)
+  };
 }
 
 /* Correct OTP: the account becomes active and logs in. */
 async function smCustomerVerifyOtp(phone, password, otp) {
   const data = await smFetch("customer_verify_otp",
     { body: { phone, password, otp }, timeout: 20000 });
-  return { account: smMapCustomer(data.customer),
-           orders: (data.orders || []).map(smMapOrder) };
+  return smCustomerBundle(data);
 }
 
 async function smCustomerResendOtp(phone, password) {
@@ -964,19 +999,84 @@ async function smCustomerResendOtp(phone, password) {
 
 async function smCustomerLogin(phone, password) {
   const data = await smLoginFetch("customer_login", { phone, password });
-  return { account: smMapCustomer(data.customer),
-           orders: (data.orders || []).map(smMapOrder) };
+  return smCustomerBundle(data);
 }
 
 /* Restore the dashboard from the server session (after a reload). */
 async function smCustomerMe() {
   const data = await smFetch("customer_me", { timeout: 6000 });
-  return { account: smMapCustomer(data.customer),
-           orders: (data.orders || []).map(smMapOrder) };
+  return smCustomerBundle(data);
 }
 
 async function smCustomerLogout() {
   try { await smFetch("customer_logout", { body: {} }); } catch (e) {}
+}
+
+/* ---------------- customer dashboard: profile + address book --
+   The dashboard's first option. Everything is guarded by the
+   server session (the logged-in customer only ever touches
+   their own row): name/details, their own photo (compressed in
+   the browser first, again on the server), saved delivery
+   addresses for checkout, and password change. Each call
+   returns the fresh account + address book. */
+function smProfileBundle(data) {
+  return smMapCustomer({ ...data.customer,
+    addresses: data.addresses || [] });
+}
+async function smCustomerProfileUpdate(name) {
+  const data = await smFetch("customer_profile_update",
+    { body: { name }, timeout: 15000 });
+  return smProfileBundle(data);
+}
+async function smCustomerChangePassword(currentPassword, newPassword) {
+  const data = await smFetch("customer_change_password",
+    { body: { current_password: currentPassword,
+              new_password: newPassword }, timeout: 15000 });
+  return smProfileBundle(data);
+}
+/* Photo arrives as a data URL (already compressed small in the
+   browser); the server compresses once more and stores it
+   under uploads/avatars. */
+async function smCustomerAvatarUpload(dataUrl) {
+  const comma = dataUrl.indexOf(",");
+  const meta = dataUrl.slice(0, comma);
+  const mime = (meta.match(/data:([^;]+)/) || [])[1] || "image/webp";
+  const binary = atob(dataUrl.slice(comma + 1));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const ext = mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp";
+  const form = new FormData();
+  form.append("photo", new Blob([bytes], { type: mime }), "avatar." + ext);
+  const data = await smFetch("customer_avatar_upload",
+    { form, timeout: 30000 });
+  return smProfileBundle(data);
+}
+async function smCustomerAvatarRemove() {
+  const data = await smFetch("customer_avatar_remove",
+    { body: {}, timeout: 15000 });
+  return smProfileBundle(data);
+}
+async function smCustomerAddressSave(address) {
+  const data = await smFetch("customer_address_save", { body: {
+    id: address.id || undefined,
+    label: address.label || "",
+    name: address.name || "",
+    phone: address.phone || "",
+    address: address.address || "",
+    area: address.area || "",
+    is_default: address.isDefault ? 1 : 0
+  }, timeout: 15000 });
+  return smProfileBundle(data);
+}
+async function smCustomerAddressDelete(id) {
+  const data = await smFetch("customer_address_delete",
+    { body: { id }, timeout: 15000 });
+  return smProfileBundle(data);
+}
+async function smCustomerAddressDefault(id) {
+  const data = await smFetch("customer_address_default",
+    { body: { id }, timeout: 15000 });
+  return smProfileBundle(data);
 }
 
 async function smPlaceOrder(draft) {
@@ -986,6 +1086,7 @@ async function smPlaceOrder(draft) {
       product_id: i.productId || null, name: i.name,
       finish: i.finish, variant: i.variant, unit: i.unit, qty: i.qty
     })),
+    save_address: !!draft.saveAddress,
     payment: {
       type: draft.payType,
       channel: draft.channel === "bkash" ? "bkash_send" : draft.channel,

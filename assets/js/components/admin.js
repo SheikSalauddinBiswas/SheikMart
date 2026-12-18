@@ -1775,10 +1775,16 @@ function AdmUsers({ A }) {
           return html`
           <article className="adm-card" key=${u.phone}>
             <div className="adm-prod-row">
-              <span className="adm-avatar" aria-hidden="true">${initialsOf(u.name)}</span>
+              <span className="adm-avatar" aria-hidden="true">${u.avatar
+                ? html`<img src=${u.avatar} alt="" />` : initialsOf(u.name)}</span>
               <div className="adm-prod-meta">
                 <b>${u.name}</b>
                 <span>${u.phone}${u.email ? " · " + u.email : ""}${u.createdAt ? " · " + a.joined + " " + admDate(u.createdAt, lang) : ""}</span>
+                ${(u.defaultAddress || (u.addresses && u.addresses.length)) && html`
+                <span>${lang === "bn" ? "ডেলিভারির ঠিকানা" : "Delivery address"}: ${u.defaultAddress ||
+                  (() => { const d = u.addresses.find(x => x.isDefault) || u.addresses[0];
+                    return d.name + " · " + d.phone + " · " + d.address +
+                      (d.area ? ", " + d.area : ""); })()}</span>`}
                 <span>${mine.length} ${a.ordersWord} · ${a.spent}: ${taka(spent)} · ${a.dueWord}: ${taka(due)}</span>
                 <span style=${{ marginTop: "6px", display: "inline-block" }}>
                   <span className=${"status-pill " + (accStatus === "pending" ? "pending"

@@ -411,6 +411,8 @@ function App() {
     }
     const code = demoOtpCode();
     const account = { name: name.trim(), phone, email, pass: password,
+                      avatar: (existing && existing.avatar) || "",
+                      addresses: (existing && existing.addresses) || [],
                       verified: false, status: "pending", demoOtp: code,
                       createdAt: (existing && existing.createdAt) ||
                         new Date().toISOString() };
@@ -538,17 +540,147 @@ function App() {
     setUserPhone("");
   };
 
+  /* ---- dashboard option 1: profile + address book ----
+     (Option 2 is My orders.) Live mode: every save goes to the
+     database through api.js and the fresh account + address
+     book comes back, so the same photo/addresses show on every
+     device and at checkout. Demo mode mirrors it in this
+     browser's account record. Mobile number (login ID) and
+     verified email never change here. */
+  const [dashTabInit, setDashTabInit] = useState("profile");
+  const openDashboard = tab => {
+    setDashTabInit(tab || "profile");
+    setAccountOpen(true);
+  };
+  const applyProfile = account => {
+    setAccounts(prev => ({ ...prev, [account.phone]: account }));
+    return { ok: true, account };
+  };
+  const profileError = e => ({ error: e.message || connError });
+  const demoAccountPatch = patch => {
+    const account = { ...accounts[userPhone], ...patch };
+    setAccounts(prev => ({ ...prev, [userPhone]: account }));
+    return { ok: true, account };
+  };
+  const apiUpdateProfile = async name => {
+    if (!user) return { error: connError };
+    if (smIsLive()) {
+      try { return applyProfile(await smCustomerProfileUpdate(name)); }
+      catch (e) { return profileError(e); }
+    }
+    return demoAccountPatch({ name: name.trim() });
+  };
+  const apiChangePassword = async (currentPassword, newPassword) => {
+    if (!user) return { error: connError };
+    if (smIsLive()) {
+      try {
+        return applyProfile(
+          await smCustomerChangePassword(currentPassword, newPassword));
+      } catch (e) {
+        return { error: /current password/i.test(e.message)
+          ? t.wrongPassword : e.message };
+      }
+    }
+    if (!user.pass || user.pass !== currentPassword) {
+      return { error: t.wrongPassword };
+    }
+    return demoAccountPatch({ pass: newPassword });
+  };
+  /* dataUrl is already compressed small by the dashboard. */
+  const apiUploadAvatar = async dataUrl => {
+    if (!user) return { error: connError };
+    if (smIsLive()) {
+      try { return applyProfile(await smCustomerAvatarUpload(dataUrl)); }
+      catch (e) { return profileError(e); }
+    }
+    return demoAccountPatch({ avatar: dataUrl });
+  };
+  const apiRemoveAvatar = async () => {
+    if (!user) return { error: connError };
+    if (smIsLive()) {
+      try { return applyProfile(await smCustomerAvatarRemove()); }
+      catch (e) { return profileError(e); }
+    }
+    return demoAccountPatch({ avatar: "" });
+  };
+  const demoAddresses = () =>
+    (accounts[userPhone] && accounts[userPhone].addresses) || [];
+  const apiSaveAddress = async address => {
+    if (!user) return { error: connError };
+    if (smIsLive()) {
+      try { return applyProfile(await smCustomerAddressSave(address)); }
+      catch (e) { return profileError(e); }
+    }
+    const list = demoAddresses().slice();
+    if (!address.id && list.length >= 10) {
+      return { error: t.tooManyAddresses };
+    }
+    const makeDefault = address.isDefault || list.length === 0;
+    let next = list.map(a => makeDefault ? { ...a, isDefault: false } : a);
+    if (address.id) {
+      next = next.map(a => a.id === address.id
+        ? { ...a, ...address,
+            isDefault: makeDefault ? true : a.isDefault } : a);
+    } else {
+      next = next.concat([{ ...address,
+        id: "addr-" + Date.now().toString(36),
+        isDefault: makeDefault }]);
+    }
+    return demoAccountPatch({ addresses: next });
+  };
+  const apiDeleteAddress = async id => {
+    if (!user) return { error: connError };
+    if (smIsLive()) {
+      try { return applyProfile(await smCustomerAddressDelete(id)); }
+      catch (e) { return profileError(e); }
+    }
+    const removed = demoAddresses().find(a => a.id === id);
+    let next = demoAddresses().filter(a => a.id !== id);
+    if (removed && removed.isDefault && next.length) {
+      next = next.map((a, i) => ({ ...a, isDefault: i === 0 }));
+    }
+    return demoAccountPatch({ addresses: next });
+  };
+  const apiSetDefaultAddress = async id => {
+    if (!user) return { error: connError };
+    if (smIsLive()) {
+      try { return applyProfile(await smCustomerAddressDefault(id)); }
+      catch (e) { return profileError(e); }
+    }
+    return demoAccountPatch({ addresses: demoAddresses()
+      .map(a => ({ ...a, isDefault: a.id === id })) });
+  };
+
   /* Place order { name, phone, address, items, payment }.
      Live mode stores it in the database (payment_status "pending"
      until the admin verifies the TrxID) and creates/links the
      customer by mobile number, so the order is in Admin → Orders
      and in the customer's dashboard on any device. */
+  const mirrorSavedAddress = draft => {
+    if (!draft.saveAddress) return;
+    setAccounts(prev => {
+      const account = prev[draft.phone];
+      if (!account) return prev;
+      const list = account.addresses || [];
+      if (list.length >= 10 || list.some(a =>
+            a.address === draft.address && a.phone === draft.phone)) {
+        return prev;
+      }
+      return { ...prev, [draft.phone]: { ...account,
+        addresses: list.concat([{
+          id: "addr-" + Date.now().toString(36), label: "Home",
+          name: draft.name, phone: draft.phone,
+          address: draft.address, area: "",
+          isDefault: list.length === 0 }]) } };
+    });
+  };
   const apiPlaceOrder = async draft => {
     if (!(await bootGate())) throw new Error(connError);
     if (smIsLive()) {
       const order = await smPlaceOrder(draft);
       setAccounts(prev => prev[draft.phone] ? prev
-        : { ...prev, [draft.phone]: { name: draft.name, phone: draft.phone, createdAt: order.createdAt } });
+        : { ...prev, [draft.phone]: { name: draft.name, phone: draft.phone, avatar: "", addresses: [], createdAt: order.createdAt } });
+      mirrorSavedAddress(draft);
       setUserPhone(draft.phone);
       setOrders(prev => [order, ...prev.filter(o => o.id !== order.id)]);
       setBag([]);
@@ -563,8 +695,9 @@ function App() {
     };
     if (!accounts[draft.phone]) {
       setAccounts(prev => prev[draft.phone] ? prev
-        : { ...prev, [draft.phone]: { name: draft.name, phone: draft.phone, createdAt: order.createdAt } });
+        : { ...prev, [draft.phone]: { name: draft.name, phone: draft.phone, avatar: "", addresses: [], createdAt: order.createdAt } });
     }
+    mirrorSavedAddress(draft);
     setUserPhone(draft.phone);
     setOrders(prev => [order, ...prev]);
     setBag([]);
@@ -655,7 +788,7 @@ function App() {
       toggleTheme=${() => setTheme(theme === "dark" ? "light" : "dark")}
       bagCount=${bag.reduce((s, i) => s + i.qty, 0)}
       onBag=${() => setBagOpen(true)} onSearch=${() => setSearchOpen(true)}
-      user=${user} onAccount=${() => setAccountOpen(true)}
+      user=${user} onAccount=${() => openDashboard("profile")}
       page=${page} onHome=${goHome} onSale=${goSale} onSection=${goSection}
       onProducts=${goProducts} />
     ${page === "sale"
@@ -676,7 +809,7 @@ function App() {
       onAdd=${p => addToBag(p)} onView=${setViewing} onCategory=${goCategory} />
     <${Authenticity} t=${t} onHome=${goHome} />
     <${Services} t=${t} />`}
-    <${Footer} t=${t} user=${user} onAccount=${() => setAccountOpen(true)}
+    <${Footer} t=${t} user=${user} onAccount=${() => openDashboard("profile")}
       onHome=${goHome} onSale=${goSale} onSection=${goSection}
       onProducts=${goProducts} />
 
@@ -684,12 +817,18 @@ function App() {
       onClose=${() => setViewing(null)} onAdd=${addToBag} />`}
     ${bagOpen && html`<${BagDrawer} t=${t} lang=${lang} user=${user} bag=${bag} setQty=${setItemQty} removeItem=${removeItem}
       onClose=${() => setBagOpen(false)} onPlaceOrder=${apiPlaceOrder} onHome=${goHome}
-      onOpenDashboard=${() => { setBagOpen(false); setAccountOpen(true); }}
+      onOpenDashboard=${() => { setBagOpen(false); openDashboard("orders"); }}
       onBrowse=${() => goProducts(null)} />`}
     ${accountOpen && html`<${AccountOverlay} t=${t} lang=${lang} user=${user} orders=${myOrders}
+      initialTab=${dashTabInit}
       onClose=${() => setAccountOpen(false)} onHome=${goHome}
       onRegister=${apiRegister} onLogin=${apiLogin} onLogout=${apiLogout}
       onVerifyOtp=${apiVerifyOtp} onResendOtp=${apiResendOtp}
+      onUpdateProfile=${apiUpdateProfile}
+      onChangePassword=${apiChangePassword}
+      onUploadAvatar=${apiUploadAvatar} onRemoveAvatar=${apiRemoveAvatar}
+      onSaveAddress=${apiSaveAddress} onDeleteAddress=${apiDeleteAddress}
+      onSetDefaultAddress=${apiSetDefaultAddress}
       onBrowse=${() => goProducts(null)} />`}
     ${searchOpen && html`<${SearchOverlay} t=${t} onClose=${() => setSearchOpen(false)}
       onView=${p => { setSearchOpen(false); setViewing(p); }} />`}

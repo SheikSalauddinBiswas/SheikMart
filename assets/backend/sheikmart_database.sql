@@ -179,11 +179,37 @@ CREATE TABLE IF NOT EXISTS customers (
   otp_expires_at DATETIME NULL,
   otp_attempts  INT UNSIGNED NOT NULL DEFAULT 0,
   otp_sent_at   DATETIME NULL,
+  avatar_path   VARCHAR(255) NULL, -- profile photo (uploads/avatars/…), added from the customer dashboard
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_customer_phone (phone),
   UNIQUE KEY uq_customer_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- Address book: delivery addresses a customer saves in their
+-- dashboard (option 1: profile & address book; option 2 is
+-- their orders) and picks from at checkout. One is the
+-- default; deleting the customer cascades their addresses.
+-- api.php also creates this table on the fly, so an already-
+-- imported database needs no re-import.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS customer_addresses (
+  id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  customer_id    BIGINT UNSIGNED NOT NULL,
+  label          VARCHAR(60) NOT NULL DEFAULT 'Home',
+  recipient_name VARCHAR(120) NOT NULL,
+  phone          VARCHAR(20) NOT NULL,
+  address        TEXT NOT NULL,
+  area           VARCHAR(120) NULL,
+  is_default     TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_customer_addresses_customer (customer_id),
+  CONSTRAINT fk_customer_address_customer
+    FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------

@@ -204,7 +204,9 @@ function Nav({ t, lang, setLang, theme, toggleTheme, bagCount, onBag, onSearch, 
         </button>
         <button className="account-btn" onClick=${onAccount}
           aria-label=${user ? t.dashboard : t.account} title=${user ? t.dashboard : t.login}>
-          <svg className="acc-ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+          ${user && user.avatar
+            ? html`<img className="acc-avatar" src=${user.avatar} alt="" />`
+            : html`<svg className="acc-ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>`}
           ${user && html`<span className="acc-dot" aria-hidden="true"></span>`}
           <span className="acc-name">${user ? user.name.split(" ")[0] : t.login}</span>
         </button>

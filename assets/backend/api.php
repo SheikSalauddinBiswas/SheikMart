@@ -45,7 +45,21 @@
  *        a pending account answers code=otp_pending (and a fresh
  *        OTP is emailed when the old one has expired)
  *   GET  api.php?action=customer_me       session customer + orders
+ *                                         + address book
  *   POST api.php?action=customer_logout
+ *   Dashboard option 1 — profile & address book (session
+ *   customer only, own row only; dashboard option 2 is the
+ *   customer's orders above):
+ *   POST api.php?action=customer_profile_update {name}
+ *   POST api.php?action=customer_change_password
+ *        {current_password, new_password}
+ *   POST api.php?action=customer_avatar_upload  multipart photo
+ *        (compressed, stored under uploads/avatars)
+ *   POST api.php?action=customer_avatar_remove
+ *   POST api.php?action=customer_address_save
+ *        {id?, label, name, phone, address, area, is_default}
+ *   POST api.php?action=customer_address_delete  {id}
+ *   POST api.php?action=customer_address_default {id}
  *   POST api.php?action=setup           first super-admin (only before
  *                                       setup has ever completed — once
  *                                       claimed it stays locked forever,
@@ -364,6 +378,9 @@ function ensureCustomerEmailColumns(PDO $pdo): void {
         'otp_expires_at' => 'DATETIME NULL',
         'otp_attempts' => 'INT UNSIGNED NOT NULL DEFAULT 0',
         'otp_sent_at' => 'DATETIME NULL',
+        /* Profile photo the customer adds in their dashboard
+           (uploads/avatars/… path; NULL = initials avatar). */
+        'avatar_path' => 'VARCHAR(255) NULL',
     ];
     foreach ($add as $column => $definition) {
         if (!isset($have[$column])) {
@@ -406,8 +423,120 @@ function customerPayload(array $customer): array {
         'email' => $customer['email'] ?? null,
         'email_verified_at' => $customer['email_verified_at'] ?? null,
         'account_status' => customerStatus($customer),
+        'avatar_path' => $customer['avatar_path'] ?? null,
         'created_at' => $customer['created_at'] ?? null,
     ];
+}
+/* ---------------- dashboard: profile + address book ----------
+   Dashboard option 1 for the customer: their details (name,
+   own photo) and an address book of saved delivery addresses
+   they pick from at checkout, instead of typing the address
+   every time. Dashboard option 2 is their orders. Addresses
+   live in their own table (created on the fly for databases
+   imported before it existed); the photo path is a column on
+   customers (see ensureCustomerEmailColumns). */
+function ensureCustomerAddressesTable(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS customer_addresses (
+           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+           customer_id BIGINT UNSIGNED NOT NULL,
+           label VARCHAR(60) NOT NULL DEFAULT \'Home\',
+           recipient_name VARCHAR(120) NOT NULL,
+           phone VARCHAR(20) NOT NULL,
+           address TEXT NOT NULL,
+           area VARCHAR(120) NULL,
+           is_default TINYINT(1) NOT NULL DEFAULT 0,
+           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+             ON UPDATE CURRENT_TIMESTAMP,
+           PRIMARY KEY (id),
+           KEY idx_customer_addresses_customer (customer_id),
+           CONSTRAINT fk_customer_address_customer
+             FOREIGN KEY (customer_id) REFERENCES customers (id)
+             ON DELETE CASCADE
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+           COLLATE=utf8mb4_unicode_ci');
+}
+/* A customer's saved addresses, default first. */
+function customerAddressesPayload(PDO $pdo, int $customerId): array {
+    /* Read first; create the table only when it is actually
+       missing, so a normal login/session restore pays no DDL. */
+    $select = function () use ($pdo, $customerId) {
+        $stmt = $pdo->prepare(
+            'SELECT id, label, recipient_name, phone, address, area,
+                    is_default
+             FROM customer_addresses WHERE customer_id = ?
+             ORDER BY is_default DESC, id ASC');
+        $stmt->execute([$customerId]);
+        return $stmt;
+    };
+    try {
+        $stmt = $select();
+    } catch (PDOException $e) {
+        ensureCustomerAddressesTable($pdo);
+        $stmt = $select();
+    }
+    return array_map(function (array $row): array {
+        $row['id'] = (int)$row['id'];
+        $row['is_default'] = (int)$row['is_default'];
+        return $row;
+    }, $stmt->fetchAll());
+}
+/* The logged-in customer (server session), or fail. A pending
+   account has no dashboard until its OTP is entered, so it is
+   refused here too. Guest-checkout sessions (order placed, no
+   password yet) may use the profile/address book — the session
+   was only ever set for that customer's own order/login. */
+function requireCustomer(PDO $pdo): array {
+    ensureCustomerEmailColumns($pdo);
+    $phone = $_SESSION['customer_phone'] ?? '';
+    if ($phone === '') fail('Please log in first.', 401);
+    $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $customer = $stmt->fetch();
+    if (!$customer) fail('Please log in first.', 401);
+    if (customerIsPending($customer)) {
+        unset($_SESSION['customer_phone']);
+        failCode('Your account is pending — enter the OTP sent to your email to activate it.',
+                 'otp_pending', 403,
+                 ['email_masked' => maskEmail($customer['email'])]);
+    }
+    return $customer;
+}
+/* Fresh profile answer after any dashboard save: the customer
+   plus their whole address book, so the page never guesses. */
+function respondCustomerProfile(PDO $pdo, array $customer): void {
+    respond(['ok' => true,
+             'customer' => customerPayload($customer),
+             'addresses' => customerAddressesPayload(
+                 $pdo, (int)$customer['id'])]);
+}
+function refetchCustomer(PDO $pdo, string $phone): array {
+    $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    return $stmt->fetch() ?: [];
+}
+/* Where profile photos live: beside the product uploads, so
+   the uploads/.htaccess (no code execution) covers them too.
+   Derived from config, so config.php needs no new keys. */
+function avatarUploadDir(array $config): string {
+    return dirname(rtrim($config['upload_dir'], '/')) . '/avatars';
+}
+function avatarUploadUrl(array $config): string {
+    return dirname(rtrim($config['upload_url'], '/')) . '/avatars';
+}
+/* Delete a stored profile photo file. Only files inside the
+   avatars folder are ever touched. */
+function deleteAvatarFile(?string $path, array $config): void {
+    if (!$path) return;
+    $url = avatarUploadUrl($config) . '/';
+    if (strpos($path, $url) !== 0) return;
+    $file = avatarUploadDir($config) . '/' .
+            basename(substr($path, strlen($url)));
+    if (is_file($file)) @unlink($file);
 }
 function maskEmail(string $email): string {
     $at = strpos($email, '@');
@@ -1464,7 +1593,11 @@ function verifyPassword(string $plain, string $hash): bool {
  * A 4–8 MB phone photo becomes roughly 100–180 KB, so the
  * hosting storage does not fill up.
  */
-function compressUploadedImage(array $file, array $config): array {
+/* $options overrides for profile photos: smaller (max_dim /
+   target_kb), their own folder (dir / url) and file prefix.
+   Defaults are the product-photo behaviour. */
+function compressUploadedImage(array $file, array $config,
+                               array $options = []): array {
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         fail('Photo upload failed. Please try again.');
     }
@@ -1479,8 +1612,10 @@ function compressUploadedImage(array $file, array $config): array {
     } elseif ($type === IMAGETYPE_GIF) $src = @imagecreatefromgif($file['tmp_name']);
     if (!$src) fail('This image format is not supported. Use JPG, PNG or WebP.');
 
-    $maxDim   = (int)($config['image_max_dim'] ?? 1200);
-    $targetKb = (int)($config['image_target_kb'] ?? 180);
+    $maxDim   = (int)($options['max_dim'] ??
+                      $config['image_max_dim'] ?? 1200);
+    $targetKb = (int)($options['target_kb'] ??
+                      $config['image_target_kb'] ?? 180);
     $useWebp  = function_exists('imagewebp');
     $scale    = min(1.0, $maxDim / max($origW, $origH));
     $blob = null; $w = 0; $h = 0;
@@ -1515,15 +1650,18 @@ function compressUploadedImage(array $file, array $config): array {
         fail('The photo could not be compressed.');
     }
 
-    $dir = $config['upload_dir'];
+    $dir = $options['dir'] ?? $config['upload_dir'];
     if (!is_dir($dir)) mkdir($dir, 0755, true);
-    $name = 'product-' . date('Ymd-His') . '-' . bin2hex(random_bytes(4)) .
+    $name = ($options['prefix'] ?? 'product-') . date('Ymd-His') .
+            '-' . bin2hex(random_bytes(4)) .
             ($useWebp ? '.webp' : '.jpg');
     if (file_put_contents($dir . '/' . $name, $blob) === false) {
         fail('Could not save the photo. Check the uploads folder permission (755).', 500);
     }
     return [
-        'path'              => rtrim($config['upload_url'], '/') . '/' . $name,
+        'path'              => rtrim($options['url'] ??
+                                     $config['upload_url'], '/') .
+                               '/' . $name,
         'original_size_kb'  => (int)round(($file['size'] ?? 0) / 1024),
         'compressed_size_kb' => (int)round(strlen($blob) / 1024),
         'width'             => $w,
@@ -1652,9 +1790,11 @@ function trashPurgeExpired(PDO $pdo, array $config, bool $force = false): void {
         'SELECT id, item_type, payload FROM trash_items
          WHERE expires_at <= NOW() ORDER BY id LIMIT 100')->fetchAll();
     foreach ($rows as $row) {
+        $payload = json_decode($row['payload'], true) ?: [];
         if ($row['item_type'] === 'product') {
-            trashDeletePhotoFiles(
-                json_decode($row['payload'], true) ?: [], $config);
+            trashDeletePhotoFiles($payload, $config);
+        } elseif ($row['item_type'] === 'customer') {
+            deleteAvatarFile($payload['avatar_path'] ?? null, $config);
         }
         $pdo->prepare('DELETE FROM trash_items WHERE id = ?')
             ->execute([$row['id']]);
@@ -1809,12 +1949,32 @@ function trashRestoreItem(PDO $pdo, array $config, array $trash): string {
         }
         $pdo->prepare(
             'INSERT INTO customers
-               (name, phone, email, password_hash, email_verified_at, created_at)
-             VALUES (?, ?, ?, ?, ?, ?)')
+               (name, phone, email, password_hash, email_verified_at,
+                avatar_path, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)')
             ->execute([$p['name'], $p['phone'], $p['email'] ?? null,
                        $p['password_hash'] ?? null,
                        $p['email_verified_at'] ?? null,
+                       $p['avatar_path'] ?? null,
                        $p['created_at'] ?? date('Y-m-d H:i:s')]);
+        $restoredId = (int)$pdo->lastInsertId();
+        if (!empty($p['addresses']) && is_array($p['addresses'])) {
+            ensureCustomerAddressesTable($pdo);
+            $ins = $pdo->prepare(
+                'INSERT INTO customer_addresses
+                   (customer_id, label, recipient_name, phone,
+                    address, area, is_default)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)');
+            foreach ($p['addresses'] as $addr) {
+                $ins->execute([$restoredId,
+                    $addr['label'] ?? 'Home',
+                    $addr['recipient_name'] ?? $p['name'],
+                    $addr['phone'] ?? $p['phone'],
+                    $addr['address'] ?? '',
+                    $addr['area'] ?? null,
+                    (int)($addr['is_default'] ?? 0)]);
+            }
+        }
         return $p['name'];
     }
     if ($type === 'admin_user') {
@@ -1891,6 +2051,7 @@ function sessionPayload(PDO $pdo): array {
     }
     $customer = null;
     $customerOrders = [];
+    $customerAddresses = [];
     if (!empty($_SESSION['customer_phone'])) {
         ensureCustomerEmailColumns($pdo);
         $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
@@ -1906,6 +2067,8 @@ function sessionPayload(PDO $pdo): array {
             $customer = customerPayload($row);
             $customerOrders = ordersPayload(
                 $pdo, 'WHERE phone = ?', [$_SESSION['customer_phone']]);
+            $customerAddresses = customerAddressesPayload(
+                $pdo, (int)$row['id']);
         }
     }
     return [
@@ -1913,6 +2076,7 @@ function sessionPayload(PDO $pdo): array {
         'csrf' => $csrf,
         'customer' => $customer,
         'customer_orders' => $customerOrders,
+        'customer_addresses' => $customerAddresses,
     ];
 }
 
@@ -2094,13 +2258,20 @@ if ($action === 'order_create' && $method === 'POST') {
     if ($payType === 'full') $amountNow = $total;
     $due = max(0, $total - $amountNow);
 
+    ensureCustomerEmailColumns($pdo);
     $stmt = $pdo->prepare('SELECT id FROM customers WHERE phone = ?');
     $stmt->execute([$phone]);
     $isNewCustomer = $stmt->fetchColumn() === false;
     $pdo->beginTransaction();
+    /* A registered customer's profile name is theirs (dashboard
+       → Profile) — a checkout typed differently must not
+       overwrite it. Guest rows keep following the checkout
+       name until they claim the account. */
     $pdo->prepare(
         'INSERT INTO customers (name, phone) VALUES (?, ?)
-         ON DUPLICATE KEY UPDATE name = VALUES(name)')->execute([$name, $phone]);
+         ON DUPLICATE KEY UPDATE name =
+           IF(password_hash IS NULL AND avatar_path IS NULL,
+              VALUES(name), name)')->execute([$name, $phone]);
     $stmt = $pdo->prepare('SELECT id FROM customers WHERE phone = ?');
     $stmt->execute([$phone]);
     $customerId = (int)$stmt->fetchColumn();
@@ -2143,6 +2314,34 @@ if ($action === 'order_create' && $method === 'POST') {
         }
     }
     $pdo->commit();
+    /* "Save this address in my address book" at checkout — only
+       for the logged-in owner of this number, never for a guest
+       typing someone else's number. Best effort: the order is
+       already placed and must not fail over the address book. */
+    if (!empty($d['save_address']) &&
+        ($_SESSION['customer_phone'] ?? '') === $phone) {
+        try {
+            ensureCustomerAddressesTable($pdo);
+            $dupe = $pdo->prepare(
+                'SELECT COUNT(*) FROM customer_addresses
+                 WHERE customer_id = ? AND phone = ? AND address = ?');
+            $dupe->execute([$customerId, $phone, $address]);
+            $count = $pdo->prepare(
+                'SELECT COUNT(*) FROM customer_addresses
+                 WHERE customer_id = ?');
+            $count->execute([$customerId]);
+            $savedCount = (int)$count->fetchColumn();
+            if ((int)$dupe->fetchColumn() === 0 && $savedCount < 10) {
+                $pdo->prepare(
+                    'INSERT INTO customer_addresses
+                       (customer_id, label, recipient_name, phone,
+                        address, area, is_default)
+                     VALUES (?, 'Home', ?, ?, ?, NULL, ?)')
+                    ->execute([$customerId, $name, $phone, $address,
+                               $savedCount === 0 ? 1 : 0]);
+            }
+        } catch (Throwable $e) { /* order stands either way */ }
+    }
     if ($isNewCustomer || ($_SESSION['customer_phone'] ?? '') === $phone) {
         $_SESSION['customer_phone'] = $phone;
     }
@@ -2275,7 +2474,9 @@ if ($action === 'customer_verify_otp' && $method === 'POST') {
         session_regenerate_id(true);
         $_SESSION['customer_phone'] = $phone;
         respond(['ok' => true, 'customer' => customerPayload($customer),
-                 'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone])]);
+                 'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone]),
+                 'addresses' => customerAddressesPayload(
+                     $pdo, (int)$customer['id'])]);
     }
     if (empty($customer['otp_hash']) ||
         empty($customer['otp_expires_at']) ||
@@ -2304,11 +2505,12 @@ if ($action === 'customer_verify_otp' && $method === 'POST') {
          WHERE phone = ?')->execute([$phone]);
     session_regenerate_id(true);
     $_SESSION['customer_phone'] = $phone;
-    $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
-    $stmt->execute([$phone]);
+    $verified = refetchCustomer($pdo, $phone);
     respond(['ok' => true,
-             'customer' => customerPayload($stmt->fetch()),
-             'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone])]);
+             'customer' => customerPayload($verified),
+             'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone]),
+             'addresses' => customerAddressesPayload(
+                 $pdo, (int)$verified['id'])]);
 }
 if ($action === 'customer_resend_otp' && $method === 'POST') {
     ensureCustomerEmailColumns($pdo);
@@ -2389,7 +2591,9 @@ if ($action === 'customer_login' && $method === 'POST') {
     session_regenerate_id(true);
     $_SESSION['customer_phone'] = $phone;
     respond(['ok' => true, 'customer' => customerPayload($customer),
-             'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone])]);
+             'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone]),
+             'addresses' => customerAddressesPayload(
+                 $pdo, (int)$customer['id'])]);
 }
 if ($action === 'customer_me') {
     ensureCustomerEmailColumns($pdo);
@@ -2406,11 +2610,202 @@ if ($action === 'customer_me') {
                  ['email_masked' => maskEmail($customer['email'])]);
     }
     respond(['ok' => true, 'customer' => customerPayload($customer),
-             'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone])]);
+             'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone]),
+             'addresses' => customerAddressesPayload(
+                 $pdo, (int)$customer['id'])]);
 }
 if ($action === 'customer_logout' && $method === 'POST') {
     unset($_SESSION['customer_phone']);
     respond(['ok' => true]);
+}
+
+/* ---------- dashboard option 1: profile + address book -------
+   The logged-in customer edits their own details and saved
+   delivery addresses. Mobile number is the login ID and the
+   verified email receives OTP mail, so neither changes here;
+   name, photo, addresses and password do. Every answer is the
+   fresh customer + address book. */
+if ($action === 'customer_profile_update' && $method === 'POST') {
+    $customer = requireCustomer($pdo);
+    $name = trim(body()['name'] ?? '');
+    $nameLength = function_exists('mb_strlen')
+        ? mb_strlen($name) : strlen($name);
+    if ($name === '' || $nameLength > 120) {
+        fail('Please give your name (up to 120 characters).');
+    }
+    $pdo->prepare('UPDATE customers SET name = ? WHERE id = ?')
+        ->execute([$name, (int)$customer['id']]);
+    respondCustomerProfile($pdo,
+        refetchCustomer($pdo, $customer['phone']));
+}
+if ($action === 'customer_change_password' && $method === 'POST') {
+    $customer = requireCustomer($pdo);
+    $d = body();
+    if (empty($customer['password_hash']) ||
+        !verifyPassword($d['current_password'] ?? '',
+                        $customer['password_hash'])) {
+        fail('Current password is wrong.', 401);
+    }
+    if (strlen($d['new_password'] ?? '') < 4) {
+        fail('Please choose a password of at least 4 characters.');
+    }
+    $pdo->prepare(
+        'UPDATE customers SET password_hash = ? WHERE id = ?')
+        ->execute([password_hash($d['new_password'], PASSWORD_DEFAULT),
+                   (int)$customer['id']]);
+    session_regenerate_id(true);
+    respondCustomerProfile($pdo,
+        refetchCustomer($pdo, $customer['phone']));
+}
+if ($action === 'customer_avatar_upload' && $method === 'POST') {
+    $customer = requireCustomer($pdo);
+    if (empty($_FILES['photo'])) fail('No photo was uploaded.');
+    if ((int)($_FILES['photo']['size'] ?? 0) > 10 * 1024 * 1024) {
+        fail('That photo is too large. Please choose one under 10 MB.');
+    }
+    /* Small and light: a profile photo never needs product
+       size. Compressed in the browser first, again here. */
+    $saved = compressUploadedImage($_FILES['photo'], $config, [
+        'max_dim' => 512, 'target_kb' => 90,
+        'dir' => avatarUploadDir($config),
+        'url' => avatarUploadUrl($config),
+        'prefix' => 'avatar-',
+    ]);
+    $oldPath = $customer['avatar_path'] ?? null;
+    $pdo->prepare(
+        'UPDATE customers SET avatar_path = ? WHERE id = ?')
+        ->execute([$saved['path'], (int)$customer['id']]);
+    if ($oldPath && $oldPath !== $saved['path']) {
+        deleteAvatarFile($oldPath, $config);
+    }
+    respondCustomerProfile($pdo,
+        refetchCustomer($pdo, $customer['phone']));
+}
+if ($action === 'customer_avatar_remove' && $method === 'POST') {
+    $customer = requireCustomer($pdo);
+    $pdo->prepare(
+        'UPDATE customers SET avatar_path = NULL WHERE id = ?')
+        ->execute([(int)$customer['id']]);
+    deleteAvatarFile($customer['avatar_path'] ?? null, $config);
+    respondCustomerProfile($pdo,
+        refetchCustomer($pdo, $customer['phone']));
+}
+if ($action === 'customer_address_save' && $method === 'POST') {
+    $customer = requireCustomer($pdo);
+    ensureCustomerAddressesTable($pdo);
+    $d = body();
+    $id = (int)($d['id'] ?? 0);
+    $label = trim($d['label'] ?? '');
+    if ($label === '') $label = 'Home';
+    $label = mb_substr($label, 0, 60);
+    $name = trim($d['name'] ?? '');
+    $phone = normalizeBdPhone($d['phone'] ?? '');
+    $address = trim($d['address'] ?? '');
+    $area = trim($d['area'] ?? '');
+    if ($name === '' || mb_strlen($name) > 120 ||
+        !preg_match('/^01[3-9]\d{8}$/', $phone) ||
+        $address === '' || mb_strlen($address) > 1000 ||
+        mb_strlen($area) > 120) {
+        fail('Please give the receiver\'s name, a valid mobile number and the full address.');
+    }
+    $customerId = (int)$customer['id'];
+    $count = $pdo->prepare(
+        'SELECT COUNT(*) FROM customer_addresses WHERE customer_id = ?');
+    $count->execute([$customerId]);
+    $existing = (int)$count->fetchColumn();
+    if ($id <= 0 && $existing >= 10) {
+        fail('You can save up to 10 addresses. Delete one to add another.');
+    }
+    /* First saved address is the default automatically. */
+    $makeDefault = !empty($d['is_default']) || $existing === 0;
+    $pdo->beginTransaction();
+    if ($makeDefault) {
+        $pdo->prepare(
+            'UPDATE customer_addresses SET is_default = 0
+             WHERE customer_id = ?')->execute([$customerId]);
+    }
+    if ($id > 0) {
+        /* Own addresses only — another customer's id updates
+           nothing and is refused below. */
+        $stmt = $pdo->prepare(
+            'UPDATE customer_addresses
+             SET label = ?, recipient_name = ?, phone = ?,
+                 address = ?, area = ?,
+                 is_default = CASE WHEN ? = 1 THEN 1 ELSE is_default END
+             WHERE id = ? AND customer_id = ?');
+        $stmt->execute([$label, $name, $phone, $address,
+                        $area !== '' ? $area : null,
+                        $makeDefault ? 1 : 0, $id, $customerId]);
+        if ($stmt->rowCount() === 0) {
+            $check = $pdo->prepare(
+                'SELECT COUNT(*) FROM customer_addresses
+                 WHERE id = ? AND customer_id = ?');
+            $check->execute([$id, $customerId]);
+            if ((int)$check->fetchColumn() === 0) {
+                $pdo->rollBack();
+                fail('That address was not found.', 404);
+            }
+        }
+    } else {
+        $pdo->prepare(
+            'INSERT INTO customer_addresses
+               (customer_id, label, recipient_name, phone, address,
+                area, is_default)
+             VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$customerId, $label, $name, $phone, $address,
+                       $area !== '' ? $area : null,
+                       $makeDefault ? 1 : 0]);
+    }
+    $pdo->commit();
+    respondCustomerProfile($pdo, $customer);
+}
+if ($action === 'customer_address_delete' && $method === 'POST') {
+    $customer = requireCustomer($pdo);
+    ensureCustomerAddressesTable($pdo);
+    $id = (int)(body()['id'] ?? 0);
+    $customerId = (int)$customer['id'];
+    $stmt = $pdo->prepare(
+        'SELECT is_default FROM customer_addresses
+         WHERE id = ? AND customer_id = ?');
+    $stmt->execute([$id, $customerId]);
+    $wasDefault = $stmt->fetchColumn();
+    if ($wasDefault === false) fail('That address was not found.', 404);
+    $pdo->prepare(
+        'DELETE FROM customer_addresses
+         WHERE id = ? AND customer_id = ?')
+        ->execute([$id, $customerId]);
+    if ((int)$wasDefault === 1) {
+        /* The oldest remaining address becomes the default, so
+           checkout always has one ready. */
+        $pdo->prepare(
+            'UPDATE customer_addresses SET is_default = 1
+             WHERE customer_id = ? ORDER BY id ASC LIMIT 1')
+            ->execute([$customerId]);
+    }
+    respondCustomerProfile($pdo, $customer);
+}
+if ($action === 'customer_address_default' && $method === 'POST') {
+    $customer = requireCustomer($pdo);
+    ensureCustomerAddressesTable($pdo);
+    $id = (int)(body()['id'] ?? 0);
+    $customerId = (int)$customer['id'];
+    $stmt = $pdo->prepare(
+        'SELECT COUNT(*) FROM customer_addresses
+         WHERE id = ? AND customer_id = ?');
+    $stmt->execute([$id, $customerId]);
+    if ((int)$stmt->fetchColumn() === 0) {
+        fail('That address was not found.', 404);
+    }
+    $pdo->beginTransaction();
+    $pdo->prepare(
+        'UPDATE customer_addresses SET is_default = 0
+         WHERE customer_id = ?')->execute([$customerId]);
+    $pdo->prepare(
+        'UPDATE customer_addresses SET is_default = 1
+         WHERE id = ? AND customer_id = ?')
+        ->execute([$id, $customerId]);
+    $pdo->commit();
+    respondCustomerProfile($pdo, $customer);
 }
 
 /* ---------- first-run setup + admin auth ---------- */
@@ -2904,6 +3299,7 @@ if ($action === 'order_update' && $method === 'POST') {
 if ($action === 'customers') {
     requireAdmin($pdo, ['super', 'admin']);
     ensureCustomerEmailColumns($pdo);
+    ensureCustomerAddressesTable($pdo);
     ensureMailLogTable($pdo);
     /* Never send password or OTP hashes to the browser — only
        whether a password exists, so the panel can mark each
@@ -2921,7 +3317,17 @@ if ($action === 'customers') {
        button below instead of a code that cannot be shown. */
     $rows = $pdo->query(
         'SELECT id, name, phone, email, email_verified_at, created_at,
-                otp_sent_at, otp_expires_at,
+                avatar_path, otp_sent_at, otp_expires_at,
+                (SELECT COUNT(*) FROM customer_addresses
+                  WHERE customer_id = customers.id) AS address_count,
+                (SELECT CONCAT(recipient_name, \' · \', phone, \' · \',
+                               address,
+                               IF(area IS NULL OR area = \'\', \'\',
+                                  CONCAT(\', \', area)))
+                   FROM customer_addresses
+                  WHERE customer_id = customers.id
+                  ORDER BY is_default DESC, id ASC LIMIT 1)
+                  AS default_address,
                 CASE WHEN password_hash IS NOT NULL
                           AND email IS NOT NULL
                           AND email_verified_at IS NULL
@@ -3007,9 +3413,14 @@ if ($action === 'customer_delete' && $method === 'POST') {
     $stmt->execute([$phone]);
     $snapshot = $stmt->fetch();
     if ($snapshot) {
-        /* Trash keeps the account for restore, never its secrets. */
+        /* Trash keeps the account for restore, never its secrets.
+           Saved addresses ride along (deleting the customer
+           cascades them away); the profile photo file stays on
+           the server until the trash entry expires. */
         unset($snapshot['password_hash'], $snapshot['otp_hash'],
               $snapshot['otp_plain']);
+        $snapshot['addresses'] = customerAddressesPayload(
+            $pdo, (int)$snapshot['id']);
         trashInsert($pdo, 'customer', (int)$snapshot['id'],
             $snapshot['name'] . ' (' . $snapshot['phone'] . ')',
             $snapshot, $me);
@@ -3135,6 +3546,9 @@ if (in_array($action, ['trash_restore', 'trash_purge'], true) &&
     if ($trash['item_type'] === 'product') {
         trashDeletePhotoFiles(
             json_decode($trash['payload'], true) ?: [], $config);
+    } elseif ($trash['item_type'] === 'customer') {
+        $payload = json_decode($trash['payload'], true) ?: [];
+        deleteAvatarFile($payload['avatar_path'] ?? null, $config);
     }
     $pdo->prepare('DELETE FROM trash_items WHERE id = ?')->execute([$id]);
     respond(['ok' => true, 'purged' => $trash['label']]);
@@ -3148,9 +3562,11 @@ if ($action === 'trash_empty' && $method === 'POST') {
     $rows = $pdo->query(
         "SELECT id, item_type, payload FROM trash_items $where")->fetchAll();
     foreach ($rows as $row) {
+        $payload = json_decode($row['payload'], true) ?: [];
         if ($row['item_type'] === 'product') {
-            trashDeletePhotoFiles(
-                json_decode($row['payload'], true) ?: [], $config);
+            trashDeletePhotoFiles($payload, $config);
+        } elseif ($row['item_type'] === 'customer') {
+            deleteAvatarFile($payload['avatar_path'] ?? null, $config);
         }
         $pdo->prepare('DELETE FROM trash_items WHERE id = ?')
             ->execute([$row['id']]);

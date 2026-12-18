@@ -8,6 +8,8 @@
   .account-btn .acc-name{max-width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .account-btn .acc-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;
     box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,transparent)}
+  .account-btn .acc-avatar{width:26px;height:26px;border-radius:50%;object-fit:cover;flex:none;
+    border:1px solid color-mix(in srgb,#c9a24b 55%,transparent)}
 
   /* ---------- checkout: payment type / channel / advance ---------- */
   .ordering-as{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;
@@ -157,6 +159,92 @@
     border:1px dashed var(--line);border-radius:20px}
   .dash-note{color:var(--faint);font-size:12.5px;line-height:1.65;margin:18px 0 0}
 
+  /* ---------- dashboard: two options ----------
+     1. Profile & address book (photo, details, saved delivery
+        addresses, password)  2. My orders */
+  .avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+  .avatar-lg{width:88px;height:88px;font-size:30px}
+  .dash-tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:26px 0 6px}
+  .dash-tabs button{display:flex;align-items:center;justify-content:center;gap:9px;
+    background:transparent;border:1px solid var(--line);color:var(--muted);
+    border-radius:16px;padding:15px 12px;font-weight:800;font-size:15px;line-height:1.35;
+    box-shadow:0 10px 22px rgba(0,0,0,.13),inset 0 1px 0 rgba(255,255,255,.1);
+    transition:border-color .2s,background .2s,color .2s,transform .25s cubic-bezier(.22,1,.36,1)}
+  .dash-tabs button:hover{transform:translateY(-2px);color:var(--ink)}
+  .dash-tabs button.on{border-color:var(--accent);color:var(--ink);background:var(--accent-soft)}
+  .dash-tab-count{background:var(--accent);color:var(--accent-ink);border-radius:999px;
+    min-width:24px;height:24px;display:inline-grid;place-items:center;
+    font-size:12.5px;font-weight:800;padding:0 7px}
+  .dash-profile{margin-top:18px}
+  .dash-ok{border-color:color-mix(in srgb,var(--accent) 48%,transparent);
+    background:var(--accent-soft)}
+  .dash-section{border:1px solid var(--line);border-radius:20px;padding:22px;
+    margin-bottom:16px;background:color-mix(in srgb,var(--panel) 62%,transparent);
+    box-shadow:0 18px 40px rgba(0,0,0,.15),inset 0 1px 0 rgba(255,255,255,.08)}
+  .dash-section h4{font-size:19px;font-weight:800;margin:0 0 6px}
+  .dash-section h5{font-size:16px;font-weight:800;margin:0 0 16px}
+  .dash-section-sub{color:var(--muted);font-size:13.5px;line-height:1.65;margin:0 0 18px}
+  .dash-section-head{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+  .dash-section-head>div{flex:1;min-width:220px}
+  .dash-section-head .dash-section-sub{margin-bottom:0}
+  .photo-row{display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-bottom:22px}
+  .photo-actions{flex:1;min-width:230px}
+  .photo-actions>b{display:block;font-size:15px;margin-bottom:11px}
+  .photo-btns{display:flex;gap:10px;flex-wrap:wrap}
+  .photo-btn{padding:12px 20px;font-size:14px}
+  .photo-btn:disabled{opacity:.6;transform:none}
+  .photo-input{display:none}
+  .profile-form .field input:disabled{opacity:.72;color:var(--muted)}
+  .profile-save{padding:13px 24px;font-size:14.5px}
+  .profile-save:disabled{opacity:.6;transform:none}
+  .dash-empty-sm{padding:30px 14px;margin-top:16px}
+  .address-card{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;
+    border:1px solid var(--line);border-radius:16px;padding:17px 18px;margin-top:14px;
+    background:color-mix(in srgb,var(--bg) 55%,transparent)}
+  .address-main{flex:1;min-width:220px}
+  .address-main b{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    font-size:15.5px;margin-bottom:6px}
+  .address-main span{display:block;color:var(--muted);font-size:13.5px;
+    line-height:1.6;overflow-wrap:break-word}
+  .address-default-pill{padding:3px 10px;font-size:11px}
+  .address-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .addr-btn{background:transparent;border:1px solid var(--line);color:var(--muted);
+    border-radius:999px;padding:9px 15px;font-weight:700;font-size:13px;
+    transition:color .2s,border-color .2s,transform .25s}
+  .addr-btn:hover:not(:disabled){color:var(--ink);transform:translateY(-1px);
+    border-color:color-mix(in srgb,var(--ink) 42%,transparent)}
+  .addr-btn.danger:hover:not(:disabled),.addr-btn.armed{color:#ff8a8a;
+    border-color:rgba(255,138,138,.55)}
+  .addr-btn:disabled{opacity:.55}
+  .address-form{border:1px dashed color-mix(in srgb,var(--accent) 45%,var(--line));
+    border-radius:16px;padding:20px;margin-top:16px;
+    background:color-mix(in srgb,var(--bg) 45%,transparent)}
+  .addr-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+  .default-toggle{display:inline-flex;align-items:center;gap:10px;background:transparent;
+    border:1px solid var(--line);color:var(--muted);border-radius:999px;
+    padding:11px 18px;font-weight:700;font-size:13.5px;margin:2px 0 18px;
+    transition:color .2s,border-color .2s,background .2s}
+  .default-toggle-dot{width:11px;height:11px;border-radius:50%;flex:none;
+    border:2px solid var(--faint);transition:background .2s,border-color .2s}
+  .default-toggle.on{color:var(--ink);border-color:var(--accent);background:var(--accent-soft)}
+  .default-toggle.on .default-toggle-dot{background:var(--accent);border-color:var(--accent);
+    box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,transparent)}
+  .address-form-btns{display:flex;gap:10px;flex-wrap:wrap}
+
+  /* checkout: pick a saved delivery address */
+  .saved-addr-list{display:grid;gap:10px}
+  .saved-addr{text-align:left;background:transparent;border:1px solid var(--line);
+    color:var(--muted);border-radius:16px;padding:14px 16px;width:100%;
+    transition:border-color .2s,background .2s,color .2s,transform .25s cubic-bezier(.22,1,.36,1);
+    box-shadow:0 8px 18px rgba(0,0,0,.13),inset 0 1px 0 rgba(255,255,255,.1)}
+  .saved-addr:hover{transform:translateY(-2px);color:var(--ink)}
+  .saved-addr.on{border-color:var(--accent);color:var(--ink);background:var(--accent-soft)}
+  .saved-addr b{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    font-size:14.5px;margin-bottom:4px}
+  .saved-addr span{display:block;font-size:13px;line-height:1.6;overflow-wrap:break-word}
+  .saved-addr.new b{margin:0}
+  .save-book-toggle{margin:14px 0 0}
+
   @media(max-width:680px){
     .brand-word{display:none}
     .account-btn{height:36px;padding:0 11px;font-size:13px;gap:6px}
@@ -165,6 +253,12 @@
     .profile-head{padding-right:44px}
     .logout-btn{margin-left:0}
     .order-head .order-pills{margin-left:0}
+    .dash-tabs button{font-size:13.5px;padding:13px 8px;gap:7px}
+    .dash-section{padding:18px 16px}
+    .addr-grid{grid-template-columns:1fr}
+    .photo-row{gap:16px}
+    .avatar-lg{width:72px;height:72px;font-size:25px}
+    .address-actions{width:100%}
     .account-modal{padding:10px}
     .account-box{border-radius:22px}
   }
