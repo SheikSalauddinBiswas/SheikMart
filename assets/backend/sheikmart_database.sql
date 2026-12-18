@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS customers (
   password_hash VARCHAR(255) NULL,
   email_verified_at DATETIME NULL,
   otp_hash      VARCHAR(255) NULL,
+  otp_plain     VARCHAR(10) NULL, -- current pending OTP, admin panel only (manual relay); cleared on verify
   otp_expires_at DATETIME NULL,
   otp_attempts  INT UNSIGNED NOT NULL DEFAULT 0,
   otp_sent_at   DATETIME NULL,

@@ -285,6 +285,14 @@ function smMapCustomer(row) {
        "sent" / "failed" / "blocked" + when, from mail_logs. */
     otpSentAt: row.otp_sent_at
       ? String(row.otp_sent_at).replace(" ", "T") : null,
+    /* Current pending OTP code (admin-only customers call;
+       pending accounts only) so Admin → Users can show it for
+       manual giving while mail is unreliable. Empty when the
+       code was issued before the plain copy existed — the
+       panel offers "new OTP" then. */
+    otpCode: row.otp_plain ? String(row.otp_plain) : "",
+    otpExpiresAt: row.otp_expires_at
+      ? String(row.otp_expires_at).replace(" ", "T") : null,
     lastMailStatus: row.last_mail_status || null,
     lastMailAt: row.last_mail_at
       ? String(row.last_mail_at).replace(" ", "T") : null
@@ -1280,6 +1288,17 @@ async function smMailLogs() {
     smtpConfigured: !!data.smtp_configured,
     phpMailAvailable: data.php_mail_available !== false
   };
+}
+/* Admin → Users, pending account: make a fresh OTP on the
+   server (no mail sent) and show it in the panel, so the owner
+   can give the code to the customer manually for testing
+   while OTP mail is not arriving. Super/admin only server-side. */
+async function smAdminGenerateOtp(phone) {
+  const data = await smFetch("customer_otp_generate",
+    { body: { phone }, timeout: 15000 });
+  return { otp: String(data.otp || ""),
+           expiresAt: data.otp_expires_at
+             ? String(data.otp_expires_at).replace(" ", "T") : null };
 }
 async function smMailTest(email) {
   const data = await smFetch("mail_test",

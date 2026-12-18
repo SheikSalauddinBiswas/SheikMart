@@ -51,7 +51,7 @@ const ADM_STR = {
            categories: "Group gadgets category-wise — add, rename, reorder, hide.",
            sale: "The sale bar above the navbar and the sale page, controlled from here.",
            site: "Edit the whole site A to Z — every text in English and বাংলা, logo, contact, serials.",
-           users: "Everyone who created an account or ordered — email, mobile, and whether the account is pending (OTP not entered) or active.",
+           users: "Everyone who created an account or ordered — email, mobile, pending (OTP not entered) or active. A pending account shows its OTP code here, so you can give it to the customer manually.",
            mail: "Did the OTP mail really go out? Every mail from the no-reply address, sent / failed, plus a test mail.",
            adminUsers: "Who can log in to this panel — add admin users with their own name and password.",
            trash: "Deleted items wait here for at most 1 day — restore them, or they are permanently deleted (photos too).",
@@ -107,6 +107,15 @@ const ADM_STR = {
     pendingWord: "Pending — OTP not entered", activeWord: "Active",
     otpMailSent: "OTP mail sent successfully", otpMailFailed: "OTP mail FAILED — not sent",
     otpMailBlocked: "OTP mail blocked (send limit)", otpMailNone: "OTP mail: no send recorded yet",
+    otpCodeLabel: "OTP code — give it to this customer manually",
+    otpValidUntil: "Works until", otpExpiredWord: "This code has expired — make a new one below.",
+    otpNoCode: "No code to show yet (it was made before this panel could display it, or no mail went out). Make a new OTP and give that code manually.",
+    otpCopy: "Copy code", otpCopied: "OTP code copied", otpCopyFail: "Copy failed — read the code from the screen",
+    otpNew: "New OTP", otpMaking: "Making…",
+    otpMade: "New OTP made — give this code to the customer. It works for 30 minutes; the old code no longer works.",
+    otpMakeFail: "Could not make a new OTP: ",
+    otpManualNote: "Only admins see this code. Give it only to this customer — anyone with the code and the account password can activate the account.",
+    refreshUsers: "Refresh",
     guestWord: "Guest order", emailWord: "Email",
     joined: "Joined", spent: "Total ordered", dueWord: "Due", deleteUser: "Delete user",
     userDeleted: "Moved to Trash — permanently deleted after 1 day", theirOrders: "Their orders",
@@ -334,7 +343,7 @@ const ADM_STR = {
            categories: "ক্যাটাগরি অনুযায়ী গ্যাজেট সাজান — যোগ, নাম বদল, ক্রম, লুকানো।",
            sale: "Navbar-এর উপরের সেল বার আর সেল পেজ — এখান থেকে নিয়ন্ত্রণ করুন।",
            site: "পুরো সাইট A থেকে Z এডিট করুন — English ও বাংলার সব লেখা, লোগো, যোগাযোগ, সিরিয়াল।",
-           users: "অ্যাকাউন্ট খোলা বা অর্ডার করা সবাই — ইমেইল, মোবাইল, আর অ্যাকাউন্ট pending (OTP দেওয়া হয়নি) নাকি active।",
+           users: "অ্যাকাউন্ট খোলা বা অর্ডার করা সবাই — ইমেইল, মোবাইল, অ্যাকাউন্ট pending (OTP দেওয়া হয়নি) নাকি active। Pending অ্যাকাউন্টের OTP code এখানেই দেখা যাবে, customer-কে manually দিতে পারবেন।",
            mail: "OTP মেইল সত্যিই গেছে কিনা এখানে দেখুন — no-reply ঠিকানা থেকে প্রতিটি মেইল sent / failed, আর test mail পাঠানোর ব্যবস্থা।",
            adminUsers: "কারা এই প্যানেলে লগইন করতে পারবেন — নিজের নাম ও পাসওয়ার্ড দিয়ে অ্যাডমিন ইউজার যোগ করুন।",
            trash: "মুছে ফেলা জিনিস সর্বোচ্চ ১ দিন এখানে থাকে — ফিরিয়ে আনুন, নাহলে ছবিসহ permanently মুছে যাবে।",
@@ -390,6 +399,15 @@ const ADM_STR = {
     pendingWord: "পেন্ডিং — OTP দেওয়া হয়নি", activeWord: "Active",
     otpMailSent: "OTP মেইল সফলভাবে পাঠানো হয়েছে", otpMailFailed: "OTP মেইল ব্যর্থ — পাঠানো যায়নি",
     otpMailBlocked: "OTP মেইল blocked (send limit)", otpMailNone: "OTP মেইল: এখনো কোনো send record নেই",
+    otpCodeLabel: "OTP code — এই customer-কে manually দিন",
+    otpValidUntil: "কাজ করবে", otpExpiredWord: "এই code-এর সময় শেষ — নিচে নতুন code বানান।",
+    otpNoCode: "এখনো দেখানোর মতো code নেই (code-টা এই panel-এ দেখানোর ব্যবস্থার আগে বানানো, অথবা মেইল যায়নি)। নতুন OTP বানিয়ে সেই code-টাই manually দিন।",
+    otpCopy: "Code copy করুন", otpCopied: "OTP code copy হয়েছে", otpCopyFail: "Copy হয়নি — screen থেকে code-টা পড়ে নিন",
+    otpNew: "নতুন OTP", otpMaking: "বানানো হচ্ছে…",
+    otpMade: "নতুন OTP বানানো হয়েছে — এই code-টা customer-কে দিন। ৩০ মিনিট কাজ করবে; আগের code আর কাজ করবে না।",
+    otpMakeFail: "নতুন OTP বানানো যায়নি: ",
+    otpManualNote: "এই code শুধু admin-রাই দেখতে পায়। শুধু এই customer-কেই দিন — code আর অ্যাকাউন্টের password থাকলেই অ্যাকাউন্ট active করা যায়।",
+    refreshUsers: "Refresh",
     guestWord: "গেস্ট অর্ডার", emailWord: "ইমেইল",
     joined: "যোগ দিয়েছেন", spent: "মোট অর্ডার", dueWord: "বকেয়া", deleteUser: "ইউজার মুছুন",
     userDeleted: "ট্র্যাশে গেছে — ১ দিন পর permanently মুছে যাবে", theirOrders: "তার অর্ডার",
@@ -1673,9 +1691,46 @@ function AdmSale({ A }) {
 
 /* ---------------- users ---------------- */
 function AdmUsers({ A }) {
-  const { a, t, lang, accounts, orders, onDeleteUser, toast } = A;
+  const { a, t, lang, accounts, orders, onDeleteUser, toast,
+          refreshAdminData } = A;
   const [q, setQ] = useState("");
   const [openPhone, setOpenPhone] = useState("");
+  /* Pending OTP, shown here so the owner can give the code to
+     the customer manually while mail is unreliable (testing).
+     freshOtp holds a code just made with the "New OTP" button,
+     until the refreshed list carries the same code itself. */
+  const [freshOtp, setFreshOtp] = useState({});
+  const [makingOtp, setMakingOtp] = useState("");
+  const live = smIsLive();
+  const copyOtp = async code => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = code;
+        ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      toast(a.otpCopied);
+    } catch (e) { toast(a.otpCopyFail); }
+  };
+  const makeOtp = async phone => {
+    setMakingOtp(phone);
+    try {
+      const r = await smAdminGenerateOtp(phone);
+      setFreshOtp(prev => ({ ...prev,
+        [phone]: { code: r.otp, expiresAt: r.expiresAt } }));
+      toast(a.otpMade);
+      if (refreshAdminData) refreshAdminData();
+    } catch (e) {
+      toast(a.otpMakeFail + e.message);
+    }
+    setMakingOtp("");
+  };
   const users = Object.values(accounts)
     .sort((x, y) => String(y.createdAt || "").localeCompare(String(x.createdAt || "")))
     .filter(u => {
@@ -1685,9 +1740,13 @@ function AdmUsers({ A }) {
     });
   return html`
   <div>
-    <input className="adm-search" value=${q} placeholder=${a.searchUsers}
-      onInput=${e => setQ(e.target.value)} aria-label=${a.searchUsers}
-      style=${{ marginBottom: "18px" }} />
+    <div className="adm-users-tools">
+      <input className="adm-search" value=${q} placeholder=${a.searchUsers}
+        onInput=${e => setQ(e.target.value)} aria-label=${a.searchUsers} />
+      ${live && refreshAdminData && html`
+        <button className="adm-btn" onClick=${() => refreshAdminData()}>
+          ${a.refreshUsers}</button>`}
+    </div>
     ${users.length === 0
       ? html`<section className="adm-card"><div className="adm-empty"><b>${a.noUsers}</b>${a.noUsersP}</div></section>`
       : html`<div className="adm-list">
@@ -1701,6 +1760,18 @@ function AdmUsers({ A }) {
           const accStatus = u.status ||
             (u.email && !u.verified ? "pending"
              : u.pass || u.email ? "active" : "guest");
+          /* A just-made code wins only until a newer one (e.g.
+             the customer asked for a resend) replaces it. */
+          const fresh = freshOtp[u.phone];
+          const useFresh = !!(fresh && fresh.code &&
+            (!u.otpExpiresAt || !fresh.expiresAt ||
+             fresh.expiresAt >= u.otpExpiresAt));
+          const otpCode = accStatus === "pending"
+            ? ((useFresh && fresh.code) || u.otpCode || u.demoOtp || "") : "";
+          const otpExpiresAt = (useFresh && fresh.expiresAt) ||
+            u.otpExpiresAt || null;
+          const otpExpired = !!(otpCode && otpExpiresAt &&
+            new Date(otpExpiresAt).getTime() <= Date.now());
           return html`
           <article className="adm-card" key=${u.phone}>
             <div className="adm-prod-row">
@@ -1723,6 +1794,31 @@ function AdmUsers({ A }) {
                     : u.lastMailStatus === "blocked" ? a.otpMailBlocked
                     : a.otpMailNone}${u.lastMailAt
                       ? " · " + admDate(u.lastMailAt, lang) : ""}</span>`}
+                ${accStatus === "pending" && html`
+                <div className="adm-otp-box">
+                  <span className="adm-otp-label">${a.otpCodeLabel}</span>
+                  ${otpCode
+                    ? html`<span className=${"adm-otp-code" +
+                        (otpExpired ? " expired" : "")}>${otpCode}</span>
+                      <span className="adm-otp-until">${otpExpired
+                        ? a.otpExpiredWord
+                        : otpExpiresAt
+                          ? a.otpValidUntil + " " +
+                            admDate(otpExpiresAt, lang)
+                          : ""}</span>`
+                    : html`<span className="adm-otp-until">${a.otpNoCode}</span>`}
+                  <span className="adm-otp-actions">
+                    ${otpCode && !otpExpired && html`
+                      <button className="adm-btn small"
+                        onClick=${() => copyOtp(otpCode)}>${a.otpCopy}</button>`}
+                    ${live && html`
+                      <button className="adm-btn small primary"
+                        disabled=${makingOtp === u.phone}
+                        onClick=${() => makeOtp(u.phone)}>
+                        ${makingOtp === u.phone ? a.otpMaking : a.otpNew}</button>`}
+                  </span>
+                  <span className="adm-otp-note">${a.otpManualNote}</span>
+                </div>`}
               </div>
               <div className="adm-row-actions">
                 <a className="adm-btn small" href=${"tel:" + u.phone} style=${{ textDecoration: "none" }}>

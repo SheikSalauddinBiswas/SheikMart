@@ -88,6 +88,21 @@
  *   GET  api.php?action=admin_users
  *   POST api.php?action=admin_user_save / admin_user_delete
  *   GET  api.php?action=orders / customers
+ *                                       (customers: super/admin;
+ *                                       a PENDING account's current
+ *                                       OTP code rides along so the
+ *                                       owner can read it in
+ *                                       Admin → Users and give it
+ *                                       to the customer manually
+ *                                       while mail is unreliable —
+ *                                       testing/manual relay only,
+ *                                       never sent to the customer
+ *                                       browser or any public call)
+ *   POST api.php?action=customer_otp_generate {phone}
+ *                                       (super/admin) fresh OTP for
+ *                                       a pending account, shown in
+ *                                       Admin → Users for manual
+ *                                       giving; no mail is sent
  *   POST api.php?action=order_update    {id, payment_status, order_status}
  *   POST api.php?action=order_delete    {id}
  *   POST api.php?action=customer_delete {phone}
@@ -338,6 +353,14 @@ function ensureCustomerEmailColumns(PDO $pdo): void {
         'email' => 'VARCHAR(190) NULL',
         'email_verified_at' => 'DATETIME NULL',
         'otp_hash' => 'VARCHAR(255) NULL',
+        /* Plain copy of the CURRENT pending OTP, kept only so a
+           logged-in super/admin can read it in Admin → Users and
+           give it to the customer manually (testing / mail not
+           arriving). It is returned by the admin-only customers
+           action for pending accounts only, never by any public
+           or customer call, and cleared the moment the OTP is
+           entered. Verification still checks otp_hash. */
+        'otp_plain' => 'VARCHAR(10) NULL',
         'otp_expires_at' => 'DATETIME NULL',
         'otp_attempts' => 'INT UNSIGNED NOT NULL DEFAULT 0',
         'otp_sent_at' => 'DATETIME NULL',
@@ -1132,8 +1155,9 @@ function otpSendAllowed(PDO $pdo, string $email): bool {
         return true; /* a logging hiccup must not block sign-up */
     }
 }
-/* Fresh 6-digit OTP for a pending account: stored hashed,
-   10-minute life, wrong-try counter reset, emailed at once.
+/* Fresh 6-digit OTP for a pending account: stored hashed (plus
+   the admin-only plain copy above), 10-minute life, wrong-try
+   counter reset, emailed at once.
    Returns whether the mailer accepted the email. When the
    hourly send limit is hit nothing is sent and the previous
    OTP (if any) stays valid. */
@@ -1154,10 +1178,11 @@ function issueCustomerOtp(PDO $pdo, array $config,
     $otp = (string)random_int(100000, 999999);
     $pdo->prepare(
         'UPDATE customers
-         SET otp_hash = ?, otp_expires_at = DATE_ADD(NOW(), INTERVAL 10 MINUTE),
+         SET otp_hash = ?, otp_plain = ?,
+             otp_expires_at = DATE_ADD(NOW(), INTERVAL 10 MINUTE),
              otp_attempts = 0, otp_sent_at = NOW()
          WHERE phone = ?')
-        ->execute([otpHashFor($customer['phone'], $otp),
+        ->execute([otpHashFor($customer['phone'], $otp), $otp,
                    $customer['phone']]);
     return sendOtpMail($pdo, $config, $customer['email'],
                        $customer['name'] ?? '', $otp);
@@ -2274,7 +2299,7 @@ if ($action === 'customer_verify_otp' && $method === 'POST') {
     /* Correct OTP — the account becomes active now. */
     $pdo->prepare(
         'UPDATE customers
-         SET email_verified_at = NOW(), otp_hash = NULL,
+         SET email_verified_at = NOW(), otp_hash = NULL, otp_plain = NULL,
              otp_expires_at = NULL, otp_attempts = 0, otp_sent_at = NULL
          WHERE phone = ?')->execute([$phone]);
     session_regenerate_id(true);
@@ -2349,6 +2374,10 @@ if ($action === 'customer_login' && $method === 'POST') {
         if (empty($customer['otp_hash']) ||
             empty($customer['otp_expires_at']) ||
             strtotime($customer['otp_expires_at']) <= time()) {
+            /* Only this rare branch writes OTP columns (incl. the
+               newer otp_plain), so ensure they exist here — the
+               every-login fast path above stays untouched. */
+            ensureCustomerEmailColumns($pdo);
             $mailSent = issueCustomerOtp($pdo, $config, $customer);
             $resent = true;
         }
@@ -2881,10 +2910,22 @@ if ($action === 'customers') {
        account pending / active / guest-order. The last OTP
        mail's outcome (sent/failed/blocked + when, from
        mail_logs) rides along, so a pending account shows in
-       Admin → Users whether its OTP mail really went out. */
+       Admin → Users whether its OTP mail really went out.
+       This action is super/admin only, so a PENDING account's
+       current OTP code (otp_plain) and its expiry ride along
+       too: the owner reads the code in Admin → Users and gives
+       it to the customer manually while mail is unreliable
+       (testing). Active/guest rows always get NULL. A pending
+       account whose OTP was issued before otp_plain existed
+       also gets NULL — the panel then offers the generate
+       button below instead of a code that cannot be shown. */
     $rows = $pdo->query(
         'SELECT id, name, phone, email, email_verified_at, created_at,
-                otp_sent_at,
+                otp_sent_at, otp_expires_at,
+                CASE WHEN password_hash IS NOT NULL
+                          AND email IS NOT NULL
+                          AND email_verified_at IS NULL
+                     THEN otp_plain ELSE NULL END AS otp_plain,
                 (password_hash IS NOT NULL) AS has_password,
                 (SELECT status FROM mail_logs
                   WHERE kind = \'otp\' AND to_email = customers.email
@@ -2894,6 +2935,39 @@ if ($action === 'customers') {
                   ORDER BY id DESC LIMIT 1) AS last_mail_at
          FROM customers ORDER BY id DESC')->fetchAll();
     respond(['ok' => true, 'customers' => $rows]);
+}
+if ($action === 'customer_otp_generate' && $method === 'POST') {
+    /* Manual/testing relay: a super/admin makes a FRESH OTP for
+       a pending account from Admin → Users and gives the code
+       to the customer by hand (mail not arriving yet). No mail
+       is sent and the hourly mail limit does not apply — the
+       code is shown in the panel instead. 30 minutes of life
+       (vs 10 for an emailed code) so there is time to relay
+       it. The previous code stops working at once. */
+    requireAdmin($pdo, ['super', 'admin']);
+    requireCsrf();
+    ensureCustomerEmailColumns($pdo);
+    $phone = normalizeBdPhone(body()['phone'] ?? '');
+    $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $customer = $stmt->fetch();
+    if (!$customer) fail('No account with that mobile number.', 404);
+    if (!customerIsPending($customer)) {
+        fail('This account is not pending — it does not need an OTP.', 409);
+    }
+    $otp = (string)random_int(100000, 999999);
+    $pdo->prepare(
+        'UPDATE customers
+         SET otp_hash = ?, otp_plain = ?,
+             otp_expires_at = DATE_ADD(NOW(), INTERVAL 30 MINUTE),
+             otp_attempts = 0, otp_sent_at = NOW()
+         WHERE phone = ?')
+        ->execute([otpHashFor($phone, $otp), $otp, $phone]);
+    $stmt = $pdo->prepare(
+        'SELECT otp_expires_at FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    respond(['ok' => true, 'otp' => $otp,
+             'otp_expires_at' => $stmt->fetchColumn() ?: null]);
 }
 if ($action === 'order_delete' && $method === 'POST') {
     $me = requireAdmin($pdo);
@@ -2933,6 +3007,9 @@ if ($action === 'customer_delete' && $method === 'POST') {
     $stmt->execute([$phone]);
     $snapshot = $stmt->fetch();
     if ($snapshot) {
+        /* Trash keeps the account for restore, never its secrets. */
+        unset($snapshot['password_hash'], $snapshot['otp_hash'],
+              $snapshot['otp_plain']);
         trashInsert($pdo, 'customer', (int)$snapshot['id'],
             $snapshot['name'] . ' (' . $snapshot['phone'] . ')',
             $snapshot, $me);

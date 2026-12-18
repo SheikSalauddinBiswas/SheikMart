@@ -245,6 +245,27 @@
     padding:14px 0;border-bottom:1px solid var(--line)}
   .adm-offer-row .field{margin-bottom:0}
   .adm-note{color:var(--faint);font-size:13px;line-height:1.7;margin:16px 0 0}
+  /* ---------- users: pending OTP (manual giving) ---------- */
+  .adm-users-tools{display:flex;gap:10px;align-items:stretch;margin-bottom:18px}
+  .adm-users-tools .adm-search{flex:1;min-width:0}
+  .adm-users-tools .adm-btn{flex:none}
+  .adm-otp-box{margin-top:12px;padding:14px 16px;border-radius:16px;
+    border:1px solid color-mix(in srgb,var(--accent) 42%,transparent);
+    background:var(--accent-soft)}
+  .adm-prod-meta .adm-otp-box span{display:block}
+  .adm-otp-label{color:var(--ink);font-weight:700;font-size:13.5px}
+  .adm-otp-code{font-family:var(--mono);font-size:32px;font-weight:700;
+    letter-spacing:.32em;color:var(--ink);line-height:1.25;margin-top:4px;
+    user-select:all;-webkit-user-select:all}
+  .adm-otp-code.expired{opacity:.45;text-decoration:line-through}
+  .adm-prod-meta .adm-otp-until{color:var(--muted);font-size:13px;margin-top:2px}
+  .adm-otp-actions{display:flex !important;flex-wrap:wrap;gap:9px;margin-top:11px}
+  .adm-prod-meta .adm-otp-note{color:var(--faint);font-size:12.5px;
+    line-height:1.6;margin-top:10px}
+  @media(max-width:560px){
+    .adm-otp-code{font-size:27px;letter-spacing:.24em}
+    .adm-otp-actions .adm-btn{flex:1}
+  }
   /* ---------- email & OTP mail log ---------- */
   .adm-mail-result{margin-top:16px;border-radius:14px;padding:14px 16px;
     border:1px solid var(--line);font-size:14px;line-height:1.65}
