@@ -173,6 +173,14 @@ async function smFetch(action, options) {
     const err = new Error((data && data.error) ||
       ("Server error (" + res.status + ")"));
     err.status = res.status;
+    /* Machine-readable reason when the server sends one — e.g.
+       code "otp_pending" (account created, OTP not entered yet)
+       with the masked email the OTP went to. */
+    if (data && data.code) err.code = data.code;
+    if (data && data.email_masked) err.emailMasked = data.email_masked;
+    if (data && "mail_sent" in data) err.mailSent = data.mail_sent;
+    if (data && "otp_resent" in data) err.otpResent = data.otp_resent;
+    if (data && data.cooldown_seconds) err.cooldown = data.cooldown_seconds;
     /* A JSON error means the PHP backend IS there (database down,
        not configured…) — boot uses this to stay live and block
        saving instead of silently dropping to browser storage. */
@@ -263,8 +271,15 @@ function smMapOrder(row) {
 }
 
 function smMapCustomer(row) {
+  /* status: "pending" (signed up, email OTP not entered yet),
+     "active", or "guest" (ordered without an account password). */
+  const status = row.account_status ||
+    (row.email && !row.email_verified_at ? "pending"
+     : row.has_password !== undefined && !Number(row.has_password)
+       ? "guest" : "active");
   return {
-    name: row.name, phone: row.phone,
+    name: row.name, phone: row.phone, email: row.email || "",
+    status,
     createdAt: String(row.created_at || "").replace(" ", "T")
   };
 }
@@ -853,15 +868,40 @@ async function smAdminLoginLogs() {
 }
 
 /* ---------------- customer accounts + orders (server) ----------------
-   Name + mobile number + password. The password is hashed in the
-   database and a server session guards the dashboard, so knowing
-   a mobile number alone never reveals someone's orders. */
-async function smCustomerRegister(name, phone, password, claimTrxId) {
+   Name + mobile number + email + password. Sign-up creates a
+   PENDING account and the server emails a 6-digit OTP from the
+   site's own mail address; entering the OTP activates the
+   account. The password is hashed in the database and a server
+   session guards the dashboard, so knowing a mobile number
+   alone never reveals someone's orders. */
+async function smCustomerRegister(name, phone, email, password, claimTrxId) {
   const data = await smFetch("customer_register",
-    { body: { name, phone, password, claim_trx_id: claimTrxId || "" },
+    { body: { name, phone, email, password,
+              claim_trx_id: claimTrxId || "" },
       timeout: 20000 });
+  if (data.otp_pending) {
+    return { otpPending: true, emailMasked: data.email_masked || "",
+             mailSent: data.mail_sent,
+             cooldown: data.cooldown_seconds || 0 };
+  }
   return { account: smMapCustomer(data.customer),
            orders: (data.orders || []).map(smMapOrder) };
+}
+
+/* Correct OTP: the account becomes active and logs in. */
+async function smCustomerVerifyOtp(phone, password, otp) {
+  const data = await smFetch("customer_verify_otp",
+    { body: { phone, password, otp }, timeout: 20000 });
+  return { account: smMapCustomer(data.customer),
+           orders: (data.orders || []).map(smMapOrder) };
+}
+
+async function smCustomerResendOtp(phone, password) {
+  const data = await smFetch("customer_resend_otp",
+    { body: { phone, password }, timeout: 20000 });
+  return { emailMasked: data.email_masked || "",
+           mailSent: data.mail_sent,
+           cooldown: data.cooldown_seconds || 0 };
 }
 
 async function smCustomerLogin(phone, password) {

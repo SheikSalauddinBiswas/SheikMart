@@ -14,6 +14,19 @@ function normalizePhone(v) {
   return d;
 }
 function validPhone(v) { return /^01[3-9]\d{8}$/.test(normalizePhone(v)); }
+/* Sign-up email: the OTP goes here, and the account stays
+   pending until that OTP is entered. */
+function validEmail(v) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || "").trim());
+}
+function maskEmail(v) {
+  const email = String(v || "").trim().toLowerCase();
+  const at = email.indexOf("@");
+  if (at < 1) return email;
+  const local = email.slice(0, at);
+  return local[0] + "*".repeat(Math.max(2, local.length - 1)) +
+    email.slice(at);
+}
 /* Browser persistence — DEMO ONLY (no backend answering).
    In live mode none of these keys are written: accounts, orders,
    catalogue and sessions all live on the server. */

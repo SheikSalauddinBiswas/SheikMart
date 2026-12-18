@@ -29,8 +29,16 @@
  *   GET  api.php?action=site            site texts / sale / payments
  *   GET  api.php?action=verify_serial&serial=SM-2026-001
  *   POST api.php?action=order_create    place an order (JSON)
- *   POST api.php?action=customer_register {name, phone, password}
- *   POST api.php?action=customer_login    {phone, password}
+ *   POST api.php?action=customer_register {name, phone, email,
+ *        password} — creates a PENDING account and emails a
+ *        6-digit OTP from the site's own mail address; the
+ *        account stays pending until the OTP is entered
+ *   POST api.php?action=customer_verify_otp {phone, password, otp}
+ *        — correct OTP activates the account and logs in
+ *   POST api.php?action=customer_resend_otp {phone, password}
+ *   POST api.php?action=customer_login    {phone, password} —
+ *        a pending account answers code=otp_pending (and a fresh
+ *        OTP is emailed when the old one has expired)
  *   GET  api.php?action=customer_me       session customer + orders
  *   POST api.php?action=customer_logout
  *   POST api.php?action=setup           first super-admin (only before
@@ -286,6 +294,269 @@ function ensureCustomerPasswordColumn(PDO $pdo): void {
         $pdo->exec('ALTER TABLE customers ADD COLUMN password_hash VARCHAR(255) NULL');
     }
 }
+/* Email + OTP verification arrived after the first database
+   import, so add the columns on the fly when an older database
+   lacks them. Sign-up is name + mobile + email + password; the
+   account is PENDING (email set, email_verified_at empty) until
+   the 6-digit OTP emailed to that address is entered, and only
+   then becomes active. Accounts created before email existed
+   (password set, no email) and guest-checkout rows (no password)
+   are grandfathered — they keep working exactly as before. */
+function ensureCustomerEmailColumns(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    ensureCustomerPasswordColumn($pdo);
+    $stmt = $pdo->prepare(
+        "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'customers'");
+    $stmt->execute();
+    $have = array_flip($stmt->fetchAll(PDO::FETCH_COLUMN));
+    $add = [
+        'email' => 'VARCHAR(190) NULL',
+        'email_verified_at' => 'DATETIME NULL',
+        'otp_hash' => 'VARCHAR(255) NULL',
+        'otp_expires_at' => 'DATETIME NULL',
+        'otp_attempts' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+        'otp_sent_at' => 'DATETIME NULL',
+    ];
+    foreach ($add as $column => $definition) {
+        if (!isset($have[$column])) {
+            $pdo->exec("ALTER TABLE customers ADD COLUMN $column $definition");
+        }
+    }
+    /* One account per email address (NULLs — guest and older
+       rows — never collide in MySQL). If duplicates somehow
+       exist already the index simply is not added; the register
+       endpoint still refuses a second account with the email. */
+    $stmt = $pdo->prepare(
+        "SELECT COUNT(*) FROM information_schema.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'customers'
+           AND INDEX_NAME = 'uq_customer_email'");
+    $stmt->execute();
+    if ((int)$stmt->fetchColumn() === 0) {
+        try {
+            $pdo->exec('ALTER TABLE customers
+                        ADD UNIQUE KEY uq_customer_email (email)');
+        } catch (Throwable $e) { /* duplicates: code check covers it */ }
+    }
+}
+/* Pending = signed up with email + password, OTP not entered yet. */
+function customerIsPending(array $customer): bool {
+    return !empty($customer['password_hash']) &&
+        !empty($customer['email']) &&
+        empty($customer['email_verified_at']);
+}
+function customerStatus(array $customer): string {
+    if (customerIsPending($customer)) return 'pending';
+    return !empty($customer['password_hash']) ? 'active' : 'guest';
+}
+/* The customer shape the browser may see — never the password
+   hash, never the OTP hash. */
+function customerPayload(array $customer): array {
+    return [
+        'id' => isset($customer['id']) ? (int)$customer['id'] : null,
+        'name' => $customer['name'] ?? '',
+        'phone' => $customer['phone'] ?? '',
+        'email' => $customer['email'] ?? null,
+        'email_verified_at' => $customer['email_verified_at'] ?? null,
+        'account_status' => customerStatus($customer),
+        'created_at' => $customer['created_at'] ?? null,
+    ];
+}
+function maskEmail(string $email): string {
+    $at = strpos($email, '@');
+    if ($at === false || $at === 0) return $email;
+    $local = substr($email, 0, $at);
+    $shown = substr($local, 0, 1);
+    return $shown . str_repeat('*', max(2, strlen($local) - 1)) .
+        substr($email, $at);
+}
+function otpHashFor(string $phone, string $otp): string {
+    return hash('sha256', $phone . ':' . $otp);
+}
+/* Which address OTP mail comes FROM — the site's own mail.
+   Order: config.php 'mail_from' when the owner set one; else the
+   contact email from Admin → Site Edit when it is on this site's
+   own domain; else noreply@<site domain>. Sending From an
+   address on the site's domain is what keeps the mail out of
+   spam on shared hosting (SPF/DMARC line up); a contact email
+   on another domain (e.g. Gmail) becomes the Reply-To instead. */
+function siteMailIdentity(PDO $pdo, array $config): array {
+    $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    $host = preg_replace('/:\d+$/', '', $host);
+    if (strpos($host, 'www.') === 0) $host = substr($host, 4);
+    if (!preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $host)) {
+        $host = 'sheikmart.cu.ma';
+    }
+    $contactEmail = '';
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT setting_value FROM site_settings
+             WHERE setting_key = 'site_texts'");
+        $stmt->execute();
+        $texts = json_decode((string)$stmt->fetchColumn(), true);
+        foreach (['en', 'bn'] as $lang) {
+            $candidate = trim((string)($texts[$lang]['footEmail'] ?? ''));
+            if (filter_var($candidate, FILTER_VALIDATE_EMAIL)) {
+                $contactEmail = strtolower($candidate);
+                break;
+            }
+        }
+    } catch (Throwable $e) { /* settings unreadable: use defaults */ }
+    $from = '';
+    $configured = trim((string)($config['mail_from'] ?? ''));
+    if (filter_var($configured, FILTER_VALIDATE_EMAIL)) {
+        $from = strtolower($configured);
+    } elseif ($contactEmail !== '' &&
+              substr($contactEmail, -strlen('@' . $host)) === '@' . $host) {
+        $from = $contactEmail;
+    } else {
+        $from = 'noreply@' . $host;
+    }
+    $fromName = trim((string)($config['mail_from_name'] ?? 'SheikMart'));
+    $fromName = preg_replace('/[\r\n]+/', ' ', $fromName) ?: 'SheikMart';
+    return [
+        'from' => $from,
+        'from_name' => $fromName,
+        'reply_to' => $contactEmail !== '' ? $contactEmail : $from,
+    ];
+}
+/* Email the OTP from the site's mail address. Returns whether
+   the hosting mailer accepted it — the account stays pending
+   either way, and the customer can ask for a resend. */
+function sendOtpMail(PDO $pdo, array $config, string $to,
+                     string $name, string $otp): bool {
+    $identity = siteMailIdentity($pdo, $config);
+    /* The name is customer-supplied: one line, bounded length,
+       so the mail body can never be turned into someone else's
+       message. */
+    $name = trim(preg_replace('/[\r\n]+/', ' ', $name));
+    if (function_exists('mb_substr')) $name = mb_substr($name, 0, 60);
+    else $name = substr($name, 0, 60);
+    $subject = 'SheikMart — আপনার OTP কোড / Your OTP code';
+    if (function_exists('mb_encode_mimeheader')) {
+        $subject = mb_encode_mimeheader($subject, 'UTF-8', 'B', "\r\n");
+    } else {
+        $subject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
+    }
+    $body = "আসসালামু আলাইকুম" . ($name !== '' ? " $name" : '') . ",\r\n\r\n" .
+        "SheikMart-এ আপনার অ্যাকাউন্ট চালু (active) করতে এই OTP কোডটি দিন:\r\n\r\n" .
+        "    $otp\r\n\r\n" .
+        "কোডটি ১০ মিনিট পর্যন্ত কাজ করবে। OTP না দেওয়া পর্যন্ত আপনার " .
+        "অ্যাকাউন্ট pending থাকবে। আপনি অ্যাকাউন্ট না খুলে থাকলে এই " .
+        "মেইলটি উপেক্ষা করুন।\r\n\r\n" .
+        "— — —\r\n\r\n" .
+        "Hello" . ($name !== '' ? " $name" : '') . ",\r\n\r\n" .
+        "Enter this OTP code to activate your SheikMart account:\r\n\r\n" .
+        "    $otp\r\n\r\n" .
+        "The code works for 10 minutes. Until you enter it, your " .
+        "account stays pending. If you did not create an account, " .
+        "please ignore this email.\r\n\r\n" .
+        "SheikMart — Chattogram, Bangladesh\r\n";
+    $headers = [
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: 8bit',
+        'From: ' . $identity['from_name'] . ' <' . $identity['from'] . '>',
+        'Reply-To: ' . $identity['reply_to'],
+        'X-Mailer: SheikMart',
+    ];
+    $headerText = implode("\r\n", $headers);
+    try {
+        /* Envelope sender (-f) on the site domain helps SPF/DMARC
+           on shared hosting; a few hosts refuse it, so fall back
+           to a plain send before giving up. */
+        $sent = @mail($to, $subject, $body, $headerText,
+                      '-f' . $identity['from']);
+        if (!$sent) $sent = @mail($to, $subject, $body, $headerText);
+        return (bool)$sent;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+/* OTP sends are logged so the mailer cannot be used as a spam
+   relay: at most 5 OTP emails an hour to one address and 30 an
+   hour from one IP (generous for shared mobile-carrier IPs,
+   useless for flooding). Created on the fly like the other
+   late-arriving tables. */
+function ensureOtpSendLogTable(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS customer_otp_sends (
+           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+           email VARCHAR(190) NOT NULL,
+           ip_address VARCHAR(45) NOT NULL,
+           sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+           PRIMARY KEY (id),
+           KEY idx_otp_sends_email (email, sent_at),
+           KEY idx_otp_sends_ip (ip_address, sent_at)
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+           COLLATE=utf8mb4_unicode_ci');
+}
+function otpSendAllowed(PDO $pdo, string $email): bool {
+    try {
+        ensureOtpSendLogTable($pdo);
+        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        $stmt = $pdo->prepare(
+            'SELECT COUNT(*) FROM customer_otp_sends
+             WHERE email = ? AND sent_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)');
+        $stmt->execute([$email]);
+        if ((int)$stmt->fetchColumn() >= 5) return false;
+        if ($ip !== '') {
+            $stmt = $pdo->prepare(
+                'SELECT COUNT(*) FROM customer_otp_sends
+                 WHERE ip_address = ?
+                   AND sent_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)');
+            $stmt->execute([$ip]);
+            if ((int)$stmt->fetchColumn() >= 30) return false;
+        }
+        $pdo->prepare(
+            'INSERT INTO customer_otp_sends (email, ip_address)
+             VALUES (?, ?)')->execute([$email, $ip]);
+        $pdo->exec(
+            'DELETE FROM customer_otp_sends
+             WHERE sent_at < DATE_SUB(NOW(), INTERVAL 1 DAY)');
+        return true;
+    } catch (Throwable $e) {
+        return true; /* a logging hiccup must not block sign-up */
+    }
+}
+/* Fresh 6-digit OTP for a pending account: stored hashed,
+   10-minute life, wrong-try counter reset, emailed at once.
+   Returns whether the mailer accepted the email. When the
+   hourly send limit is hit nothing is sent and the previous
+   OTP (if any) stays valid. */
+function issueCustomerOtp(PDO $pdo, array $config,
+                          array $customer): bool {
+    if (!otpSendAllowed($pdo, $customer['email'])) return false;
+    $otp = (string)random_int(100000, 999999);
+    $pdo->prepare(
+        'UPDATE customers
+         SET otp_hash = ?, otp_expires_at = DATE_ADD(NOW(), INTERVAL 10 MINUTE),
+             otp_attempts = 0, otp_sent_at = NOW()
+         WHERE phone = ?')
+        ->execute([otpHashFor($customer['phone'], $otp),
+                   $customer['phone']]);
+    return sendOtpMail($pdo, $config, $customer['email'],
+                       $customer['name'] ?? '', $otp);
+}
+/* Seconds until another OTP may be sent (60s between sends, so
+   nobody can flood an inbox through the resend button). */
+function otpCooldownLeft(array $customer): int {
+    if (empty($customer['otp_sent_at'])) return 0;
+    $left = strtotime($customer['otp_sent_at']) + 60 - time();
+    return $left > 0 ? $left : 0;
+}
+function failCode(string $message, string $code, int $status = 400,
+                  array $extra = []): void {
+    respond(array_merge(
+        ['ok' => false, 'error' => $message, 'code' => $code],
+        $extra), $status);
+}
+
 /* Discount prices arrived after the first database import, so add
    the column on the fly when an older database lacks it. Three
    prices per product: price (regular, struck through),
@@ -869,16 +1140,26 @@ function trashRestoreItem(PDO $pdo, array $config, array $trash): string {
         return $code;
     }
     if ($type === 'customer') {
-        ensureCustomerPasswordColumn($pdo);
+        ensureCustomerEmailColumns($pdo);
         $stmt = $pdo->prepare('SELECT id FROM customers WHERE phone = ?');
         $stmt->execute([$p['phone']]);
         if ($stmt->fetchColumn() !== false) {
             throw new RuntimeException('A customer with this mobile number already exists.');
         }
+        if (!empty($p['email'])) {
+            $stmt = $pdo->prepare('SELECT id FROM customers WHERE email = ?');
+            $stmt->execute([$p['email']]);
+            if ($stmt->fetchColumn() !== false) {
+                throw new RuntimeException('A customer with this email already exists.');
+            }
+        }
         $pdo->prepare(
-            'INSERT INTO customers (name, phone, password_hash, created_at)
-             VALUES (?, ?, ?, ?)')
-            ->execute([$p['name'], $p['phone'], $p['password_hash'] ?? null,
+            'INSERT INTO customers
+               (name, phone, email, password_hash, email_verified_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$p['name'], $p['phone'], $p['email'] ?? null,
+                       $p['password_hash'] ?? null,
+                       $p['email_verified_at'] ?? null,
                        $p['created_at'] ?? date('Y-m-d H:i:s')]);
         return $p['name'];
     }
@@ -957,13 +1238,18 @@ function sessionPayload(PDO $pdo): array {
     $customer = null;
     $customerOrders = [];
     if (!empty($_SESSION['customer_phone'])) {
-        $stmt = $pdo->prepare(
-            'SELECT id, name, phone, created_at FROM customers
-             WHERE phone = ?');
+        ensureCustomerEmailColumns($pdo);
+        $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
         $stmt->execute([$_SESSION['customer_phone']]);
         $row = $stmt->fetch();
+        if ($row && customerIsPending($row)) {
+            /* Pending (OTP not entered yet) — no dashboard until
+               the account is activated, whatever session exists. */
+            unset($_SESSION['customer_phone']);
+            $row = null;
+        }
         if ($row) {
-            $customer = $row;
+            $customer = customerPayload($row);
             $customerOrders = ordersPayload(
                 $pdo, 'WHERE phone = ?', [$_SESSION['customer_phone']]);
         }
@@ -1204,22 +1490,38 @@ if ($action === 'order_create' && $method === 'POST') {
              'payment_status' => 'pending', 'due' => $due, 'total' => $total]);
 }
 
-/* ---------- customer accounts (name + mobile + password) ----------
-   The account lives in the database, so a customer who registers
-   on one device can log in on any other and the admin sees them
-   under Users. The password (hashed) plus a server session guard
-   the account: knowing someone's mobile number alone never
-   reveals their orders, address or TrxIDs. Customers created by a
-   guest checkout have no password yet — claiming that account
-   requires the TrxID of one of its orders as proof. */
+/* ---------- customer accounts (name + mobile + email + OTP) --
+   Sign-up takes name, mobile number, email and password. The
+   account is created PENDING and a 6-digit OTP is emailed from
+   the site's own mail address; entering the OTP activates the
+   account and logs the customer in. Until then login answers
+   code=otp_pending and the dashboard stays closed. The account
+   lives in the database, so it works on every device and the
+   admin sees it under Users (pending ones marked). The hashed
+   password plus a server session guard the account: knowing
+   someone's mobile number alone never reveals their orders,
+   address or TrxIDs. Customers created by a guest checkout have
+   no password yet — claiming that account requires the TrxID
+   of one of its orders as proof, then the same email OTP.
+   Accounts from before email existed keep logging in as before. */
 if ($action === 'customer_register' && $method === 'POST') {
-    ensureCustomerPasswordColumn($pdo);
+    ensureCustomerEmailColumns($pdo);
     $d = body();
     $name = trim($d['name'] ?? '');
     $phone = normalizeBdPhone($d['phone'] ?? '');
+    $email = strtolower(trim($d['email'] ?? ''));
     $password = $d['password'] ?? '';
     if ($name === '' || !preg_match('/^01[3-9]\d{8}$/', $phone)) {
         fail('Please give your name and a valid mobile number.');
+    }
+    $nameLength = function_exists('mb_strlen')
+        ? mb_strlen($name) : strlen($name);
+    if ($nameLength > 120) {
+        fail('Please give a shorter name.');
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        failCode('Please give a valid email address — the OTP will be sent there.',
+                 'invalid_email');
     }
     if (strlen($password) < 4) {
         fail('Please choose a password of at least 4 characters.');
@@ -1227,8 +1529,40 @@ if ($action === 'customer_register' && $method === 'POST') {
     $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
     $stmt->execute([$phone]);
     $existing = $stmt->fetch();
+    /* One account per email address. */
+    $stmt = $pdo->prepare(
+        'SELECT phone FROM customers WHERE email = ? AND phone <> ?');
+    $stmt->execute([$email, $phone]);
+    if ($stmt->fetchColumn() !== false) {
+        failCode('An account with this email already exists. Please log in.',
+                 'email_exists', 409);
+    }
     if ($existing && !empty($existing['password_hash'])) {
-        fail('An account with this mobile number already exists. Please log in.', 409);
+        if (!customerIsPending($existing)) {
+            fail('An account with this mobile number already exists. Please log in.', 409);
+        }
+        /* Still pending: signing up again with the same number
+           and password corrects the name/email (a mistyped email
+           must not lock the customer out forever) and sends a
+           fresh OTP. The password must match, so nobody else can
+           redirect someone's pending account to their own email. */
+        if (!verifyPassword($password, $existing['password_hash'])) {
+            fail('An account with this mobile number already exists. Please log in.', 409);
+        }
+        $pdo->prepare('UPDATE customers SET name = ?, email = ? WHERE phone = ?')
+            ->execute([$name, $email, $phone]);
+        $existing['name'] = $name;
+        $existing['email'] = $email;
+        /* The 60-second cooldown applies even when the email was
+           just corrected — otherwise changing the address over
+           and over would turn this into a mail relay. */
+        $cooldown = otpCooldownLeft($existing);
+        $mailSent = $cooldown > 0 ? null
+            : issueCustomerOtp($pdo, $config, $existing);
+        respond(['ok' => true, 'otp_pending' => true,
+                 'email_masked' => maskEmail($email),
+                 'mail_sent' => $mailSent,
+                 'cooldown_seconds' => $cooldown]);
     }
     if ($existing) {
         // Guest-checkout account: claim it only with proof of a
@@ -1241,27 +1575,109 @@ if ($action === 'customer_register' && $method === 'POST') {
             fail('This number already has orders. To set a password, ' .
                  'enter the TrxID from one of those orders.', 409);
         }
-    }
-    $hash = password_hash($password, PASSWORD_DEFAULT);
-    if ($existing) {
         $pdo->prepare(
-            'UPDATE customers SET name = ?, password_hash = ? WHERE phone = ?')
-            ->execute([$name, $hash, $phone]);
+            'UPDATE customers
+             SET name = ?, email = ?, password_hash = ?,
+                 email_verified_at = NULL
+             WHERE phone = ?')
+            ->execute([$name, $email,
+                       password_hash($password, PASSWORD_DEFAULT), $phone]);
     } else {
         $pdo->prepare(
-            'INSERT INTO customers (name, phone, password_hash) VALUES (?, ?, ?)')
-            ->execute([$name, $phone, $hash]);
+            'INSERT INTO customers (name, phone, email, password_hash)
+             VALUES (?, ?, ?, ?)')
+            ->execute([$name, $phone, $email,
+                       password_hash($password, PASSWORD_DEFAULT)]);
     }
+    /* Pending until the OTP is entered — no session yet. */
+    $mailSent = issueCustomerOtp($pdo, $config,
+        ['name' => $name, 'phone' => $phone, 'email' => $email]);
+    respond(['ok' => true, 'otp_pending' => true,
+             'email_masked' => maskEmail($email),
+             'mail_sent' => $mailSent, 'cooldown_seconds' => 0]);
+}
+if ($action === 'customer_verify_otp' && $method === 'POST') {
+    ensureCustomerEmailColumns($pdo);
+    $d = body();
+    $phone = normalizeBdPhone($d['phone'] ?? '');
+    $password = $d['password'] ?? '';
+    $otp = preg_replace('/\D/', '', $d['otp'] ?? '');
+    $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $customer = $stmt->fetch();
+    if (!$customer || empty($customer['password_hash']) ||
+        !verifyPassword($password, $customer['password_hash'])) {
+        fail('Wrong password. Please try again.', 401);
+    }
+    if (!customerIsPending($customer)) {
+        /* Already active (e.g. verified on another device):
+           the password was right, so simply log in. */
+        session_regenerate_id(true);
+        $_SESSION['customer_phone'] = $phone;
+        respond(['ok' => true, 'customer' => customerPayload($customer),
+                 'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone])]);
+    }
+    if (empty($customer['otp_hash']) ||
+        empty($customer['otp_expires_at']) ||
+        strtotime($customer['otp_expires_at']) <= time()) {
+        failCode('That OTP has expired. Please ask for a new code.',
+                 'otp_expired');
+    }
+    if ((int)$customer['otp_attempts'] >= 5) {
+        failCode('Too many wrong tries. Please ask for a new code.',
+                 'otp_locked');
+    }
+    if (!hash_equals($customer['otp_hash'], otpHashFor($phone, $otp))) {
+        $pdo->prepare(
+            'UPDATE customers SET otp_attempts = otp_attempts + 1
+             WHERE phone = ?')->execute([$phone]);
+        failCode('That OTP is not right. Please check your email and try again.',
+                 'otp_wrong', 400,
+                 ['attempts_left' =>
+                     max(0, 4 - (int)$customer['otp_attempts'])]);
+    }
+    /* Correct OTP — the account becomes active now. */
+    $pdo->prepare(
+        'UPDATE customers
+         SET email_verified_at = NOW(), otp_hash = NULL,
+             otp_expires_at = NULL, otp_attempts = 0, otp_sent_at = NULL
+         WHERE phone = ?')->execute([$phone]);
     session_regenerate_id(true);
     $_SESSION['customer_phone'] = $phone;
-    $stmt = $pdo->prepare(
-        'SELECT id, name, phone, created_at FROM customers WHERE phone = ?');
+    $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
     $stmt->execute([$phone]);
-    respond(['ok' => true, 'customer' => $stmt->fetch(),
+    respond(['ok' => true,
+             'customer' => customerPayload($stmt->fetch()),
              'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone])]);
 }
+if ($action === 'customer_resend_otp' && $method === 'POST') {
+    ensureCustomerEmailColumns($pdo);
+    $d = body();
+    $phone = normalizeBdPhone($d['phone'] ?? '');
+    $password = $d['password'] ?? '';
+    $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $customer = $stmt->fetch();
+    if (!$customer || empty($customer['password_hash']) ||
+        !verifyPassword($password, $customer['password_hash'])) {
+        fail('Wrong password. Please try again.', 401);
+    }
+    if (!customerIsPending($customer)) {
+        fail('This account is already active. Please log in.', 409);
+    }
+    $cooldown = otpCooldownLeft($customer);
+    if ($cooldown > 0) {
+        respond(['ok' => true, 'otp_pending' => true,
+                 'email_masked' => maskEmail($customer['email']),
+                 'mail_sent' => null, 'cooldown_seconds' => $cooldown]);
+    }
+    $mailSent = issueCustomerOtp($pdo, $config, $customer);
+    respond(['ok' => true, 'otp_pending' => true,
+             'email_masked' => maskEmail($customer['email']),
+             'mail_sent' => $mailSent, 'cooldown_seconds' => 0]);
+}
 if ($action === 'customer_login' && $method === 'POST') {
-    ensureCustomerPasswordColumn($pdo);
+    ensureCustomerEmailColumns($pdo);
     $d = body();
     $phone = normalizeBdPhone($d['phone'] ?? '');
     $password = $d['password'] ?? '';
@@ -1280,21 +1696,44 @@ if ($action === 'customer_login' && $method === 'POST') {
     if (!verifyPassword($password, $customer['password_hash'])) {
         fail('Wrong password. Please try again.', 401);
     }
+    if (customerIsPending($customer)) {
+        /* Right password, but the OTP was never entered: the
+           account is still pending. If the old code has expired,
+           email a fresh one right away so the customer can
+           activate from this login attempt. */
+        $resent = false;
+        $mailSent = null;
+        if (empty($customer['otp_hash']) ||
+            empty($customer['otp_expires_at']) ||
+            strtotime($customer['otp_expires_at']) <= time()) {
+            $mailSent = issueCustomerOtp($pdo, $config, $customer);
+            $resent = true;
+        }
+        failCode('Your account is pending — enter the OTP sent to your email to activate it.',
+                 'otp_pending', 403,
+                 ['email_masked' => maskEmail($customer['email']),
+                  'otp_resent' => $resent, 'mail_sent' => $mailSent]);
+    }
     session_regenerate_id(true);
     $_SESSION['customer_phone'] = $phone;
-    unset($customer['password_hash']);
-    respond(['ok' => true, 'customer' => $customer,
+    respond(['ok' => true, 'customer' => customerPayload($customer),
              'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone])]);
 }
 if ($action === 'customer_me') {
+    ensureCustomerEmailColumns($pdo);
     $phone = $_SESSION['customer_phone'] ?? '';
     if ($phone === '') fail('Please log in first.', 401);
-    $stmt = $pdo->prepare(
-        'SELECT id, name, phone, created_at FROM customers WHERE phone = ?');
+    $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
     $stmt->execute([$phone]);
     $customer = $stmt->fetch();
     if (!$customer) fail('Please log in first.', 401);
-    respond(['ok' => true, 'customer' => $customer,
+    if (customerIsPending($customer)) {
+        unset($_SESSION['customer_phone']);
+        failCode('Your account is pending — enter the OTP sent to your email to activate it.',
+                 'otp_pending', 403,
+                 ['email_masked' => maskEmail($customer['email'])]);
+    }
+    respond(['ok' => true, 'customer' => customerPayload($customer),
              'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone])]);
 }
 if ($action === 'customer_logout' && $method === 'POST') {
@@ -1716,10 +2155,14 @@ if ($action === 'order_update' && $method === 'POST') {
 }
 if ($action === 'customers') {
     requireAdmin($pdo, ['super', 'admin']);
-    /* Never send password hashes to the browser. */
+    ensureCustomerEmailColumns($pdo);
+    /* Never send password or OTP hashes to the browser — only
+       whether a password exists, so the panel can mark each
+       account pending / active / guest-order. */
     $rows = $pdo->query(
-        'SELECT id, name, phone, created_at FROM customers ORDER BY id DESC')
-        ->fetchAll();
+        'SELECT id, name, phone, email, email_verified_at, created_at,
+                (password_hash IS NOT NULL) AS has_password
+         FROM customers ORDER BY id DESC')->fetchAll();
     respond(['ok' => true, 'customers' => $rows]);
 }
 if ($action === 'order_delete' && $method === 'POST') {
@@ -1754,7 +2197,7 @@ if ($action === 'customer_import' && $method === 'POST') {
 if ($action === 'customer_delete' && $method === 'POST') {
     $me = requireAdmin($pdo, ['super', 'admin']);
     requireCsrf();
-    ensureCustomerPasswordColumn($pdo);
+    ensureCustomerEmailColumns($pdo);
     $phone = normalizeBdPhone(body()['phone'] ?? '');
     $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
     $stmt->execute([$phone]);

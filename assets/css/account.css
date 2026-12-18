@@ -98,6 +98,25 @@
     transition:transform .18s ease,box-shadow .18s ease}
   .auth-submit:hover{transform:translateY(-2px)}
   .auth-submit:active{transform:translateY(1px)}
+  .auth-submit:disabled{opacity:.65;transform:none}
+
+  /* ---------- email OTP step (account pending until verified) ---------- */
+  .otp-notice{border:1px solid rgba(255,176,46,.45);background:rgba(255,176,46,.1);
+    color:var(--ink);border-radius:14px;padding:13px 16px;font-size:13.5px;
+    line-height:1.6;margin:0 0 18px;text-align:center}
+  .otp-notice.demo{border-color:var(--line);background:var(--bg);color:var(--muted)}
+  .field input.otp-input{font-family:var(--mono);font-size:26px;font-weight:500;
+    letter-spacing:.42em;text-align:center;padding:16px 12px 16px calc(12px + .42em)}
+  .field input.otp-input::placeholder{font-size:15px;letter-spacing:.08em}
+  .otp-resend{width:100%;background:transparent;border:1px solid var(--line);
+    color:var(--muted);border-radius:999px;padding:14px;font-weight:700;
+    font-size:14px;margin-top:12px;transition:color .2s,border-color .2s,transform .25s}
+  .otp-resend:hover:not(:disabled){color:var(--ink);
+    border-color:color-mix(in srgb,var(--ink) 42%,transparent);transform:translateY(-1px)}
+  .otp-resend:disabled{opacity:.55;cursor:default}
+  .otp-back{background:transparent;border:0;color:var(--muted);font-weight:700;
+    font-size:13.5px;padding:6px 10px;transition:color .2s}
+  .otp-back:hover{color:var(--ink)}
   .profile-head{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-right:52px}
   .avatar{width:64px;height:64px;border-radius:50%;flex:none;display:grid;place-items:center;
     font-size:22px;font-weight:800;color:#f5e7c8;

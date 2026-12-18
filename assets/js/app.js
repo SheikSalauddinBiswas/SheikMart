@@ -357,9 +357,13 @@ function App() {
                            : prev.map(i => i.key === key ? { ...i, qty } : i));
   const removeItem = key => setBag(prev => prev.filter(i => i.key !== key));
 
-  /* Register { name, phone } — no email, ever. Live mode creates
-     the customer in the database, so the account works on every
-     device and appears in Admin → Users. */
+  /* Sign up { name, phone, email, password } — the account is
+     created PENDING and a 6-digit OTP is emailed from the site's
+     own mail address; entering it (apiVerifyOtp) activates the
+     account. Live mode keeps everything in the database, so the
+     account works on every device and appears in Admin → Users
+     (marked pending until verified). Demo mode has no mail
+     server, so the OTP is shown on screen instead. */
   const bootGate = async () => {
     if (SM_API.mode === "unknown") await smWaitBoot();
     return SM_API.mode !== "unknown";
@@ -367,36 +371,122 @@ function App() {
   const connError = lang === "bn"
     ? "সংযোগে সমস্যা — আবার চেষ্টা করুন।"
     : "Connection problem — try again.";
-  const apiRegister = async (name, phoneRaw, password, claimTrxId) => {
+  const demoOtpCode = () =>
+    String(Math.floor(100000 + Math.random() * 900000));
+  const apiRegister = async (name, phoneRaw, emailRaw, password, claimTrxId) => {
     if (!(await bootGate())) return { error: connError };
     const phone = normalizePhone(phoneRaw);
+    const email = String(emailRaw || "").trim().toLowerCase();
     if (!validPhone(phone)) return { error: t.invalidPhone };
+    if (!validEmail(email)) return { error: t.invalidEmail };
     if (!password || password.length < 4) return { error: t.passwordShort };
     if (smIsLive()) {
       try {
+        const r = await smCustomerRegister(
+          name.trim(), phone, email, password, claimTrxId);
+        if (r.otpPending) return { ok: true, ...r };
+        setAccounts(prev => ({ ...prev, [phone]: r.account }));
+        setOrders(r.orders);
+        setUserPhone(phone);
+        showToast(r.account.name + " — " + t.dashboard);
+        return { ok: true, account: r.account };
+      } catch (e) {
+        return { error: e.code === "email_exists" ? t.emailExists
+          : e.code === "invalid_email" ? t.invalidEmail
+          : /already|exists/i.test(e.message) ? t.accountExists
+          : e.message };
+      }
+    }
+    const existing = accounts[phone];
+    if (existing && existing.status !== "pending" &&
+        !(existing.email && !existing.verified)) {
+      return { error: t.accountExists };
+    }
+    if (existing && existing.pass && existing.pass !== password) {
+      return { error: t.accountExists };
+    }
+    if (Object.values(accounts).some(a =>
+          a.phone !== phone && a.email === email)) {
+      return { error: t.emailExists };
+    }
+    const code = demoOtpCode();
+    const account = { name: name.trim(), phone, email, pass: password,
+                      verified: false, status: "pending", demoOtp: code,
+                      createdAt: (existing && existing.createdAt) ||
+                        new Date().toISOString() };
+    setAccounts(prev => ({ ...prev, [phone]: account }));
+    return { ok: true, otpPending: true, emailMasked: maskEmail(email),
+             mailSent: true, demoOtp: code };
+  };
+
+  /* Enter the emailed OTP — the pending account becomes active
+     and the customer lands on their dashboard. */
+  const apiVerifyOtp = async (phoneRaw, password, otp) => {
+    if (!(await bootGate())) return { error: connError };
+    const phone = normalizePhone(phoneRaw);
+    if (smIsLive()) {
+      try {
         const { account, orders: mine } =
-          await smCustomerRegister(name.trim(), phone, password, claimTrxId);
+          await smCustomerVerifyOtp(phone, password, otp);
         setAccounts(prev => ({ ...prev, [phone]: account }));
         setOrders(mine);
         setUserPhone(phone);
-        showToast(account.name + " — " + t.dashboard);
+        showToast(t.accountActivated);
         return { ok: true, account };
       } catch (e) {
-        return { error: /already|exists/i.test(e.message) ? t.accountExists : e.message };
+        return { error: e.code === "otp_wrong" ? t.otpWrong
+          : e.code === "otp_expired" ? t.otpExpired
+          : e.code === "otp_locked" ? t.otpLocked
+          : /wrong password/i.test(e.message) ? t.wrongPassword
+          : e.message };
       }
     }
-    if (accounts[phone]) return { error: t.accountExists };
-    const account = { name: name.trim(), phone, pass: password,
-                      createdAt: new Date().toISOString() };
-    setAccounts(prev => ({ ...prev, [phone]: account }));
+    const account = accounts[phone];
+    if (!account || (account.pass && account.pass !== password)) {
+      return { error: t.wrongPassword };
+    }
+    if (account.verified || !account.email) {
+      setUserPhone(phone);
+      return { ok: true, account };
+    }
+    if (String(otp).replace(/\D/g, "") !== account.demoOtp) {
+      return { error: t.otpWrong };
+    }
+    const active = { ...account, verified: true, status: "active",
+                     demoOtp: "" };
+    setAccounts(prev => ({ ...prev, [phone]: active }));
     setUserPhone(phone);
-    showToast(account.name + " — " + t.dashboard);
-    return { ok: true, account };
+    showToast(t.accountActivated);
+    return { ok: true, account: active };
   };
 
-  /* Login { phone } — mobile number only, checked in the database
-     in live mode, so an account created on the PC logs in on the
-     phone too. */
+  const apiResendOtp = async (phoneRaw, password) => {
+    if (!(await bootGate())) return { error: connError };
+    const phone = normalizePhone(phoneRaw);
+    if (smIsLive()) {
+      try {
+        const r = await smCustomerResendOtp(phone, password);
+        return { ok: true, ...r };
+      } catch (e) {
+        return { error: /wrong password/i.test(e.message)
+          ? t.wrongPassword : e.message };
+      }
+    }
+    const account = accounts[phone];
+    if (!account || (account.pass && account.pass !== password)) {
+      return { error: t.wrongPassword };
+    }
+    const code = demoOtpCode();
+    setAccounts(prev => ({ ...prev,
+      [phone]: { ...account, demoOtp: code } }));
+    return { ok: true, emailMasked: maskEmail(account.email),
+             mailSent: true, demoOtp: code, cooldown: 0 };
+  };
+
+  /* Login { phone, password } — checked in the database in live
+     mode, so an account created on the PC logs in on the phone
+     too. A pending account (OTP never entered) is sent to the
+     OTP step instead of the dashboard. */
   const apiLogin = async (phoneRaw, password) => {
     if (!(await bootGate())) return { error: connError };
     const phone = normalizePhone(phoneRaw);
@@ -410,6 +500,11 @@ function App() {
         showToast(account.name + " — " + t.dashboard);
         return { ok: true, account };
       } catch (e) {
+        if (e.code === "otp_pending") {
+          return { ok: true, otpPending: true,
+                   emailMasked: e.emailMasked || "",
+                   mailSent: e.mailSent, resent: !!e.otpResent };
+        }
         return { error: /not found|no account/i.test(e.message) ? t.accountNotFound
           : /wrong password/i.test(e.message) ? t.wrongPassword : e.message };
       }
@@ -417,6 +512,11 @@ function App() {
     if (!accounts[phone]) return { error: t.accountNotFound };
     if (accounts[phone].pass && accounts[phone].pass !== password) {
       return { error: t.wrongPassword };
+    }
+    if (accounts[phone].email && !accounts[phone].verified) {
+      return { ok: true, otpPending: true,
+               emailMasked: maskEmail(accounts[phone].email),
+               mailSent: true, demoOtp: accounts[phone].demoOtp || "" };
     }
     setUserPhone(phone);
     showToast(accounts[phone].name + " — " + t.dashboard);
@@ -579,6 +679,7 @@ function App() {
     ${accountOpen && html`<${AccountOverlay} t=${t} lang=${lang} user=${user} orders=${myOrders}
       onClose=${() => setAccountOpen(false)} onHome=${goHome}
       onRegister=${apiRegister} onLogin=${apiLogin} onLogout=${apiLogout}
+      onVerifyOtp=${apiVerifyOtp} onResendOtp=${apiResendOtp}
       onBrowse=${() => goProducts(null)} />`}
     ${searchOpen && html`<${SearchOverlay} t=${t} onClose=${() => setSearchOpen(false)}
       onView=${p => { setSearchOpen(false); setViewing(p); }} />`}

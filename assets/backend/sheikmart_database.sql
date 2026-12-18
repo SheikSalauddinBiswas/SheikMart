@@ -156,18 +156,33 @@ CREATE TABLE IF NOT EXISTS product_variants (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- Customers: name + mobile number + hashed password, no email.
--- (Guest-checkout customers have no password until they register.)
+-- Customers: name + mobile number + email + hashed password.
+-- Sign-up creates a PENDING account (email set, email_verified_at
+-- empty) and emails a 6-digit OTP from the site's mail address;
+-- entering the OTP sets email_verified_at and the account becomes
+-- active. Until then login is refused as pending. The OTP itself
+-- is stored only as a hash, with a 10-minute expiry.
+-- (Guest-checkout customers have no password/email until they
+-- register; accounts from before email existed keep working.
+-- api.php also adds these columns on the fly to an older database,
+-- so an already-imported site needs no re-import.)
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS customers (
   id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   name          VARCHAR(120) NOT NULL,
   phone         VARCHAR(20) NOT NULL,
+  email         VARCHAR(190) NULL,
   password_hash VARCHAR(255) NULL,
+  email_verified_at DATETIME NULL,
+  otp_hash      VARCHAR(255) NULL,
+  otp_expires_at DATETIME NULL,
+  otp_attempts  INT UNSIGNED NOT NULL DEFAULT 0,
+  otp_sent_at   DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_customer_phone (phone)
+  UNIQUE KEY uq_customer_phone (phone),
+  UNIQUE KEY uq_customer_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------

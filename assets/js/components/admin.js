@@ -45,7 +45,7 @@ const ADM_STR = {
            categories: "Group gadgets category-wise — add, rename, reorder, hide.",
            sale: "The sale bar above the navbar and the sale page, controlled from here.",
            site: "Edit the whole site A to Z — every text in English and বাংলা, logo, contact, serials.",
-           users: "Everyone who created an account or ordered, by mobile number.",
+           users: "Everyone who created an account or ordered — email, mobile, and whether the account is pending (OTP not entered) or active.",
            adminUsers: "Who can log in to this panel — add admin users with their own name and password.",
            trash: "Deleted items wait here for at most 1 day — restore them, or they are permanently deleted (photos too).",
            settings: "Payment numbers, your login and the MySQL database.",
@@ -95,8 +95,10 @@ const ADM_STR = {
     offerEn: "Offer (English)", offerBn: "Offer (বাংলা)", addOffer: "＋ Add offer", removeOffer: "Remove",
     endsAt: "Sale ends at (optional)", endsAtHint: "With an end time, the bar shows a countdown and the sale switches off by itself. Leave blank for no countdown.",
     clearEnds: "Clear end time", saleSaved: "Sale settings saved",
-    searchUsers: "Search name or mobile number…",
-    noUsers: "No users yet", noUsersP: "Accounts customers create (name + mobile) will appear here.",
+    searchUsers: "Search name, email or mobile number…",
+    noUsers: "No users yet", noUsersP: "Accounts customers create (name + mobile + email, OTP-verified) will appear here.",
+    pendingWord: "Pending — OTP not entered", activeWord: "Active",
+    guestWord: "Guest order", emailWord: "Email",
     joined: "Joined", spent: "Total ordered", dueWord: "Due", deleteUser: "Delete user",
     userDeleted: "Moved to Trash — permanently deleted after 1 day", theirOrders: "Their orders",
     payNumbers: "Payment numbers", payNumbersSub: "Where customers send the advance / full payment. These show at checkout.",
@@ -288,7 +290,7 @@ const ADM_STR = {
            categories: "ক্যাটাগরি অনুযায়ী গ্যাজেট সাজান — যোগ, নাম বদল, ক্রম, লুকানো।",
            sale: "Navbar-এর উপরের সেল বার আর সেল পেজ — এখান থেকে নিয়ন্ত্রণ করুন।",
            site: "পুরো সাইট A থেকে Z এডিট করুন — English ও বাংলার সব লেখা, লোগো, যোগাযোগ, সিরিয়াল।",
-           users: "মোবাইল নম্বর অনুযায়ী অ্যাকাউন্ট খোলা বা অর্ডার করা সবাই।",
+           users: "অ্যাকাউন্ট খোলা বা অর্ডার করা সবাই — ইমেইল, মোবাইল, আর অ্যাকাউন্ট pending (OTP দেওয়া হয়নি) নাকি active।",
            adminUsers: "কারা এই প্যানেলে লগইন করতে পারবেন — নিজের নাম ও পাসওয়ার্ড দিয়ে অ্যাডমিন ইউজার যোগ করুন।",
            trash: "মুছে ফেলা জিনিস সর্বোচ্চ ১ দিন এখানে থাকে — ফিরিয়ে আনুন, নাহলে ছবিসহ permanently মুছে যাবে।",
            settings: "পেমেন্ট নম্বর, আপনার লগইন আর MySQL ডেটাবেস।",
@@ -338,8 +340,10 @@ const ADM_STR = {
     offerEn: "অফার (English)", offerBn: "অফার (বাংলা)", addOffer: "＋ অফার যোগ করুন", removeOffer: "বাদ দিন",
     endsAt: "সেল শেষের সময় (ঐচ্ছিক)", endsAtHint: "শেষের সময় দিলে বারে countdown দেখাবে আর সময় শেষে সেল নিজে থেকেই বন্ধ হয়ে যাবে। Countdown না চাইলে খালি রাখুন।",
     clearEnds: "শেষের সময় মুছুন", saleSaved: "সেলের সেটিংস সংরক্ষিত হয়েছে",
-    searchUsers: "নাম বা মোবাইল নম্বর খুঁজুন…",
-    noUsers: "এখনো কোনো ইউজার নেই", noUsersP: "কাস্টমারদের অ্যাকাউন্ট (নাম + মোবাইল) এখানে দেখা যাবে।",
+    searchUsers: "নাম, ইমেইল বা মোবাইল নম্বর খুঁজুন…",
+    noUsers: "এখনো কোনো ইউজার নেই", noUsersP: "কাস্টমারদের অ্যাকাউন্ট (নাম + মোবাইল + ইমেইল, OTP যাচাইকৃত) এখানে দেখা যাবে।",
+    pendingWord: "পেন্ডিং — OTP দেওয়া হয়নি", activeWord: "Active",
+    guestWord: "গেস্ট অর্ডার", emailWord: "ইমেইল",
     joined: "যোগ দিয়েছেন", spent: "মোট অর্ডার", dueWord: "বকেয়া", deleteUser: "ইউজার মুছুন",
     userDeleted: "ট্র্যাশে গেছে — ১ দিন পর permanently মুছে যাবে", theirOrders: "তার অর্ডার",
     payNumbers: "পেমেন্ট নম্বর", payNumbersSub: "কাস্টমার যেখানে অগ্রিম / সম্পূর্ণ টাকা পাঠাবেন। চেকআউটে এগুলোই দেখায়।",
@@ -1593,7 +1597,8 @@ function AdmUsers({ A }) {
     .sort((x, y) => String(y.createdAt || "").localeCompare(String(x.createdAt || "")))
     .filter(u => {
       const needle = q.trim().toLowerCase();
-      return !needle || (u.name + " " + u.phone).toLowerCase().includes(needle);
+      return !needle ||
+        (u.name + " " + u.phone + " " + (u.email || "")).toLowerCase().includes(needle);
     });
   return html`
   <div>
@@ -1610,14 +1615,23 @@ function AdmUsers({ A }) {
           const due = mine.filter(o => o.orderStatus !== "cancelled" && o.orderStatus !== "delivered")
             .reduce((s, o) => s + (o.due || 0), 0);
           const open = openPhone === u.phone;
+          const accStatus = u.status ||
+            (u.email && !u.verified ? "pending"
+             : u.pass || u.email ? "active" : "guest");
           return html`
           <article className="adm-card" key=${u.phone}>
             <div className="adm-prod-row">
               <span className="adm-avatar" aria-hidden="true">${initialsOf(u.name)}</span>
               <div className="adm-prod-meta">
                 <b>${u.name}</b>
-                <span>${u.phone}${u.createdAt ? " · " + a.joined + " " + admDate(u.createdAt, lang) : ""}</span>
+                <span>${u.phone}${u.email ? " · " + u.email : ""}${u.createdAt ? " · " + a.joined + " " + admDate(u.createdAt, lang) : ""}</span>
                 <span>${mine.length} ${a.ordersWord} · ${a.spent}: ${taka(spent)} · ${a.dueWord}: ${taka(due)}</span>
+                <span style=${{ marginTop: "6px", display: "inline-block" }}>
+                  <span className=${"status-pill " + (accStatus === "pending" ? "pending"
+                    : accStatus === "guest" ? "neutral" : "verified")}>
+                    ${accStatus === "pending" ? a.pendingWord
+                      : accStatus === "guest" ? a.guestWord : a.activeWord}</span>
+                </span>
               </div>
               <div className="adm-row-actions">
                 <a className="adm-btn small" href=${"tel:" + u.phone} style=${{ textDecoration: "none" }}>
@@ -1885,17 +1899,25 @@ function AdmReports({ A }) {
   };
 
   const downloadUsers = () => {
-    const rows = [[c.name, c.phone, c.joined, c.ordersCount, c.totalOrdered, c.due]]
+    const rows = [[c.name, c.phone, a.emailWord, c.status, c.joined,
+        c.ordersCount, c.totalOrdered, c.due]]
       .concat(rangeUsers.map(u => {
         const mine = orders.filter(o => o.phone === u.phone);
         const live = mine.filter(o => o.orderStatus !== "cancelled");
-        return [u.name, u.phone, admStamp(u.createdAt), mine.length,
+        return [u.name, u.phone, u.email || "",
+          (u.status || (u.email && !u.verified ? "pending"
+             : u.pass || u.email ? "active" : "guest")) === "pending"
+            ? a.pendingWord
+            : (u.status || (u.pass || u.email ? "active" : "guest")) === "guest"
+              ? a.guestWord : a.activeWord,
+          admStamp(u.createdAt), mine.length,
           admMoney(live.reduce((s, o) => s + o.total, 0)),
           admMoney(live.filter(o => o.orderStatus !== "delivered")
             .reduce((s, o) => s + (o.due || 0), 0))];
       }));
     admExcelDownload("sheikmart-user-report-" + rangeLabel + ".xls", [
-      { name: c.usersSheet, widths: [200, 120, 140, 80, 140, 100], rows }
+      { name: c.usersSheet,
+        widths: [200, 120, 220, 170, 140, 80, 140, 100], rows }
     ]);
     toast(r.downloaded);
   };

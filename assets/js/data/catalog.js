@@ -11,10 +11,11 @@
    Account / payment / dashboard (demo store in App state for now;
    each api* function in App is one PHP endpoint — swap its body for
    fetch() and the UI stays exactly the same):
-     POST /api/auth/register   { name, phone }        -> apiRegister()
-          (no email; phone is the account key; SMS OTP to confirm)
-     POST /api/auth/login      { phone }              -> apiLogin()
-          (SMS OTP sent to the mobile, then verified server-side)
+     POST /api/auth/register   { name, phone, email, password }
+          -> apiRegister() (account pending; OTP emailed from the
+          site's mail address, apiVerifyOtp() activates it)
+     POST /api/auth/login      { phone, password }    -> apiLogin()
+          (a pending account is sent to the OTP step)
      POST /api/auth/logout                            -> apiLogout()
      GET  /api/me                                     -> current user
      GET  /api/orders                                 -> dashboard orders

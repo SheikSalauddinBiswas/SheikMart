@@ -84,7 +84,10 @@ GET  api.php?action=admin_users | orders | customers
 POST api.php?action=admin_user_save | admin_user_delete
 POST api.php?action=order_update        (TrxID verify / confirm / deliver)
 POST api.php?action=order_delete | customer_delete
-POST api.php?action=customer_register | customer_login | customer_orders
+POST api.php?action=customer_register   {name, phone, email, password} — pending account + email-এ OTP
+POST api.php?action=customer_verify_otp {phone, password, otp} — OTP দিলে account active + login
+POST api.php?action=customer_resend_otp {phone, password}
+POST api.php?action=customer_login      {phone, password} — pending হলে code=otp_pending
 GET  api.php?action=serials             (admin)
 POST api.php?action=serials_save | change_password
 GET  api.php?action=trash_list          (১ দিনের trash)
@@ -101,6 +104,24 @@ log out করে দেওয়া হয়।
 
 Admin API-তে session login + CSRF token লাগে; password
 `password_hash()` দিয়ে hash করে রাখা হয়, কখনো plain text-এ নয়।
+
+## Customer account + email OTP
+
+Customer sign-up: **নাম + মোবাইল নম্বর + email + password**।
+Sign-up করলেই account **pending** অবস্থায় তৈরি হয় আর site-এর
+নিজের mail থেকে customer-এর email-এ **৬ সংখ্যার OTP** যায়
+(১০ মিনিট valid)। OTP না দেওয়া পর্যন্ত account pending-ই থাকে —
+login করতে গেলেও OTP চাইবে। OTP ঠিকমতো দিলেই account **active**
+হয়ে login হয়ে যায়। Admin → Users-এ pending/active দেখা যায়।
+
+OTP mail কোন address থেকে যাবে: Admin → Site Edit-এ বসানো contact
+email যদি site-এর নিজের domain-এর হয় (যেমন
+`support@sheikmart.cu.ma`) তাহলে সেটা থেকেই যাবে; না হলে
+`noreply@sheikmart.cu.ma` থেকে। জোর করে নির্দিষ্ট mailbox থেকে
+পাঠাতে চাইলে server-এর `config.php`-তে `mail_from` বসানো যায় —
+mailbox-টা hosting-এ সত্যিই থাকলে আর domain-এর SPF/DKIM ঠিক
+থাকলে mail spam-এ যাওয়ার সম্ভাবনা কমে। আগের (email ছাড়া)
+account আর guest order আগের মতোই চলবে।
 
 ## এখন panel কীভাবে চলছে
 
