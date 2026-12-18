@@ -11,8 +11,10 @@
    Site Edit (every storefront text EN + বাংলা, logo, serials),
    Users, Email & OTP (every OTP/test mail from the no-reply
    address noreply@sheikmart.cu.ma recorded as sent / failed /
-   blocked, plus a test-mail button — so the owner can see
-   whether a mail really went out successfully),
+   blocked with the provider that carried it — Resend for now
+   while hosting mail is blocked, hosting SMTP/PHP mail after
+   the config.php switch back — plus a test-mail button, so
+   the owner can see whether a mail really went out),
    Admin Users (several admin logins with roles), Trash and
    Settings (payment numbers, database / PHP backend, demo data).
    An admin idle for 15 minutes is logged out automatically.
@@ -272,30 +274,33 @@ const ADM_STR = {
       statusH: "Mail sending status",
       statusSub: "OTP and test mail go out from the no-reply address — customers cannot reply to them. Every attempt is recorded in the log below, so you can see whether a mail was really sent successfully.",
       fromWord: "From (no-reply)", replyWord: "Reply-To (no-reply)",
-      methodWord: "Sending method", methodSmtp: "SMTP (mailbox login)", methodPhp: "PHP mail()",
-      smtpOn: "SMTP is configured in config.php — the reliable path.",
-      smtpOff: "SMTP is not configured yet — mail goes through PHP mail(), which many hosts block and Gmail often drops. Create the noreply mailbox in the hosting panel, then fill smtp_host / smtp_user / smtp_pass in config.php on the server.",
-      phpMailOff: "PHP mail() is disabled on this hosting — SMTP in config.php is required, otherwise no OTP mail can go out.",
+      methodWord: "Sending method", methodResend: "Resend (third-party, temporary)", methodSmtp: "SMTP (mailbox login)", methodPhp: "PHP mail()",
+      resendOn: "Resend is active — OTP mail goes through Resend (resend.com) from the no-reply address, because hosting outgoing mail is not sending yet. When hosting mail is fixed, set mail_provider to 'hosting' in config.php on the server to switch back; nothing else changes.",
+      resendKeyMissing: "Mail provider is set to Resend, but resend_api_key is still empty in config.php on the server — mail keeps using the hosting path until the key is pasted. At resend.com: verify sheikmart.cu.ma under Domains (add the DNS records Resend shows in the hosting DNS, without deleting the existing mail records), create a Sending-access API key, and paste it as resend_api_key in config.php.",
+      smtpOn: "Hosting mail is active and SMTP is configured in config.php — the reliable path.",
+      smtpOff: "Mail goes through PHP mail(), which many hosts block and Gmail often drops. Either set mail_provider to 'resend' with a Resend API key in config.php on the server, or fill the noreply mailbox's SMTP login (smtp_host / smtp_user / smtp_pass) there.",
+      phpMailOff: "PHP mail() is disabled on this hosting and no other sender is configured — set up Resend or SMTP in config.php, otherwise no OTP mail can go out.",
       sent7: "sent (last 7 days)", failed7: "failed (last 7 days)", blocked7: "blocked (last 7 days)",
       testH: "Send a test mail",
-      testSub: "Send a test mail from the no-reply address to your own email and see at once whether the server accepted it. Then check that inbox — and the spam folder.",
+      testSub: "Send a test mail from the no-reply address to your own email through the active provider (Resend for now) and see at once whether it was accepted. Then check that inbox — and the spam folder.",
       testTo: "Your email address", testBtn: "Send test mail", testing: "Sending…",
-      testOk: to => "Test mail was accepted by the server and sent to " + to + ". Check the inbox — and the spam folder. If it arrives, OTP mail travels the same path.",
-      testFail: "The server refused the test mail — the reason is below and in the log. OTP mail will fail the same way until this is fixed.",
+      testOk: to => "Test mail was accepted and sent to " + to + ". Check the inbox — and the spam folder. If it arrives, OTP mail travels the same path.",
+      testFail: "The test mail was refused — the reason is below and in the log. OTP mail will fail the same way until this is fixed.",
       invalidEmail: "Please give a valid email address.",
       logH: "Mail log",
-      logSub: "Newest first — every OTP and test mail attempt. “Sent successfully” means the hosting mailer / SMTP server accepted it; if it is still not in the inbox, check spam and the setup list below.",
+      logSub: "Newest first — every OTP and test mail attempt, and which provider carried it (Resend / SMTP / PHP mail). “Sent successfully” means the provider accepted it; if it is still not in the inbox, check spam and the setup list below.",
       refresh: "Refresh", loading: "Loading…", loadFailed: "Could not load the mail log: ",
       noLog: "No mail sent yet", noLogP: "When a customer signs up (OTP mail) or you send a test mail, it will appear here with its sent / failed status.",
       sentWord: "Sent successfully", failedWord: "Failed — not sent", blockedWord: "Blocked — not sent",
       kindOtp: "OTP mail", kindTest: "Test mail", toWord: "To", fromShort: "From",
       helpH: "Mail not arriving? Check these",
       helpItems: [
-        "The mailbox noreply@sheikmart.cu.ma really exists in the hosting panel (DirectAdmin → E-mail Accounts) — PHP mail often refuses to send from an address that does not exist.",
-        "The SMTP login for that mailbox is filled in config.php on the server: smtp_host mail.sheikmart.cu.ma, port 587, smtp_user noreply@sheikmart.cu.ma, and that mailbox's password.",
-        "SPF and DKIM for the domain are switched on in DirectAdmin — without them Gmail often puts the mail in spam or drops it.",
+        "While Resend is the provider: sheikmart.cu.ma shows “Verified” at resend.com → Domains (its DNS records — resend._domainkey TXT, send MX + SPF TXT — added in the hosting DNS, existing mail records untouched), and resend_api_key in config.php on the server holds a Sending-access key. Unverified domain or wrong key = Resend refuses, and the log shows its exact reason.",
+        "The onboarding@resend.dev test sender only delivers to the Resend account owner's own email — customers get OTP mail only from the verified domain, so resend_from in config.php stays empty once the domain verifies.",
+        "After switching back to hosting mail (mail_provider 'hosting'): the mailbox noreply@sheikmart.cu.ma exists in the hosting panel (DirectAdmin → E-mail Accounts) and its SMTP login is filled in config.php — smtp_host mail.sheikmart.cu.ma, port 587, smtp_user noreply@sheikmart.cu.ma, and that mailbox's password.",
+        "SPF and DKIM for the domain are switched on — without them Gmail often puts the mail in spam or drops it.",
         "The customer checked spam / promotions, and the email address they typed is correct.",
-        "Read the log above: “Failed” shows the server's own reason. “Sent successfully” but not in the inbox usually means spam filtering on the receiving side."
+        "Read the log above: “Failed” shows the provider's own reason. “Sent successfully” but not in the inbox usually means spam filtering on the receiving side."
       ],
       demoNoteMail: "Demo preview — no database or mail server here, so no real mail is sent and there is no log. On sheikmart.cu.ma this section shows every OTP / test mail as sent or failed, and the test-mail button works for real."
     },
@@ -551,30 +556,33 @@ const ADM_STR = {
       statusH: "মেইল পাঠানোর অবস্থা",
       statusSub: "OTP আর test mail no-reply ঠিকানা থেকে যায় — customer reply করতে পারবে না। প্রতিটি চেষ্টা নিচের log-এ record থাকে, তাই মেইল সত্যিই successfully send হয়েছে কিনা এখানেই দেখতে পারবেন।",
       fromWord: "From (no-reply)", replyWord: "Reply-To (no-reply)",
-      methodWord: "পাঠানোর পদ্ধতি", methodSmtp: "SMTP (mailbox login)", methodPhp: "PHP mail()",
-      smtpOn: "config.php-তে SMTP configure করা আছে — এটাই নির্ভরযোগ্য পথ।",
-      smtpOff: "SMTP এখনো configure করা হয়নি — মেইল PHP mail() দিয়ে যাচ্ছে, যেটা অনেক hosting block করে আর Gmail প্রায়ই ফেলে দেয়। Hosting panel-এ noreply mailbox তৈরি করে server-এর config.php-তে smtp_host / smtp_user / smtp_pass বসান।",
-      phpMailOff: "এই hosting-এ PHP mail() বন্ধ — config.php-তে SMTP বসাতেই হবে, নাহলে কোনো OTP মেইলই যাবে না।",
+      methodWord: "পাঠানোর পদ্ধতি", methodResend: "Resend (third-party, আপাতত)", methodSmtp: "SMTP (mailbox login)", methodPhp: "PHP mail()",
+      resendOn: "Resend চালু আছে — hosting-এর outgoing mail এখনো যাচ্ছে না বলে OTP mail আপাতত Resend (resend.com) দিয়ে no-reply ঠিকানা থেকে যাচ্ছে। Hosting mail ঠিক হলে server-এর config.php-তে mail_provider 'hosting' করে দিলেই আবার আগের পথে ফিরে যাবে; আর কিছু বদলাতে হবে না।",
+      resendKeyMissing: "Mail provider Resend করা আছে, কিন্তু server-এর config.php-তে resend_api_key এখনো খালি — key না বসানো পর্যন্ত মেইল hosting পথেই যাবে। resend.com-এ: Domains-এ sheikmart.cu.ma verify করুন (Resend যে DNS record-গুলো দেখাবে সেগুলো hosting DNS-এ বসান, আগের mail record মুছবেন না), Sending-access API key তৈরি করুন, তারপর config.php-তে resend_api_key হিসেবে বসান।",
+      smtpOn: "Hosting mail চালু আছে আর config.php-তে SMTP configure করা — এটাই নির্ভরযোগ্য পথ।",
+      smtpOff: "মেইল PHP mail() দিয়ে যাচ্ছে, যেটা অনেক hosting block করে আর Gmail প্রায়ই ফেলে দেয়। হয় server-এর config.php-তে mail_provider 'resend' করে Resend API key বসান, নয়তো noreply mailbox-এর SMTP login (smtp_host / smtp_user / smtp_pass) বসান।",
+      phpMailOff: "এই hosting-এ PHP mail() বন্ধ আর অন্য কোনো sender-ও configure করা নেই — config.php-তে Resend বা SMTP বসাতেই হবে, নাহলে কোনো OTP মেইলই যাবে না।",
       sent7: "send হয়েছে (শেষ ৭ দিন)", failed7: "failed (শেষ ৭ দিন)", blocked7: "blocked (শেষ ৭ দিন)",
       testH: "Test mail পাঠান",
-      testSub: "No-reply ঠিকানা থেকে নিজের email-এ একটা test mail পাঠিয়ে সঙ্গে সঙ্গে দেখুন server accept করেছে কিনা। তারপর সেই inbox — আর spam folder — check করুন।",
+      testSub: "No-reply ঠিকানা থেকে নিজের email-এ একটা test mail পাঠিয়ে (আপাতত Resend দিয়ে) সঙ্গে সঙ্গে দেখুন accept হয়েছে কিনা। তারপর সেই inbox — আর spam folder — check করুন।",
       testTo: "আপনার email ঠিকানা", testBtn: "Test mail পাঠান", testing: "পাঠানো হচ্ছে…",
-      testOk: to => "Test mail server accept করেছে এবং " + to + " ঠিকানায় পাঠানো হয়েছে। Inbox দেখুন — spam folder-ও দেখুন। মেইলটি পৌঁছালে OTP mail-ও একই পথে যাবে।",
-      testFail: "Server test mail-টি refuse করেছে — কারণটা নিচে আর log-এ আছে। এটা ঠিক না করা পর্যন্ত OTP mail-ও একইভাবে fail করবে।",
+      testOk: to => "Test mail accept হয়েছে এবং " + to + " ঠিকানায় পাঠানো হয়েছে। Inbox দেখুন — spam folder-ও দেখুন। মেইলটি পৌঁছালে OTP mail-ও একই পথে যাবে।",
+      testFail: "Test mail-টি refuse হয়েছে — কারণটা নিচে আর log-এ আছে। এটা ঠিক না করা পর্যন্ত OTP mail-ও একইভাবে fail করবে।",
       invalidEmail: "সঠিক email ঠিকানা দিন।",
       logH: "Mail log",
-      logSub: "নতুন থেকে পুরনো — প্রতিটি OTP আর test mail-এর চেষ্টা। “সফলভাবে পাঠানো হয়েছে” মানে hosting mailer / SMTP server accept করেছে; তবু inbox-এ না এলে spam আর নিচের setup list-টা check করুন।",
+      logSub: "নতুন থেকে পুরনো — প্রতিটি OTP আর test mail-এর চেষ্টা, আর কোন provider দিয়ে গেছে (Resend / SMTP / PHP mail)। “সফলভাবে পাঠানো হয়েছে” মানে provider accept করেছে; তবু inbox-এ না এলে spam আর নিচের setup list-টা check করুন।",
       refresh: "Refresh করুন", loading: "লোড হচ্ছে…", loadFailed: "Mail log লোড করা যায়নি: ",
       noLog: "এখনো কোনো মেইল পাঠানো হয়নি", noLogP: "Customer sign up করলে (OTP mail) অথবা আপনি test mail পাঠালে, সেটা sent / failed status-সহ এখানে দেখা যাবে।",
       sentWord: "সফলভাবে পাঠানো হয়েছে", failedWord: "ব্যর্থ — পাঠানো যায়নি", blockedWord: "Blocked — পাঠানো হয়নি",
       kindOtp: "OTP মেইল", kindTest: "Test mail", toWord: "To", fromShort: "From",
       helpH: "মেইল আসছে না? এগুলো check করুন",
       helpItems: [
-        "Hosting panel-এ (DirectAdmin → E-mail Accounts) noreply@sheikmart.cu.ma mailbox-টা সত্যিই তৈরি আছে কিনা — যে ঠিকানা নেই, সেখান থেকে PHP mail প্রায়ই পাঠাতে refuse করে।",
-        "Server-এর config.php-তে ওই mailbox-এর SMTP login বসানো আছে কিনা: smtp_host mail.sheikmart.cu.ma, port 587, smtp_user noreply@sheikmart.cu.ma, আর mailbox-এর password।",
-        "DirectAdmin-এ domain-এর SPF আর DKIM চালু আছে কিনা — এগুলো না থাকলে Gmail মেইল spam-এ ফেলে দেয় বা একদমই নেয় না।",
+        "Resend provider থাকা অবস্থায়: resend.com → Domains-এ sheikmart.cu.ma “Verified” দেখাচ্ছে কিনা (Resend-এর DNS record-গুলো — resend._domainkey TXT, send MX + SPF TXT — hosting DNS-এ বসানো, আগের mail record অক্ষত), আর server-এর config.php-তে resend_api_key-তে Sending-access key বসানো আছে কিনা। Domain verify না হলে বা key ভুল হলে Resend refuse করবে, log-এ তার exact কারণটাই থাকবে।",
+        "onboarding@resend.dev test sender শুধু Resend account-এর মালিকের নিজের email-এই পাঠায় — customer-রা OTP পাবে শুধু verified domain থেকে, তাই domain verify হয়ে গেলে config.php-তে resend_from খালি রাখুন।",
+        "Hosting mail-এ ফিরে যাওয়ার পর (mail_provider 'hosting'): hosting panel-এ (DirectAdmin → E-mail Accounts) noreply@sheikmart.cu.ma mailbox-টা আছে কিনা আর server-এর config.php-তে ওই mailbox-এর SMTP login বসানো আছে কিনা — smtp_host mail.sheikmart.cu.ma, port 587, smtp_user noreply@sheikmart.cu.ma, আর mailbox-এর password।",
+        "Domain-এর SPF আর DKIM চালু আছে কিনা — এগুলো না থাকলে Gmail মেইল spam-এ ফেলে দেয় বা একদমই নেয় না।",
         "Customer spam / promotions folder check করেছে কিনা, আর তার দেওয়া email ঠিকানাটা ঠিক আছে কিনা।",
-        "উপরের log পড়ুন: “ব্যর্থ” হলে server-এর নিজের কারণটাই লেখা থাকে। “সফলভাবে পাঠানো হয়েছে” কিন্তু inbox-এ নেই মানে সাধারণত receiving side-এর spam filtering।"
+        "উপরের log পড়ুন: “ব্যর্থ” হলে provider-এর নিজের কারণটাই লেখা থাকে। “সফলভাবে পাঠানো হয়েছে” কিন্তু inbox-এ নেই মানে সাধারণত receiving side-এর spam filtering।"
       ],
       demoNoteMail: "ডেমো preview — এখানে কোনো database বা mail server নেই, তাই আসল মেইল যায় না, log-ও নেই। sheikmart.cu.ma-তে এই section-এ প্রতিটি OTP / test mail sent নাকি failed দেখা যাবে, আর test-mail বাটন সত্যিই কাজ করবে।"
     },
@@ -1747,13 +1755,17 @@ function AdmUsers({ A }) {
    Admin → Email & OTP: every automated mail (customer OTP,
    admin test mail) goes out from the no-reply address
    noreply@sheikmart.cu.ma — Reply-To is the same no-reply
-   address, so nobody can reply to it — and every attempt is
-   recorded server-side (mail_logs) as sent / failed / blocked
-   with the mailer's own detail. This section shows that log,
-   the current sending setup (PHP mail vs SMTP), and a test-mail
-   button, so the owner can see whether a mail really went out
-   successfully instead of guessing. Super/admin only, like
-   Users. Demo preview has no mail server and says so. */
+   address, so nobody can reply to it — through the provider
+   chosen in config.php (Resend, the temporary third-party
+   sender, while hosting mail is blocked; hosting SMTP/PHP
+   mail after switching mail_provider back to 'hosting').
+   Every attempt is recorded server-side (mail_logs) as sent /
+   failed / blocked with the provider and its own detail. This
+   section shows that log, the current sending setup, and a
+   test-mail button, so the owner can see whether a mail
+   really went out successfully instead of guessing.
+   Super/admin only, like Users. Demo preview has no mail
+   server and says so. */
 function AdmMail({ A }) {
   const { a, lang, toast } = A;
   const m = a.mail;
@@ -1813,6 +1825,14 @@ function AdmMail({ A }) {
     <p className="adm-note">${m.demoNoteMail}</p>
   </section>`;
   const summary = (data && data.summary7d) || { sent: 0, failed: 0, blocked: 0 };
+  const methodLabel = !data ? m.loading
+    : data.method === "resend" ? m.methodResend
+    : data.method === "smtp" ? m.methodSmtp : m.methodPhp;
+  const providerNote = !data ? ""
+    : data.method === "resend" ? m.resendOn
+    : data.provider === "resend" && !data.resendConfigured
+      ? m.resendKeyMissing
+      : data.smtpConfigured ? m.smtpOn : m.smtpOff;
   return html`
   <div>
     <section className="adm-card">
@@ -1824,16 +1844,16 @@ function AdmMail({ A }) {
         <div><span>${m.replyWord}</span>
           <b>${(data && data.replyTo) || "noreply@sheikmart.cu.ma"}</b></div>
         <div><span>${m.methodWord}</span>
-          <b>${data && data.method === "smtp" ? m.methodSmtp : m.methodPhp}</b></div>
+          <b>${methodLabel}</b></div>
       </div>
       <div className="adm-report-stats" style=${{ marginTop: "18px" }}>
         <div><b>${summary.sent}</b><span>${m.sent7}</span></div>
         <div><b>${summary.failed}</b><span>${m.failed7}</span></div>
         <div><b>${summary.blocked}</b><span>${m.blocked7}</span></div>
       </div>
-      ${data && !data.phpMailAvailable && data.method !== "smtp" &&
+      ${data && !data.phpMailAvailable && data.method === "php_mail" &&
         html`<p className="form-error" role="alert">${m.phpMailOff}</p>`}
-      <p className="adm-note">${data && data.smtpConfigured ? m.smtpOn : m.smtpOff}</p>
+      ${providerNote && html`<p className="adm-note">${providerNote}</p>`}
     </section>
 
     <section className="adm-card" style=${{ marginTop: "18px" }}>
@@ -1876,7 +1896,8 @@ function AdmMail({ A }) {
             <span>${row.kind === "test" ? m.kindTest : m.kindOtp}
               · ${row.createdAt ? admDate(row.createdAt, lang) : ""}
               · ${m.fromShort}: ${row.from}
-              · ${row.method === "smtp" ? "SMTP" : "PHP mail"}</span>
+              · ${row.method === "resend" ? "Resend"
+                : row.method === "smtp" ? "SMTP" : "PHP mail"}</span>
             ${row.detail && html`<span className="adm-mail-detail">${row.detail}</span>`}
           </div>
           ${pill(row.status)}

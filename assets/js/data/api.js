@@ -1252,9 +1252,12 @@ async function smImportLocalBackup() {
 /* ---------------- email & OTP mail log (admin) ----------------
    Every OTP/test mail from the no-reply address
    (noreply@sheikmart.cu.ma) is recorded server-side as
-   sent / failed / blocked with the mailer's own detail, so
-   Admin → Email & OTP can show whether a mail really went out
-   successfully. The test mail proves the path on demand. */
+   sent / failed / blocked, with which provider carried it
+   (Resend — the temporary third-party sender while hosting
+   mail is blocked — SMTP, or PHP mail) and the provider's own
+   detail, so Admin → Email & OTP can show whether a mail
+   really went out successfully. The test mail proves the
+   active provider's path on demand. */
 async function smMailLogs() {
   const data = await smFetch("mail_logs", { timeout: 15000 });
   const stamp = v => v ? String(v).replace(" ", "T") : null;
@@ -1268,7 +1271,12 @@ async function smMailLogs() {
     summary7d: data.summary_7d || { sent: 0, failed: 0, blocked: 0 },
     fromEmail: data.from_email || "",
     replyTo: data.reply_to || "",
+    /* provider: the config.php switch ('resend' for now,
+       'hosting' later); method: what the next mail will
+       actually use (resend / smtp / php_mail). */
+    provider: data.provider || "hosting",
     method: data.method || "php_mail",
+    resendConfigured: !!data.resend_configured,
     smtpConfigured: !!data.smtp_configured,
     phpMailAvailable: data.php_mail_available !== false
   };
@@ -1278,6 +1286,7 @@ async function smMailTest(email) {
     { body: { email }, timeout: 30000 });
   return { sent: !!data.mail_sent, detail: data.detail || "",
            from: data.from_email || "", method: data.method || "",
+           provider: data.provider || "",
            to: data.to_email || email };
 }
 

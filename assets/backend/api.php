@@ -31,8 +31,13 @@
  *   POST api.php?action=order_create    place an order (JSON)
  *   POST api.php?action=customer_register {name, phone, email,
  *        password} — creates a PENDING account and emails a
- *        6-digit OTP from the site's own mail address; the
- *        account stays pending until the OTP is entered
+ *        6-digit OTP from the no-reply address; the account
+ *        stays pending until the OTP is entered. Who carries
+ *        the mail is config.php 'mail_provider': 'resend'
+ *        (temporary third-party sender, resend.com HTTPS API,
+ *        while hosting outgoing mail is blocked) or 'hosting'
+ *        (own SMTP login, PHP mail() fallback) — one word
+ *        switches back when hosting mail works again
  *   POST api.php?action=customer_verify_otp {phone, password, otp}
  *        — correct OTP activates the account and logs in
  *   POST api.php?action=customer_resend_otp {phone, password}
@@ -67,14 +72,19 @@
  *                                       (super/admin): every mail
  *                                       attempt from the no-reply
  *                                       address, sent/failed/
- *                                       blocked + server detail,
- *                                       so the owner can see in
+ *                                       blocked, which provider
+ *                                       carried it (Resend /
+ *                                       SMTP / PHP mail) + the
+ *                                       provider's own detail, so
+ *                                       the owner can see in
  *                                       Admin → Email & OTP
  *                                       whether a mail really
  *                                       went out successfully
  *   POST api.php?action=mail_test       {email} send a test mail
- *                                       from noreply@… and report
- *                                       accepted/refused at once
+ *                                       from noreply@… through
+ *                                       the active provider and
+ *                                       report accepted/refused
+ *                                       at once
  *   GET  api.php?action=admin_users
  *   POST api.php?action=admin_user_save / admin_user_delete
  *   GET  api.php?action=orders / customers
@@ -387,17 +397,55 @@ function maskEmail(string $email): string {
 function otpHashFor(string $phone, string $otp): string {
     return hash('sha256', $phone . ':' . $otp);
 }
+/* Who carries automated mail — config.php 'mail_provider':
+   'resend' sends through the third-party Resend service
+   (resend.com HTTPS API) and is the TEMPORARY setup while the
+   hosting blocks outgoing mail (every SMTP port refused, PHP
+   mail() false — the live failure of 2026-12-18); 'hosting'
+   is the site's own mail (SMTP login of the noreply mailbox,
+   PHP mail() fallback). Switching back when hosting mail is
+   enabled is changing that one word in config.php on the
+   server — the OTP/test code, the no-reply identity and the
+   mail log are identical either way, and the log records
+   which provider carried each mail (resend / smtp / php_mail).
+   An older server config.php without the switch keeps the old
+   behaviour, unless a Resend API key was pasted in — a filled
+   key on its own means Resend, so the owner only has to add
+   the key line for OTP mail to start going out. */
+function mailProvider(array $config): string {
+    $provider = strtolower(trim((string)($config['mail_provider'] ?? '')));
+    if ($provider === 'resend') return 'resend';
+    if ($provider === 'hosting' || $provider === 'smtp' ||
+        $provider === 'php_mail') {
+        return 'hosting';
+    }
+    return resendConfigured($config) ? 'resend' : 'hosting';
+}
+function resendConfigured(array $config): bool {
+    return trim((string)($config['resend_api_key'] ?? '')) !== '';
+}
+/* Resend actually carries mail only when it is the chosen
+   provider AND its API key is filled in. Provider 'resend'
+   with an empty key (code uploaded before the key exists)
+   keeps the hosting path, so nothing changes until the key
+   is pasted; Admin → Email & OTP says the key is missing. */
+function resendActive(array $config): bool {
+    return mailProvider($config) === 'resend' &&
+        resendConfigured($config);
+}
 /* Site mail identity: every automated mail (OTP, test) goes out
    from the no-reply address on the site's own domain —
    noreply@sheikmart.cu.ma — and Reply-To is that same no-reply
    address, so nobody can reply to an OTP mail. The mail body
    also says "do not reply" in both languages. Sending From the
-   site's own domain is what keeps the mail out of spam on
-   shared hosting (SPF/DKIM line up); the noreply mailbox should
-   really exist in the hosting panel (DirectAdmin → E-mail
-   Accounts), otherwise some hosts refuse to send at all and
-   Gmail may drop the mail — Admin → Email & OTP shows whether
-   each send was accepted, so that is visible at once. */
+   site's own domain is what keeps the mail out of spam (SPF/
+   DKIM line up) whichever provider carries it: hosting mail
+   needs the noreply mailbox to really exist in the hosting
+   panel (DirectAdmin → E-mail Accounts), Resend needs the
+   domain verified in the Resend account (its DNS records sit
+   beside the hosting ones, so both stay valid) — Admin →
+   Email & OTP shows whether each send was accepted, so a
+   missing piece is visible at once. */
 function siteMailHost(): string {
     $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
     $host = preg_replace('/:\d+$/', '', $host);
@@ -408,21 +456,38 @@ function siteMailHost(): string {
     return $host;
 }
 function siteMailIdentity(PDO $pdo, array $config): array {
-    $from = 'noreply@' . siteMailHost();
+    $noReply = 'noreply@' . siteMailHost();
+    $from = $noReply;
+    /* Resend refuses a From domain that is not verified in the
+       Resend account, so before sheikmart.cu.ma verifies the
+       owner may point 'resend_from' at onboarding@resend.dev
+       for a test to their own account email (Resend delivers
+       that sender ONLY to the account owner, never to
+       customers). The override applies only while Resend is
+       the active provider; hosting mail always sends from
+       the no-reply address itself. */
+    if (resendActive($config)) {
+        $override = strtolower(trim((string)($config['resend_from'] ?? '')));
+        if ($override !== '' &&
+            filter_var($override, FILTER_VALIDATE_EMAIL)) {
+            $from = $override;
+        }
+    }
     $fromName = trim((string)($config['mail_from_name'] ?? 'SheikMart'));
     $fromName = preg_replace('/[\r\n]+/', ' ', $fromName) ?: 'SheikMart';
     return [
         'from' => $from,
         'from_name' => $fromName,
-        /* No-reply means no-reply: replies go to the same
-           noreply address, never to a real inbox. */
-        'reply_to' => $from,
+        /* No-reply means no-reply: replies go to the noreply
+           address, never to a real inbox. */
+        'reply_to' => $noReply,
     ];
 }
 /* Every mail attempt is recorded — kind (otp/test), to, from,
-   whether the mailer accepted it (sent), refused it (failed) or
-   the send limit stopped it (blocked), which method carried it
-   (smtp / php_mail) and the server's own error detail — so the
+   whether the provider accepted it (sent), refused it (failed)
+   or the send limit stopped it (blocked), which method carried
+   it (resend / smtp / php_mail) and the provider's own error
+   detail — so the
    owner can see in Admin → Email & OTP whether a mail really
    went out successfully instead of guessing. The OTP code
    itself is never stored. Created on the fly like the other
@@ -474,15 +539,22 @@ function recordMailLog(PDO $pdo, string $kind, string $to,
              WHERE created_at < DATE_SUB(NOW(), INTERVAL 90 DAY)');
     } catch (Throwable $e) { /* logging must never block a send */ }
 }
-/* SMTP is used when the owner filled smtp_host / smtp_user /
-   smtp_pass in config.php on the server (the noreply mailbox's
-   own login — the reliable way out on hosts that block PHP
-   mail()). Otherwise plain PHP mail() carries it. Either way
-   the result lands in mail_logs. */
+/* Hosting provider: SMTP is used when the owner filled
+   smtp_host / smtp_user / smtp_pass in config.php on the
+   server (the noreply mailbox's own login — the reliable way
+   out on hosts that block PHP mail()). Otherwise plain PHP
+   mail() carries it. Either way the result lands in
+   mail_logs. */
 function smtpConfigured(array $config): bool {
     return trim((string)($config['smtp_host'] ?? '')) !== '' &&
         trim((string)($config['smtp_user'] ?? '')) !== '' &&
         (string)($config['smtp_pass'] ?? '') !== '';
+}
+/* The method the NEXT mail will use, for Admin → Email & OTP
+   and for "blocked" log rows where nothing was attempted. */
+function mailMethod(array $config): string {
+    if (resendActive($config)) return 'resend';
+    return smtpConfigured($config) ? 'smtp' : 'php_mail';
 }
 function smtpReadReply($fp): array {
     $code = 0;
@@ -672,15 +744,186 @@ function smtpSendMail(array $config, array $identity, string $to,
     return [false, 'SMTP failed on every route — ' .
         implode('; ', $failures)];
 }
-/* Send one automated mail from the no-reply address and record
-   the outcome in mail_logs. "sent" means the hosting mailer /
-   SMTP server accepted it — the panel shows exactly that, with
-   the server's detail when it refused. When SMTP is configured
-   but refuses, PHP mail() is tried as a fallback so one broken
-   setting does not silently stop every OTP; the log detail
-   says both outcomes. Returns
+/* Resend (resend.com) — the temporary third-party sender while
+   hosting outgoing mail is blocked. One HTTPS POST to
+   api.resend.com/emails with the API key as a Bearer token;
+   no SMTP port is involved, so the hosting's refused mail
+   ports cannot stop it (only outgoing HTTPS must be allowed,
+   which shared hosting normally permits). The From address
+   must sit on a domain verified in the Resend account
+   (sheikmart.cu.ma, via the DNS records Resend shows) or
+   Resend refuses the send — that refusal, like every other,
+   lands in the mail log with a plain-language hint. The API
+   key never appears in the detail. Returns [accepted, detail]. */
+function resendSendMail(array $config, array $identity,
+                        string $to, string $subject,
+                        string $body): array {
+    $apiKey = trim((string)($config['resend_api_key'] ?? ''));
+    if ($apiKey === '') {
+        return [false, 'Resend API key is empty in config.php ' .
+            '(resend_api_key) — create a Sending-access key at ' .
+            'resend.com → API Keys and paste it into config.php ' .
+            'on the server'];
+    }
+    $payload = json_encode([
+        'from' => $identity['from_name'] . ' <' . $identity['from'] . '>',
+        'to' => [$to],
+        'reply_to' => $identity['reply_to'],
+        'subject' => $subject,
+        'text' => $body,
+        'headers' => [
+            'Auto-Submitted' => 'auto-generated',
+            'X-Mailer' => 'SheikMart',
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    if ($payload === false) {
+        return [false, 'Resend request could not be built ' .
+            '(mail text encoding error)'];
+    }
+    /* A User-Agent is required: api.resend.com sits behind a
+       filter that answers 403 (error 1010) without one. */
+    $requestHeaders = [
+        'Authorization: Bearer ' . $apiKey,
+        'Content-Type: application/json',
+        'Accept: application/json',
+        'User-Agent: SheikMart/1.0 (+https://' . siteMailHost() . ')',
+    ];
+    $status = 0;
+    $response = false;
+    $transportError = '';
+    if (function_exists('curl_init')) {
+        $ch = curl_init('https://api.resend.com/emails');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_HTTPHEADER => $requestHeaders,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT => 15,
+        ]);
+        $response = curl_exec($ch);
+        if ($response === false) {
+            $transportError = (string)curl_error($ch);
+        } else {
+            $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        }
+    } else {
+        /* No cURL on this hosting: the same request over a
+           stream. ignore_errors so a Resend refusal body is
+           read too, not just successes. */
+        $context = stream_context_create(['http' => [
+            'method' => 'POST',
+            'header' => implode("\r\n", $requestHeaders),
+            'content' => $payload,
+            'timeout' => 15,
+            'ignore_errors' => true,
+        ]]);
+        $response = @file_get_contents(
+            'https://api.resend.com/emails', false, $context);
+        if ($response === false) {
+            $err = error_get_last();
+            $transportError = trim((string)($err['message'] ?? ''));
+        } elseif (!empty($http_response_header[0]) &&
+                  preg_match('/\s(\d{3})\s/',
+                             $http_response_header[0], $m)) {
+            $status = (int)$m[1];
+        }
+    }
+    if ($response === false) {
+        return [false, 'Could not reach Resend ' .
+            '(api.resend.com) over HTTPS' .
+            ($transportError !== '' ? ': ' . $transportError : '') .
+            ' — the hosting may block outgoing HTTPS; the mail ' .
+            'was not sent'];
+    }
+    $data = json_decode((string)$response, true);
+    if (($status === 200 || $status === 201) &&
+        is_array($data) && !empty($data['id'])) {
+        return [true, 'Accepted by Resend (email id ' .
+            mb_substr((string)$data['id'], 0, 60) . ')'];
+    }
+    /* Resend refusals arrive as {name, message} (or wrapped in
+       {error: {...}}); show them verbatim, plus what to fix
+       for the failures this setup can actually hit. The key
+       is stripped defensively — it must never reach the log
+       or the panel. */
+    $name = '';
+    $message = '';
+    if (is_array($data)) {
+        $err = isset($data['error']) && is_array($data['error'])
+            ? $data['error'] : $data;
+        $name = trim((string)($err['name'] ?? ''));
+        $message = trim((string)($err['message'] ?? ''));
+    }
+    if ($message === '') {
+        $message = trim(mb_substr((string)$response, 0, 200));
+    }
+    $detail = 'Resend refused the mail (HTTP ' .
+        ($status > 0 ? $status : '?') .
+        ($name !== '' ? ' ' . $name : '') . '): ' . $message;
+    $lower = strtolower($message);
+    if (strpos($lower, 'not verified') !== false) {
+        $detail .= ' — verify ' . siteMailHost() . ' in Resend ' .
+            '(Domains → add the DNS records Resend shows in ' .
+            'the hosting DNS, wait for "Verified"), then send ' .
+            'again';
+    } elseif (strpos($lower, 'only send testing emails') !== false) {
+        $detail .= ' — the onboarding@resend.dev test sender ' .
+            'only delivers to the Resend account owner\'s own ' .
+            'email; verify ' . siteMailHost() . ' in Resend ' .
+            'and clear resend_from in config.php so customers ' .
+            'can receive OTP mail';
+    } elseif ($status === 401 || $status === 403) {
+        $detail .= ' — check resend_api_key in config.php on ' .
+            'the server (a Sending-access key from resend.com ' .
+            '→ API Keys)';
+    } elseif ($status === 429) {
+        $detail .= ' — Resend rate/quota limit reached; check ' .
+            'the Resend dashboard (free-plan daily/monthly ' .
+            'limits) and try again later';
+    }
+    return [false, str_replace($apiKey, 're_…', $detail)];
+}
+/* Hosting provider send, exactly as before Resend: SMTP routes
+   first when configured, PHP mail() as fallback so one broken
+   setting does not silently stop every OTP; the detail says
+   both outcomes. Returns [sent, detail, method]. */
+function hostingSendMail(array $config, array $identity,
+                         string $to, string $encodedSubject,
+                         string $body, string $headerText): array {
+    if (smtpConfigured($config)) {
+        try {
+            /* PHP mail() adds To/Subject itself; a raw SMTP DATA
+               block must carry them explicitly. */
+            $smtpHeaders = 'To: <' . $to . ">\r\n" .
+                'Subject: ' . $encodedSubject . "\r\n" . $headerText;
+            [$sent, $detail] = smtpSendMail(
+                $config, $identity, $to, $smtpHeaders, $body);
+        } catch (Throwable $e) {
+            $sent = false;
+            $detail = 'SMTP error: ' . $e->getMessage();
+        }
+        if ($sent) return [true, $detail, 'smtp'];
+        $smtpDetail = $detail;
+        $sent = phpMailSend($identity, $to, $encodedSubject,
+                            $body, $headerText, $detail);
+        return [$sent,
+                $smtpDetail . ' | PHP mail fallback: ' . $detail,
+                'php_mail'];
+    }
+    $detail = '';
+    $sent = phpMailSend($identity, $to, $encodedSubject,
+                        $body, $headerText, $detail);
+    return [$sent, $detail, 'php_mail'];
+}
+/* Send one automated mail from the no-reply address through
+   the active provider (config.php 'mail_provider': Resend for
+   now, hosting mail when it works again) and record the
+   outcome in mail_logs. "sent" means the provider accepted
+   it — the panel shows exactly that, with the provider's
+   detail when it refused. Returns
    ['sent' => bool, 'detail' => string, 'from' => string,
-    'method' => string]. */
+    'method' => string, 'provider' => string]. */
 function sendSiteMail(PDO $pdo, array $config, string $kind,
                       string $to, string $subject,
                       string $body): array {
@@ -701,37 +944,54 @@ function sendSiteMail(PDO $pdo, array $config, string $kind,
         'X-Mailer: SheikMart',
     ];
     $headerText = implode("\r\n", $headers);
-    $sent = false;
-    $method = 'php_mail';
-    $detail = '';
-    if (smtpConfigured($config)) {
-        $method = 'smtp';
+    $logFrom = $identity['from'];
+    if (resendActive($config)) {
+        $method = 'resend';
         try {
-            /* PHP mail() adds To/Subject itself; a raw SMTP DATA
-               block must carry them explicitly. */
-            $smtpHeaders = 'To: <' . $to . ">\r\n" .
-                'Subject: ' . $encodedSubject . "\r\n" . $headerText;
-            [$sent, $detail] = smtpSendMail(
-                $config, $identity, $to, $smtpHeaders, $body);
+            [$sent, $detail] = resendSendMail(
+                $config, $identity, $to, $subject, $body);
         } catch (Throwable $e) {
             $sent = false;
-            $detail = 'SMTP error: ' . $e->getMessage();
+            $detail = 'Resend error: ' . $e->getMessage();
         }
         if (!$sent) {
-            $smtpDetail = $detail;
-            $method = 'php_mail';
-            $sent = phpMailSend($identity, $to, $encodedSubject,
-                                $body, $headerText, $detail);
-            $detail = $smtpDetail . ' | PHP mail fallback: ' . $detail;
+            /* Quick PHP mail() fallback only — deliberately NOT
+               the SMTP route walk: hosting mail is the broken
+               path Resend replaces for now, and five refused/
+               firewalled SMTP doors would stall sign-up for
+               nothing. PHP mail() answers at once; if the
+               hosting quietly fixed it, the OTP still goes
+               out, and the log shows both outcomes. It sends
+               from the no-reply address itself, never from a
+               Resend test-sender override. */
+            $resendDetail = $detail;
+            $fallbackIdentity = $identity;
+            $fallbackIdentity['from'] = $identity['reply_to'];
+            $fallbackHeaders = str_replace(
+                'From: ' . $identity['from_name'] .
+                    ' <' . $identity['from'] . '>',
+                'From: ' . $identity['from_name'] .
+                    ' <' . $identity['reply_to'] . '>',
+                $headerText);
+            $sent = phpMailSend($fallbackIdentity, $to,
+                                $encodedSubject, $body,
+                                $fallbackHeaders, $detail);
+            $detail = $resendDetail . ' | PHP mail fallback: ' . $detail;
+            if ($sent) {
+                $method = 'php_mail';
+                $logFrom = $identity['reply_to'];
+            }
         }
     } else {
-        $sent = phpMailSend($identity, $to, $encodedSubject,
-                            $body, $headerText, $detail);
+        [$sent, $detail, $method] = hostingSendMail(
+            $config, $identity, $to, $encodedSubject, $body,
+            $headerText);
     }
-    recordMailLog($pdo, $kind, $to, $identity['from'], $subject,
+    recordMailLog($pdo, $kind, $to, $logFrom, $subject,
                   $sent ? 'sent' : 'failed', $method, $detail);
     return ['sent' => $sent, 'detail' => $detail,
-            'from' => $identity['from'], 'method' => $method];
+            'from' => $logFrom, 'method' => $method,
+            'provider' => mailProvider($config)];
 }
 /* Plain PHP mail() with the no-reply envelope sender (-f helps
    SPF/DMARC on shared hosting; a few hosts refuse it, so fall
@@ -770,10 +1030,12 @@ function phpMailSend(array $identity, string $to, string $subject,
         return false;
     }
 }
-/* Email the OTP from the no-reply address. Returns whether the
-   mailer accepted it — the account stays pending either way,
-   and the customer can ask for a resend. Every attempt is in
-   Admin → Email & OTP (mail_logs). */
+/* Email the OTP from the no-reply address through the active
+   provider (Resend for now, hosting mail later — see
+   mailProvider). Returns whether the provider accepted it —
+   the account stays pending either way, and the customer can
+   ask for a resend. Every attempt is in Admin → Email & OTP
+   (mail_logs). */
 function sendOtpMail(PDO $pdo, array $config, string $to,
                      string $name, string $otp): bool {
     /* The name is customer-supplied: one line, bounded length,
@@ -867,7 +1129,7 @@ function issueCustomerOtp(PDO $pdo, array $config,
         recordMailLog($pdo, 'otp', $customer['email'],
             $identity['from'],
             'SheikMart — আপনার OTP কোড / Your OTP code',
-            'blocked', smtpConfigured($config) ? 'smtp' : 'php_mail',
+            'blocked', mailMethod($config),
             'Hourly OTP send limit reached for this email/IP — ' .
             'nothing was sent; the previous OTP stays valid');
         return false;
@@ -2390,7 +2652,10 @@ if ($action === 'admin_login_logs') {
 }
 /* Admin → Email & OTP: did the mail really go out? The log of
    every OTP/test attempt from the no-reply address, plus the
-   current sending setup (from address, PHP mail vs SMTP). */
+   current sending setup (from address, chosen provider —
+   Resend for now / hosting later — and the method the next
+   mail will use). The Resend API key itself is never sent to
+   the panel, only whether one is filled in. */
 if ($action === 'mail_logs') {
     requireAdmin($pdo, ['super', 'admin']);
     ensureMailLogTable($pdo);
@@ -2412,15 +2677,18 @@ if ($action === 'mail_logs') {
              'summary_7d' => $summary,
              'from_email' => $identity['from'],
              'reply_to' => $identity['reply_to'],
-             'method' => smtpConfigured($config) ? 'smtp' : 'php_mail',
+             'provider' => mailProvider($config),
+             'method' => mailMethod($config),
+             'resend_configured' => resendConfigured($config),
              'smtp_configured' => smtpConfigured($config),
              'php_mail_available' => function_exists('mail')]);
 }
 /* Send a test mail from the no-reply address to an address the
-   owner chooses (their own Gmail, say) and answer at once
-   whether the mailer accepted it — the fastest way to prove
-   the OTP mail path works, without creating a customer
-   account. The attempt is logged like every other mail. */
+   owner chooses (their own Gmail, say) through the active
+   provider and answer at once whether it was accepted — the
+   fastest way to prove the OTP mail path works, without
+   creating a customer account. The attempt is logged like
+   every other mail. */
 if ($action === 'mail_test' && $method === 'POST') {
     requireAdmin($pdo, ['super', 'admin']);
     requireCsrf();
@@ -2455,6 +2723,7 @@ if ($action === 'mail_test' && $method === 'POST') {
     respond(['ok' => true, 'mail_sent' => $result['sent'],
              'detail' => $result['detail'],
              'from_email' => $result['from'],
+             'provider' => $result['provider'],
              'method' => $result['method'], 'to_email' => $to]);
 }
 if ($action === 'admin_user_save' && $method === 'POST') {

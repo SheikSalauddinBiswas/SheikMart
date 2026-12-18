@@ -126,13 +126,55 @@ reply করতে পারবে না।
 **Mail সত্যিই send হয়েছে কিনা কীভাবে বুঝবেন:** Admin panel-এ
 **Email & OTP** নামে আলাদা section আছে। প্রতিটি OTP/test mail-এর
 চেষ্টা সেখানে **সফলভাবে পাঠানো হয়েছে / ব্যর্থ / blocked** হিসেবে
-record থাকে, server-এর নিজের কারণসহ (কাকে, কখন, কোন ঠিকানা
-থেকে, SMTP নাকি PHP mail)। Pending customer-এর ক্ষেত্রে
-Admin → Users-এও তার নামের নিচে শেষ OTP mail-এর অবস্থা দেখা
-যাবে। ওই section থেকে নিজের email-এ **test mail** পাঠিয়েও
-সঙ্গে সঙ্গে দেখা যায় server accept করেছে কিনা।
+record থাকে, provider-এর নিজের কারণসহ (কাকে, কখন, কোন ঠিকানা
+থেকে, Resend নাকি SMTP নাকি PHP mail)। Pending customer-এর
+ক্ষেত্রে Admin → Users-এও তার নামের নিচে শেষ OTP mail-এর অবস্থা
+দেখা যাবে। ওই section থেকে নিজের email-এ **test mail** পাঠিয়েও
+সঙ্গে সঙ্গে দেখা যায় accept হয়েছে কিনা।
 
-**Mail না এলে setup (একবারের কাজ):**
+**আপাতত Resend দিয়ে OTP mail (hosting mail বন্ধ থাকায়):**
+Hosting-এর outgoing mail বন্ধ (সব SMTP port-এ Connection refused,
+PHP `mail()`-ও false) বলে আপাতত OTP/test mail third-party
+**Resend** (resend.com) দিয়ে যাবে — HTTPS API দিয়ে, তাই hosting-এর
+বন্ধ mail port এতে বাধা দেবে না। কোন provider mail পাঠাবে সেটা
+server-এর `config.php`-তে একটাই switch: `'mail_provider' =>
+'resend'` (আপাতত) অথবা `'hosting'` (নিজের mail)। একবারের setup:
+
+1. resend.com-এ account খুলুন → **Domains → Add domain**-এ
+   `sheikmart.cu.ma` দিন। Resend যে DNS record-গুলো দেখাবে
+   (DKIM TXT `resend._domainkey`, আর `send` MX + SPF TXT) সেগুলো
+   hosting-এর DNS-এ (DirectAdmin → DNS Management) হুবহু বসান।
+   ⚠️ আগের hosting mail record (MX/SPF/DKIM) **মুছবেন না** —
+   Resend-এর record আলাদা নামে বসে, দুটো setup একসাথে থাকবে,
+   তাই পরে hosting mail-এ ফেরা পরিষ্কার থাকবে। Resend-এ domain
+   **Verified** না হওয়া পর্যন্ত `noreply@sheikmart.cu.ma` থেকে
+   mail পাঠাতে Resend refuse করবে (log-এ কারণটা দেখা যাবে)।
+2. resend.com → **API Keys → Create API key** — permission
+   **Sending access** দিয়ে key তৈরি করুন (key শুধু একবারই দেখায়,
+   সঙ্গে সঙ্গে copy করুন)। Server-এর `config.php`-তে বসান:
+   `'mail_provider' => 'resend'`, `'resend_api_key' => 're_...'`
+   আর `'resend_from' => ''` (খালি মানেই
+   `noreply@sheikmart.cu.ma` থেকে যাবে)। ⚠️ API key শুধু server-এর
+   file-এই থাকবে, GitHub-এ নয়। Key বসানোর আগে code upload হলেও
+   কিছু বদলাবে না — key খালি থাকলে mail আগের hosting পথেই যাবে,
+   আর Admin → Email & OTP-তে "key বসানো হয়নি" লেখা দেখা যাবে।
+3. Admin → **Email & OTP** থেকে নিজের Gmail-এ test mail পাঠান —
+   "সফলভাবে পাঠানো হয়েছে" আর log-এ **Resend** দেখালে OTP mail-ও
+   একই পথে customer-দের কাছে যাবে। (Domain verify হওয়ার আগে
+   তাড়াতাড়ি পরীক্ষার জন্য `resend_from`-এ
+   `onboarding@resend.dev` বসানো যায়, কিন্তু সেটা **শুধু Resend
+   account-এর মালিকের নিজের email-এই** পাঠায় — customer-রা OTP
+   পাবে না। Domain Verified হলেই `resend_from` আবার খালি করে
+   দিন। Resend free plan-এর daily/monthly limit আছে — dashboard-এ
+   খেয়াল রাখুন; limit শেষ হলে log-এ 429 কারণসহ failed দেখাবে।)
+
+**Hosting mail-এ ফিরে যাওয়া:** GoogieHost outgoing mail চালু করে
+দিলে server-এর `config.php`-তে শুধু `'mail_provider' =>
+'hosting'` করে দিন — OTP mail আবার নিজের SMTP/PHP mail পথে যাবে,
+Resend key file-এ থেকে গেলেও সেটা আর ব্যবহার হবে না। তারপর
+Admin → Email & OTP থেকে test mail পাঠিয়ে যাচাই করুন।
+
+**Hosting mail setup / mail না এলে check (একবারের কাজ):**
 
 1. Hosting panel-এ (DirectAdmin → **E-mail Accounts**)
    `noreply@sheikmart.cu.ma` mailbox-টা তৈরি করুন, শক্ত
