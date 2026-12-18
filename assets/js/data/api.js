@@ -280,7 +280,14 @@ function smMapCustomer(row) {
   return {
     name: row.name, phone: row.phone, email: row.email || "",
     status,
-    createdAt: String(row.created_at || "").replace(" ", "T")
+    createdAt: String(row.created_at || "").replace(" ", "T"),
+    /* Last OTP mail outcome (Admin → Users, pending accounts):
+       "sent" / "failed" / "blocked" + when, from mail_logs. */
+    otpSentAt: row.otp_sent_at
+      ? String(row.otp_sent_at).replace(" ", "T") : null,
+    lastMailStatus: row.last_mail_status || null,
+    lastMailAt: row.last_mail_at
+      ? String(row.last_mail_at).replace(" ", "T") : null
   };
 }
 
@@ -1197,6 +1204,38 @@ async function smImportLocalBackup() {
   }
   smClearLocalBackupKeys();
   return { accounts, orders, catalog, adminUsers };
+}
+
+/* ---------------- email & OTP mail log (admin) ----------------
+   Every OTP/test mail from the no-reply address
+   (noreply@sheikmart.cu.ma) is recorded server-side as
+   sent / failed / blocked with the mailer's own detail, so
+   Admin → Email & OTP can show whether a mail really went out
+   successfully. The test mail proves the path on demand. */
+async function smMailLogs() {
+  const data = await smFetch("mail_logs", { timeout: 15000 });
+  const stamp = v => v ? String(v).replace(" ", "T") : null;
+  return {
+    logs: (data.mail_logs || []).map(row => ({
+      id: Number(row.id), kind: row.kind, to: row.to_email,
+      from: row.from_email, subject: row.subject || "",
+      status: row.status, method: row.method || "php_mail",
+      detail: row.detail || "", createdAt: stamp(row.created_at)
+    })),
+    summary7d: data.summary_7d || { sent: 0, failed: 0, blocked: 0 },
+    fromEmail: data.from_email || "",
+    replyTo: data.reply_to || "",
+    method: data.method || "php_mail",
+    smtpConfigured: !!data.smtp_configured,
+    phpMailAvailable: data.php_mail_available !== false
+  };
+}
+async function smMailTest(email) {
+  const data = await smFetch("mail_test",
+    { body: { email }, timeout: 30000 });
+  return { sent: !!data.mail_sent, detail: data.detail || "",
+           from: data.from_email || "", method: data.method || "",
+           to: data.to_email || email };
 }
 
 /* ---------------- trash (database, 24 hours) ---------------- */

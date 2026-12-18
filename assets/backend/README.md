@@ -19,13 +19,15 @@
 2. **SQL import করুন**
    Panel থেকে **phpMyAdmin** খুলুন → বামে নতুন database-টা select করুন →
    উপরে **Import** tab → `sheikmart_database.sql` file-টা choose করে **Go**।
-   14টা table তৈরি হবে: `admin_users`, `categories`, `products`,
+   16টা table তৈরি হবে: `admin_users`, `categories`, `products`,
    `product_images`, `product_specs`, `product_finishes`,
    `product_variants`, `customers`, `orders`, `order_items`,
-   `site_settings`, `serials`, `trash_items`, `admin_login_logs`
-   — sample category ও 6টা product-সহ। (`trash_items` আর
-   `admin_login_logs` api.php নিজেও তৈরি করে নেয়, তাই আগের
-   import করা database-এ আবার import লাগবে না।)
+   `site_settings`, `serials`, `trash_items`, `admin_login_logs`,
+   `mail_logs`, `customer_otp_sends`
+   — sample category ও 6টা product-সহ। (`trash_items`,
+   `admin_login_logs`, `mail_logs` আর `customer_otp_sends`
+   api.php নিজেও তৈরি করে নেয়, তাই আগের import করা
+   database-এ আবার import লাগবে না।)
 
 3. **config.php-তে তথ্য বসান**
    Server-এ `public_html/assets/backend/config.php` খুলে
@@ -93,6 +95,8 @@ POST api.php?action=serials_save | change_password
 GET  api.php?action=trash_list          (১ দিনের trash)
 POST api.php?action=trash_restore | trash_purge | trash_empty
 GET  api.php?action=admin_login_logs    (কে কখন login করেছে, কতক্ষণ ছিল — super/admin)
+GET  api.php?action=mail_logs           (OTP/test mail log: sent/failed/blocked — super/admin)
+POST api.php?action=mail_test           {email} no-reply থেকে test mail, সঙ্গে সঙ্গে ফলাফল
 POST api.php?action=admin_heartbeat     (panel activity ping; ১৫ মিনিট inactive হলে auto logout)
 ```
 
@@ -114,14 +118,40 @@ Sign-up করলেই account **pending** অবস্থায় তৈর�
 login করতে গেলেও OTP চাইবে। OTP ঠিকমতো দিলেই account **active**
 হয়ে login হয়ে যায়। Admin → Users-এ pending/active দেখা যায়।
 
-OTP mail কোন address থেকে যাবে: Admin → Site Edit-এ বসানো contact
-email যদি site-এর নিজের domain-এর হয় (যেমন
-`support@sheikmart.cu.ma`) তাহলে সেটা থেকেই যাবে; না হলে
-`noreply@sheikmart.cu.ma` থেকে। জোর করে নির্দিষ্ট mailbox থেকে
-পাঠাতে চাইলে server-এর `config.php`-তে `mail_from` বসানো যায় —
-mailbox-টা hosting-এ সত্যিই থাকলে আর domain-এর SPF/DKIM ঠিক
-থাকলে mail spam-এ যাওয়ার সম্ভাবনা কমে। আগের (email ছাড়া)
-account আর guest order আগের মতোই চলবে।
+OTP mail সবসময় **no-reply** ঠিকানা `noreply@sheikmart.cu.ma`
+থেকে যাবে — Reply-To-ও একই no-reply ঠিকানা, আর mail-এর
+ভেতরে লেখা থাকবে "reply করবেন না", তাই customer OTP mail-এর
+reply করতে পারবে না।
+
+**Mail সত্যিই send হয়েছে কিনা কীভাবে বুঝবেন:** Admin panel-এ
+**Email & OTP** নামে আলাদা section আছে। প্রতিটি OTP/test mail-এর
+চেষ্টা সেখানে **সফলভাবে পাঠানো হয়েছে / ব্যর্থ / blocked** হিসেবে
+record থাকে, server-এর নিজের কারণসহ (কাকে, কখন, কোন ঠিকানা
+থেকে, SMTP নাকি PHP mail)। Pending customer-এর ক্ষেত্রে
+Admin → Users-এও তার নামের নিচে শেষ OTP mail-এর অবস্থা দেখা
+যাবে। ওই section থেকে নিজের email-এ **test mail** পাঠিয়েও
+সঙ্গে সঙ্গে দেখা যায় server accept করেছে কিনা।
+
+**Mail না এলে setup (একবারের কাজ):**
+
+1. Hosting panel-এ (DirectAdmin → **E-mail Accounts**)
+   `noreply@sheikmart.cu.ma` mailbox-টা তৈরি করুন, শক্ত
+   password দিয়ে। যে ঠিকানা নেই সেখান থেকে PHP mail প্রায়ই
+   পাঠাতে refuse করে, আর Gmail unauthenticated mail ফেলে দেয়।
+2. Server-এর `config.php`-তে ওই mailbox-এর SMTP login বসান:
+   `smtp_host` = `mail.sheikmart.cu.ma`, `smtp_port` = 587,
+   `smtp_secure` = `tls`, `smtp_user` =
+   `noreply@sheikmart.cu.ma`, `smtp_pass` = mailbox-এর
+   password। (Password শুধু server-এর file-এই থাকবে, GitHub-এ
+   নয়।) SMTP বসানো না থাকলে PHP `mail()` দিয়ে যাবে — অনেক
+   hosting সেটা block করে।
+3. DirectAdmin-এ domain-এর **SPF** আর **DKIM** চালু করুন —
+   না হলে Gmail mail spam-এ ফেলতে পারে।
+4. Admin → **Email & OTP** থেকে নিজের Gmail-এ test mail
+   পাঠিয়ে দেখুন "সফলভাবে পাঠানো হয়েছে" আসে কিনা, আর mail-টা
+   inbox/spam-এ পৌঁছায় কিনা।
+
+আগের (email ছাড়া) account আর guest order আগের মতোই চলবে।
 
 ## এখন panel কীভাবে চলছে
 

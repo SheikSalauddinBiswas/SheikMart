@@ -9,7 +9,11 @@
    Products (add / edit opens its own page, with photo upload that
    is compressed before saving), Categories, Sale & Offers,
    Site Edit (every storefront text EN + বাংলা, logo, serials),
-   Users, Admin Users (several admin logins with roles), Trash and
+   Users, Email & OTP (every OTP/test mail from the no-reply
+   address noreply@sheikmart.cu.ma recorded as sent / failed /
+   blocked, plus a test-mail button — so the owner can see
+   whether a mail really went out successfully),
+   Admin Users (several admin logins with roles), Trash and
    Settings (payment numbers, database / PHP backend, demo data).
    An admin idle for 15 minutes is logged out automatically.
    When the PHP/MySQL backend answers (live hosting) every edit,
@@ -36,7 +40,7 @@ const ADM_STR = {
     showPass: "Show password", hidePass: "Hide password",
     nav: { dashboard: "Dashboard", orders: "Orders & Sales", reports: "Reports", products: "Products",
            categories: "Categories", sale: "Sale & Offers", site: "Site Edit",
-           users: "Users", adminUsers: "Admin Users", trash: "Trash", settings: "Settings",
+           users: "Users", mail: "Email & OTP", adminUsers: "Admin Users", trash: "Trash", settings: "Settings",
            productEdit: "Product", categoryEdit: "Category" },
     sub: { dashboard: "The whole shop at a glance — sales, payments waiting, stock.",
            orders: "Every order, its TrxID and payment — verify, confirm, deliver.",
@@ -46,6 +50,7 @@ const ADM_STR = {
            sale: "The sale bar above the navbar and the sale page, controlled from here.",
            site: "Edit the whole site A to Z — every text in English and বাংলা, logo, contact, serials.",
            users: "Everyone who created an account or ordered — email, mobile, and whether the account is pending (OTP not entered) or active.",
+           mail: "Did the OTP mail really go out? Every mail from the no-reply address, sent / failed, plus a test mail.",
            adminUsers: "Who can log in to this panel — add admin users with their own name and password.",
            trash: "Deleted items wait here for at most 1 day — restore them, or they are permanently deleted (photos too).",
            settings: "Payment numbers, your login and the MySQL database.",
@@ -98,6 +103,8 @@ const ADM_STR = {
     searchUsers: "Search name, email or mobile number…",
     noUsers: "No users yet", noUsersP: "Accounts customers create (name + mobile + email, OTP-verified) will appear here.",
     pendingWord: "Pending — OTP not entered", activeWord: "Active",
+    otpMailSent: "OTP mail sent successfully", otpMailFailed: "OTP mail FAILED — not sent",
+    otpMailBlocked: "OTP mail blocked (send limit)", otpMailNone: "OTP mail: no send recorded yet",
     guestWord: "Guest order", emailWord: "Email",
     joined: "Joined", spent: "Total ordered", dueWord: "Due", deleteUser: "Delete user",
     userDeleted: "Moved to Trash — permanently deleted after 1 day", theirOrders: "Their orders",
@@ -261,6 +268,37 @@ const ADM_STR = {
         totalRow: "TOTAL"
       }
     },
+    mail: {
+      statusH: "Mail sending status",
+      statusSub: "OTP and test mail go out from the no-reply address — customers cannot reply to them. Every attempt is recorded in the log below, so you can see whether a mail was really sent successfully.",
+      fromWord: "From (no-reply)", replyWord: "Reply-To (no-reply)",
+      methodWord: "Sending method", methodSmtp: "SMTP (mailbox login)", methodPhp: "PHP mail()",
+      smtpOn: "SMTP is configured in config.php — the reliable path.",
+      smtpOff: "SMTP is not configured yet — mail goes through PHP mail(), which many hosts block and Gmail often drops. Create the noreply mailbox in the hosting panel, then fill smtp_host / smtp_user / smtp_pass in config.php on the server.",
+      phpMailOff: "PHP mail() is disabled on this hosting — SMTP in config.php is required, otherwise no OTP mail can go out.",
+      sent7: "sent (last 7 days)", failed7: "failed (last 7 days)", blocked7: "blocked (last 7 days)",
+      testH: "Send a test mail",
+      testSub: "Send a test mail from the no-reply address to your own email and see at once whether the server accepted it. Then check that inbox — and the spam folder.",
+      testTo: "Your email address", testBtn: "Send test mail", testing: "Sending…",
+      testOk: to => "Test mail was accepted by the server and sent to " + to + ". Check the inbox — and the spam folder. If it arrives, OTP mail travels the same path.",
+      testFail: "The server refused the test mail — the reason is below and in the log. OTP mail will fail the same way until this is fixed.",
+      invalidEmail: "Please give a valid email address.",
+      logH: "Mail log",
+      logSub: "Newest first — every OTP and test mail attempt. “Sent successfully” means the hosting mailer / SMTP server accepted it; if it is still not in the inbox, check spam and the setup list below.",
+      refresh: "Refresh", loading: "Loading…", loadFailed: "Could not load the mail log: ",
+      noLog: "No mail sent yet", noLogP: "When a customer signs up (OTP mail) or you send a test mail, it will appear here with its sent / failed status.",
+      sentWord: "Sent successfully", failedWord: "Failed — not sent", blockedWord: "Blocked — not sent",
+      kindOtp: "OTP mail", kindTest: "Test mail", toWord: "To", fromShort: "From",
+      helpH: "Mail not arriving? Check these",
+      helpItems: [
+        "The mailbox noreply@sheikmart.cu.ma really exists in the hosting panel (DirectAdmin → E-mail Accounts) — PHP mail often refuses to send from an address that does not exist.",
+        "The SMTP login for that mailbox is filled in config.php on the server: smtp_host mail.sheikmart.cu.ma, port 587, smtp_user noreply@sheikmart.cu.ma, and that mailbox's password.",
+        "SPF and DKIM for the domain are switched on in DirectAdmin — without them Gmail often puts the mail in spam or drops it.",
+        "The customer checked spam / promotions, and the email address they typed is correct.",
+        "Read the log above: “Failed” shows the server's own reason. “Sent successfully” but not in the inbox usually means spam filtering on the receiving side."
+      ],
+      demoNoteMail: "Demo preview — no database or mail server here, so no real mail is sent and there is no log. On sheikmart.cu.ma this section shows every OTP / test mail as sent or failed, and the test-mail button works for real."
+    },
     demoNote: "Demo panel: everything is saved in this browser only, so the storefront on this device reflects your edits. With the PHP backend, the same panel will control the live site for every visitor."
   },
   bn: {
@@ -281,7 +319,7 @@ const ADM_STR = {
     showPass: "পাসওয়ার্ড দেখুন", hidePass: "পাসওয়ার্ড লুকান",
     nav: { dashboard: "ড্যাশবোর্ড", orders: "অর্ডার ও সেলস", reports: "রিপোর্ট", products: "প্রোডাক্ট",
            categories: "ক্যাটাগরি", sale: "সেল ও অফার", site: "সাইট এডিট",
-           users: "ইউজার", adminUsers: "অ্যাডমিন ইউজার", trash: "ট্র্যাশ", settings: "সেটিংস",
+           users: "ইউজার", mail: "ইমেইল ও OTP", adminUsers: "অ্যাডমিন ইউজার", trash: "ট্র্যাশ", settings: "সেটিংস",
            productEdit: "প্রোডাক্ট", categoryEdit: "ক্যাটাগরি" },
     sub: { dashboard: "পুরো দোকান এক নজরে — সেলস, যাচাই বাকি পেমেন্ট, স্টক।",
            orders: "প্রতিটি অর্ডার, তার TrxID ও পেমেন্ট — যাচাই, নিশ্চিত, ডেলিভারি।",
@@ -291,6 +329,7 @@ const ADM_STR = {
            sale: "Navbar-এর উপরের সেল বার আর সেল পেজ — এখান থেকে নিয়ন্ত্রণ করুন।",
            site: "পুরো সাইট A থেকে Z এডিট করুন — English ও বাংলার সব লেখা, লোগো, যোগাযোগ, সিরিয়াল।",
            users: "অ্যাকাউন্ট খোলা বা অর্ডার করা সবাই — ইমেইল, মোবাইল, আর অ্যাকাউন্ট pending (OTP দেওয়া হয়নি) নাকি active।",
+           mail: "OTP মেইল সত্যিই গেছে কিনা এখানে দেখুন — no-reply ঠিকানা থেকে প্রতিটি মেইল sent / failed, আর test mail পাঠানোর ব্যবস্থা।",
            adminUsers: "কারা এই প্যানেলে লগইন করতে পারবেন — নিজের নাম ও পাসওয়ার্ড দিয়ে অ্যাডমিন ইউজার যোগ করুন।",
            trash: "মুছে ফেলা জিনিস সর্বোচ্চ ১ দিন এখানে থাকে — ফিরিয়ে আনুন, নাহলে ছবিসহ permanently মুছে যাবে।",
            settings: "পেমেন্ট নম্বর, আপনার লগইন আর MySQL ডেটাবেস।",
@@ -343,6 +382,8 @@ const ADM_STR = {
     searchUsers: "নাম, ইমেইল বা মোবাইল নম্বর খুঁজুন…",
     noUsers: "এখনো কোনো ইউজার নেই", noUsersP: "কাস্টমারদের অ্যাকাউন্ট (নাম + মোবাইল + ইমেইল, OTP যাচাইকৃত) এখানে দেখা যাবে।",
     pendingWord: "পেন্ডিং — OTP দেওয়া হয়নি", activeWord: "Active",
+    otpMailSent: "OTP মেইল সফলভাবে পাঠানো হয়েছে", otpMailFailed: "OTP মেইল ব্যর্থ — পাঠানো যায়নি",
+    otpMailBlocked: "OTP মেইল blocked (send limit)", otpMailNone: "OTP মেইল: এখনো কোনো send record নেই",
     guestWord: "গেস্ট অর্ডার", emailWord: "ইমেইল",
     joined: "যোগ দিয়েছেন", spent: "মোট অর্ডার", dueWord: "বকেয়া", deleteUser: "ইউজার মুছুন",
     userDeleted: "ট্র্যাশে গেছে — ১ দিন পর permanently মুছে যাবে", theirOrders: "তার অর্ডার",
@@ -506,6 +547,37 @@ const ADM_STR = {
         totalRow: "মোট"
       }
     },
+    mail: {
+      statusH: "মেইল পাঠানোর অবস্থা",
+      statusSub: "OTP আর test mail no-reply ঠিকানা থেকে যায় — customer reply করতে পারবে না। প্রতিটি চেষ্টা নিচের log-এ record থাকে, তাই মেইল সত্যিই successfully send হয়েছে কিনা এখানেই দেখতে পারবেন।",
+      fromWord: "From (no-reply)", replyWord: "Reply-To (no-reply)",
+      methodWord: "পাঠানোর পদ্ধতি", methodSmtp: "SMTP (mailbox login)", methodPhp: "PHP mail()",
+      smtpOn: "config.php-তে SMTP configure করা আছে — এটাই নির্ভরযোগ্য পথ।",
+      smtpOff: "SMTP এখনো configure করা হয়নি — মেইল PHP mail() দিয়ে যাচ্ছে, যেটা অনেক hosting block করে আর Gmail প্রায়ই ফেলে দেয়। Hosting panel-এ noreply mailbox তৈরি করে server-এর config.php-তে smtp_host / smtp_user / smtp_pass বসান।",
+      phpMailOff: "এই hosting-এ PHP mail() বন্ধ — config.php-তে SMTP বসাতেই হবে, নাহলে কোনো OTP মেইলই যাবে না।",
+      sent7: "send হয়েছে (শেষ ৭ দিন)", failed7: "failed (শেষ ৭ দিন)", blocked7: "blocked (শেষ ৭ দিন)",
+      testH: "Test mail পাঠান",
+      testSub: "No-reply ঠিকানা থেকে নিজের email-এ একটা test mail পাঠিয়ে সঙ্গে সঙ্গে দেখুন server accept করেছে কিনা। তারপর সেই inbox — আর spam folder — check করুন।",
+      testTo: "আপনার email ঠিকানা", testBtn: "Test mail পাঠান", testing: "পাঠানো হচ্ছে…",
+      testOk: to => "Test mail server accept করেছে এবং " + to + " ঠিকানায় পাঠানো হয়েছে। Inbox দেখুন — spam folder-ও দেখুন। মেইলটি পৌঁছালে OTP mail-ও একই পথে যাবে।",
+      testFail: "Server test mail-টি refuse করেছে — কারণটা নিচে আর log-এ আছে। এটা ঠিক না করা পর্যন্ত OTP mail-ও একইভাবে fail করবে।",
+      invalidEmail: "সঠিক email ঠিকানা দিন।",
+      logH: "Mail log",
+      logSub: "নতুন থেকে পুরনো — প্রতিটি OTP আর test mail-এর চেষ্টা। “সফলভাবে পাঠানো হয়েছে” মানে hosting mailer / SMTP server accept করেছে; তবু inbox-এ না এলে spam আর নিচের setup list-টা check করুন।",
+      refresh: "Refresh করুন", loading: "লোড হচ্ছে…", loadFailed: "Mail log লোড করা যায়নি: ",
+      noLog: "এখনো কোনো মেইল পাঠানো হয়নি", noLogP: "Customer sign up করলে (OTP mail) অথবা আপনি test mail পাঠালে, সেটা sent / failed status-সহ এখানে দেখা যাবে।",
+      sentWord: "সফলভাবে পাঠানো হয়েছে", failedWord: "ব্যর্থ — পাঠানো যায়নি", blockedWord: "Blocked — পাঠানো হয়নি",
+      kindOtp: "OTP মেইল", kindTest: "Test mail", toWord: "To", fromShort: "From",
+      helpH: "মেইল আসছে না? এগুলো check করুন",
+      helpItems: [
+        "Hosting panel-এ (DirectAdmin → E-mail Accounts) noreply@sheikmart.cu.ma mailbox-টা সত্যিই তৈরি আছে কিনা — যে ঠিকানা নেই, সেখান থেকে PHP mail প্রায়ই পাঠাতে refuse করে।",
+        "Server-এর config.php-তে ওই mailbox-এর SMTP login বসানো আছে কিনা: smtp_host mail.sheikmart.cu.ma, port 587, smtp_user noreply@sheikmart.cu.ma, আর mailbox-এর password।",
+        "DirectAdmin-এ domain-এর SPF আর DKIM চালু আছে কিনা — এগুলো না থাকলে Gmail মেইল spam-এ ফেলে দেয় বা একদমই নেয় না।",
+        "Customer spam / promotions folder check করেছে কিনা, আর তার দেওয়া email ঠিকানাটা ঠিক আছে কিনা।",
+        "উপরের log পড়ুন: “ব্যর্থ” হলে server-এর নিজের কারণটাই লেখা থাকে। “সফলভাবে পাঠানো হয়েছে” কিন্তু inbox-এ নেই মানে সাধারণত receiving side-এর spam filtering।"
+      ],
+      demoNoteMail: "ডেমো preview — এখানে কোনো database বা mail server নেই, তাই আসল মেইল যায় না, log-ও নেই। sheikmart.cu.ma-তে এই section-এ প্রতিটি OTP / test mail sent নাকি failed দেখা যাবে, আর test-mail বাটন সত্যিই কাজ করবে।"
+    },
     demoNote: "ডেমো প্যানেল: সবকিছু শুধু এই ব্রাউজারেই সংরক্ষিত থাকে, তাই এই ডিভাইসের স্টোরফ্রন্টে আপনার এডিট দেখা যাবে। PHP ব্যাকএন্ড এলে একই প্যানেল সব ভিজিটরের জন্য লাইভ সাইট নিয়ন্ত্রণ করবে।"
   }
 };
@@ -535,7 +607,8 @@ const ADM_ICONS = {
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/>',
-  restore: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'
+  restore: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>'
 };
 function AdmIcon({ name, size }) {
   /* adm-ic-<name> lets admin.css give every icon its own click
@@ -1632,6 +1705,14 @@ function AdmUsers({ A }) {
                     ${accStatus === "pending" ? a.pendingWord
                       : accStatus === "guest" ? a.guestWord : a.activeWord}</span>
                 </span>
+                ${accStatus === "pending" && (u.lastMailStatus || u.otpSentAt) && html`
+                <span style=${{ marginTop: "5px",
+                    color: u.lastMailStatus === "failed" ? "#ff8a8a" : undefined }}>
+                  ${u.lastMailStatus === "sent" ? a.otpMailSent
+                    : u.lastMailStatus === "failed" ? a.otpMailFailed
+                    : u.lastMailStatus === "blocked" ? a.otpMailBlocked
+                    : a.otpMailNone}${u.lastMailAt
+                      ? " · " + admDate(u.lastMailAt, lang) : ""}</span>`}
               </div>
               <div className="adm-row-actions">
                 <a className="adm-btn small" href=${"tel:" + u.phone} style=${{ textDecoration: "none" }}>
@@ -1659,6 +1740,155 @@ function AdmUsers({ A }) {
           </article>`;
         })}
       </div>`}
+  </div>`;
+}
+
+/* ---------------- email & OTP mail log ----------------
+   Admin → Email & OTP: every automated mail (customer OTP,
+   admin test mail) goes out from the no-reply address
+   noreply@sheikmart.cu.ma — Reply-To is the same no-reply
+   address, so nobody can reply to it — and every attempt is
+   recorded server-side (mail_logs) as sent / failed / blocked
+   with the mailer's own detail. This section shows that log,
+   the current sending setup (PHP mail vs SMTP), and a test-mail
+   button, so the owner can see whether a mail really went out
+   successfully instead of guessing. Super/admin only, like
+   Users. Demo preview has no mail server and says so. */
+function AdmMail({ A }) {
+  const { a, lang, toast } = A;
+  const m = a.mail;
+  const live = smIsLive();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(live);
+  const [to, setTo] = useState("");
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState(null);
+  const load = async () => {
+    if (!live) return;
+    setLoading(true);
+    try {
+      setData(await smMailLogs());
+      setError("");
+    } catch (e) {
+      setError(m.loadFailed + e.message);
+    }
+    setLoading(false);
+  };
+  useEffect(() => { load(); }, []);
+  const sendTest = async e => {
+    e.preventDefault();
+    const email = to.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setResult({ sent: false, text: m.invalidEmail, detail: "" });
+      return;
+    }
+    setSending(true);
+    setResult(null);
+    try {
+      const r = await smMailTest(email);
+      setResult({ sent: r.sent,
+                  text: r.sent ? m.testOk(r.to) : m.testFail,
+                  detail: r.detail });
+      if (r.sent) toast(m.sentWord);
+    } catch (err) {
+      setResult({ sent: false, text: m.testFail, detail: err.message });
+    }
+    setSending(false);
+    load();
+  };
+  const pill = status => html`
+    <span className=${"status-pill " + (status === "sent" ? "verified"
+      : status === "blocked" ? "pending" : "rejected")}>
+      ${status === "sent" ? m.sentWord
+        : status === "blocked" ? m.blockedWord : m.failedWord}</span>`;
+  if (!live) return html`
+  <section className="adm-card">
+    <h3><${AdmIcon} name="mail" size=${18} /> ${a.nav.mail}</h3>
+    <p className="adm-card-sub">${m.statusSub}</p>
+    <div className="adm-details">
+      <div><span>${m.fromWord}</span><b>noreply@sheikmart.cu.ma</b></div>
+      <div><span>${m.replyWord}</span><b>noreply@sheikmart.cu.ma</b></div>
+    </div>
+    <p className="adm-note">${m.demoNoteMail}</p>
+  </section>`;
+  const summary = (data && data.summary7d) || { sent: 0, failed: 0, blocked: 0 };
+  return html`
+  <div>
+    <section className="adm-card">
+      <h3><${AdmIcon} name="mail" size=${18} /> ${m.statusH}</h3>
+      <p className="adm-card-sub">${m.statusSub}</p>
+      <div className="adm-details">
+        <div><span>${m.fromWord}</span>
+          <b>${(data && data.fromEmail) || "noreply@sheikmart.cu.ma"}</b></div>
+        <div><span>${m.replyWord}</span>
+          <b>${(data && data.replyTo) || "noreply@sheikmart.cu.ma"}</b></div>
+        <div><span>${m.methodWord}</span>
+          <b>${data && data.method === "smtp" ? m.methodSmtp : m.methodPhp}</b></div>
+      </div>
+      <div className="adm-report-stats" style=${{ marginTop: "18px" }}>
+        <div><b>${summary.sent}</b><span>${m.sent7}</span></div>
+        <div><b>${summary.failed}</b><span>${m.failed7}</span></div>
+        <div><b>${summary.blocked}</b><span>${m.blocked7}</span></div>
+      </div>
+      ${data && !data.phpMailAvailable && data.method !== "smtp" &&
+        html`<p className="form-error" role="alert">${m.phpMailOff}</p>`}
+      <p className="adm-note">${data && data.smtpConfigured ? m.smtpOn : m.smtpOff}</p>
+    </section>
+
+    <section className="adm-card" style=${{ marginTop: "18px" }}>
+      <h3>${m.testH}</h3>
+      <p className="adm-card-sub">${m.testSub}</p>
+      <form onSubmit=${sendTest}>
+        <div className="field">
+          <label htmlFor="adm-mail-test">${m.testTo}</label>
+          <input id="adm-mail-test" type="email" value=${to}
+            autoComplete="email" inputMode="email"
+            placeholder="you@example.com"
+            onInput=${e => setTo(e.target.value)} />
+        </div>
+        <button className="adm-btn primary" type="submit" disabled=${sending}>
+          <${AdmIcon} name="mail" size=${16} />
+          ${sending ? m.testing : m.testBtn}</button>
+      </form>
+      ${result && html`
+      <div className=${"adm-mail-result " + (result.sent ? "ok" : "bad")}
+        role="status">
+        <b>${result.sent ? m.sentWord : m.failedWord}</b>
+        <span>${result.text}</span>
+        ${result.detail && html`<span className="adm-mail-detail">${result.detail}</span>`}
+      </div>`}
+    </section>
+
+    <section className="adm-card" style=${{ marginTop: "18px" }}>
+      <div className="adm-sec-head" style=${{ marginBottom: "6px" }}>
+        <div className="grow"><h3>${m.logH}</h3><p>${m.logSub}</p></div>
+        <button className="adm-btn small" onClick=${load} disabled=${loading}>
+          ${loading ? m.loading : m.refresh}</button>
+      </div>
+      ${error && html`<p className="form-error" role="alert">${error}</p>`}
+      ${!error && data && data.logs.length === 0
+        ? html`<div className="adm-empty"><b>${m.noLog}</b>${m.noLogP}</div>`
+        : data && data.logs.map(row => html`
+        <div className="adm-row adm-mail-row" key=${row.id}>
+          <div className="grow">
+            <b>${m.toWord}: ${row.to}</b>
+            <span>${row.kind === "test" ? m.kindTest : m.kindOtp}
+              · ${row.createdAt ? admDate(row.createdAt, lang) : ""}
+              · ${m.fromShort}: ${row.from}
+              · ${row.method === "smtp" ? "SMTP" : "PHP mail"}</span>
+            ${row.detail && html`<span className="adm-mail-detail">${row.detail}</span>`}
+          </div>
+          ${pill(row.status)}
+        </div>`)}
+    </section>
+
+    <section className="adm-card" style=${{ marginTop: "18px" }}>
+      <h3>${m.helpH}</h3>
+      <ol className="adm-mail-help">
+        ${m.helpItems.map((item, i) => html`<li key=${i}>${item}</li>`)}
+      </ol>
+    </section>
   </div>`;
 }
 
@@ -2728,7 +2958,7 @@ function AdmDatabaseCard({ A }) {
   const tables = ["admin_users", "categories", "products", "product_images",
     "product_specs", "product_finishes", "product_variants", "customers",
     "orders", "order_items", "site_settings", "serials", "trash_items",
-    "admin_login_logs"];
+    "admin_login_logs", "mail_logs", "customer_otp_sends"];
   const check = async () => {
     setChecking(true); setStatus("");
     try {
@@ -2886,8 +3116,8 @@ function AdmSettings({ A }) {
    (#admin/products/new, #admin/products/edit/<id>,
    #admin/categories/new, …) so Back returns to the list. */
 const ADM_SECTIONS = ["dashboard", "orders", "reports", "products",
-                      "categories", "sale", "site", "users", "adminUsers",
-                      "trash", "settings"];
+                      "categories", "sale", "site", "users", "mail",
+                      "adminUsers", "trash", "settings"];
 function admRouteFromHash() {
   const hash = window.location.hash || "";
   const m = hash.match(/^#admin\/(products|categories)\/(new|edit\/(.+))$/);
@@ -3125,6 +3355,7 @@ function AdminPanel({ t, lang, setLang, theme, toggleTheme, orders, accounts,
       ${section === "sale" && html`<${AdmSale} A=${A} />`}
       ${section === "site" && html`<${AdmSiteEdit} A=${A} />`}
       ${section === "users" && html`<${AdmUsers} A=${A} />`}
+      ${section === "mail" && html`<${AdmMail} A=${A} />`}
       ${section === "adminUsers" && html`<${AdmAdminUsers} A=${A} />`}
       ${section === "trash" && html`<${AdmTrash} A=${A} />`}
       ${section === "settings" && html`<${AdmSettings} A=${A} />`}

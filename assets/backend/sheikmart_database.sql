@@ -512,3 +512,47 @@ CREATE TABLE IF NOT EXISTS admin_login_logs (
   KEY idx_admin_login_created (created_at),
   KEY idx_admin_login_user (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- Mail log: every automated mail attempt (customer OTP, admin
+-- test mail) from the no-reply address noreply@sheikmart.cu.ma
+-- — to, from, sent / failed / blocked, method (smtp / php_mail)
+-- and the server's own error detail. Powers Admin → Email &
+-- OTP, so the owner can see whether a mail really went out
+-- successfully. The OTP code itself is never stored; rows older
+-- than 90 days are pruned by api.php. api.php also creates this
+-- table on its own when missing, so an already-imported
+-- database needs no re-import.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS mail_logs (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  kind       VARCHAR(20)  NOT NULL DEFAULT 'otp',
+  to_email   VARCHAR(190) NOT NULL,
+  from_email VARCHAR(190) NOT NULL,
+  subject    VARCHAR(255) NOT NULL DEFAULT '',
+  status     VARCHAR(20)  NOT NULL,
+  method     VARCHAR(20)  NOT NULL DEFAULT 'php_mail',
+  detail     VARCHAR(500) NULL,
+  ip_address VARCHAR(45)  NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_mail_logs_created (created_at),
+  KEY idx_mail_logs_to (to_email, kind, id),
+  KEY idx_mail_logs_status (status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- OTP send rate-limit log: at most 5 OTP emails an hour to one
+-- address and 30 an hour from one IP, so the mailer cannot be
+-- used as a spam relay. api.php also creates this table on its
+-- own when missing.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS customer_otp_sends (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  email      VARCHAR(190) NOT NULL,
+  ip_address VARCHAR(45)  NOT NULL,
+  sent_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_otp_sends_email (email, sent_at),
+  KEY idx_otp_sends_ip (ip_address, sent_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

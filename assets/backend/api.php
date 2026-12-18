@@ -63,6 +63,18 @@
  *   POST api.php?action=category_save   create / update a category
  *   POST api.php?action=category_delete {id}
  *   POST api.php?action=site_save       {key, value} site settings
+ *   GET  api.php?action=mail_logs       OTP/test mail log
+ *                                       (super/admin): every mail
+ *                                       attempt from the no-reply
+ *                                       address, sent/failed/
+ *                                       blocked + server detail,
+ *                                       so the owner can see in
+ *                                       Admin → Email & OTP
+ *                                       whether a mail really
+ *                                       went out successfully
+ *   POST api.php?action=mail_test       {email} send a test mail
+ *                                       from noreply@… and report
+ *                                       accepted/refused at once
  *   GET  api.php?action=admin_users
  *   POST api.php?action=admin_user_save / admin_user_delete
  *   GET  api.php?action=orders / customers
@@ -375,59 +387,307 @@ function maskEmail(string $email): string {
 function otpHashFor(string $phone, string $otp): string {
     return hash('sha256', $phone . ':' . $otp);
 }
-/* Which address OTP mail comes FROM — the site's own mail.
-   Order: config.php 'mail_from' when the owner set one; else the
-   contact email from Admin → Site Edit when it is on this site's
-   own domain; else noreply@<site domain>. Sending From an
-   address on the site's domain is what keeps the mail out of
-   spam on shared hosting (SPF/DMARC line up); a contact email
-   on another domain (e.g. Gmail) becomes the Reply-To instead. */
-function siteMailIdentity(PDO $pdo, array $config): array {
+/* Site mail identity: every automated mail (OTP, test) goes out
+   from the no-reply address on the site's own domain —
+   noreply@sheikmart.cu.ma — and Reply-To is that same no-reply
+   address, so nobody can reply to an OTP mail. The mail body
+   also says "do not reply" in both languages. Sending From the
+   site's own domain is what keeps the mail out of spam on
+   shared hosting (SPF/DKIM line up); the noreply mailbox should
+   really exist in the hosting panel (DirectAdmin → E-mail
+   Accounts), otherwise some hosts refuse to send at all and
+   Gmail may drop the mail — Admin → Email & OTP shows whether
+   each send was accepted, so that is visible at once. */
+function siteMailHost(): string {
     $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
     $host = preg_replace('/:\d+$/', '', $host);
     if (strpos($host, 'www.') === 0) $host = substr($host, 4);
     if (!preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $host)) {
         $host = 'sheikmart.cu.ma';
     }
-    $contactEmail = '';
-    try {
-        $stmt = $pdo->prepare(
-            "SELECT setting_value FROM site_settings
-             WHERE setting_key = 'site_texts'");
-        $stmt->execute();
-        $texts = json_decode((string)$stmt->fetchColumn(), true);
-        foreach (['en', 'bn'] as $lang) {
-            $candidate = trim((string)($texts[$lang]['footEmail'] ?? ''));
-            if (filter_var($candidate, FILTER_VALIDATE_EMAIL)) {
-                $contactEmail = strtolower($candidate);
-                break;
-            }
-        }
-    } catch (Throwable $e) { /* settings unreadable: use defaults */ }
-    $from = '';
-    $configured = trim((string)($config['mail_from'] ?? ''));
-    if (filter_var($configured, FILTER_VALIDATE_EMAIL)) {
-        $from = strtolower($configured);
-    } elseif ($contactEmail !== '' &&
-              substr($contactEmail, -strlen('@' . $host)) === '@' . $host) {
-        $from = $contactEmail;
-    } else {
-        $from = 'noreply@' . $host;
-    }
+    return $host;
+}
+function siteMailIdentity(PDO $pdo, array $config): array {
+    $from = 'noreply@' . siteMailHost();
     $fromName = trim((string)($config['mail_from_name'] ?? 'SheikMart'));
     $fromName = preg_replace('/[\r\n]+/', ' ', $fromName) ?: 'SheikMart';
     return [
         'from' => $from,
         'from_name' => $fromName,
-        'reply_to' => $contactEmail !== '' ? $contactEmail : $from,
+        /* No-reply means no-reply: replies go to the same
+           noreply address, never to a real inbox. */
+        'reply_to' => $from,
     ];
 }
-/* Email the OTP from the site's mail address. Returns whether
-   the hosting mailer accepted it — the account stays pending
-   either way, and the customer can ask for a resend. */
+/* Every mail attempt is recorded — kind (otp/test), to, from,
+   whether the mailer accepted it (sent), refused it (failed) or
+   the send limit stopped it (blocked), which method carried it
+   (smtp / php_mail) and the server's own error detail — so the
+   owner can see in Admin → Email & OTP whether a mail really
+   went out successfully instead of guessing. The OTP code
+   itself is never stored. Created on the fly like the other
+   late-arriving tables, so no re-import is needed. */
+function ensureMailLogTable(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS mail_logs (
+           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+           kind VARCHAR(20) NOT NULL DEFAULT \'otp\',
+           to_email VARCHAR(190) NOT NULL,
+           from_email VARCHAR(190) NOT NULL,
+           subject VARCHAR(255) NOT NULL DEFAULT \'\',
+           status VARCHAR(20) NOT NULL,
+           method VARCHAR(20) NOT NULL DEFAULT \'php_mail\',
+           detail VARCHAR(500) NULL,
+           ip_address VARCHAR(45) NULL,
+           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+           PRIMARY KEY (id),
+           KEY idx_mail_logs_created (created_at),
+           KEY idx_mail_logs_to (to_email, kind, id),
+           KEY idx_mail_logs_status (status, created_at)
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+           COLLATE=utf8mb4_unicode_ci');
+}
+function recordMailLog(PDO $pdo, string $kind, string $to,
+                       string $from, string $subject, string $status,
+                       string $method, string $detail = ''): void {
+    try {
+        ensureMailLogTable($pdo);
+        $pdo->prepare(
+            'INSERT INTO mail_logs
+               (kind, to_email, from_email, subject, status, method,
+                detail, ip_address)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([
+                mb_substr($kind, 0, 20), mb_substr($to, 0, 190),
+                mb_substr($from, 0, 190), mb_substr($subject, 0, 255),
+                mb_substr($status, 0, 20), mb_substr($method, 0, 20),
+                $detail !== '' ? mb_substr($detail, 0, 500) : null,
+                mb_substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45),
+            ]);
+        /* Keep the log bounded: 90 days is plenty to answer
+           "did that OTP mail go out?". */
+        $pdo->exec(
+            'DELETE FROM mail_logs
+             WHERE created_at < DATE_SUB(NOW(), INTERVAL 90 DAY)');
+    } catch (Throwable $e) { /* logging must never block a send */ }
+}
+/* SMTP is used when the owner filled smtp_host / smtp_user /
+   smtp_pass in config.php on the server (the noreply mailbox's
+   own login — the reliable way out on hosts that block PHP
+   mail()). Otherwise plain PHP mail() carries it. Either way
+   the result lands in mail_logs. */
+function smtpConfigured(array $config): bool {
+    return trim((string)($config['smtp_host'] ?? '')) !== '' &&
+        trim((string)($config['smtp_user'] ?? '')) !== '' &&
+        (string)($config['smtp_pass'] ?? '') !== '';
+}
+function smtpReadReply($fp): array {
+    $code = 0;
+    $text = '';
+    while (($line = fgets($fp, 1024)) !== false) {
+        $text .= $line;
+        if (preg_match('/^(\d{3})([ -])/', $line, $m)) {
+            $code = (int)$m[1];
+            if ($m[2] === ' ') break;
+        }
+    }
+    return [$code, trim(preg_replace('/\s+/', ' ', $text))];
+}
+function smtpCommand($fp, string $command, array $expect): array {
+    fwrite($fp, $command . "\r\n");
+    [$code, $text] = smtpReadReply($fp);
+    return [in_array($code, $expect, true), $code, $text];
+}
+/* Minimal SMTP submission client (AUTH LOGIN, STARTTLS or
+   implicit SSL) — no library ships with the site, and shared
+   hosting rarely allows installing one. Returns
+   [accepted, server detail]; credentials never appear in the
+   detail, so it is safe to show in the admin panel. */
+function smtpSendMail(array $config, array $identity, string $to,
+                      string $headerText, string $body): array {
+    $host = trim((string)$config['smtp_host']);
+    $port = (int)($config['smtp_port'] ?? 587);
+    if ($port <= 0) $port = 587;
+    $secure = strtolower(trim((string)($config['smtp_secure'] ?? '')));
+    if (!in_array($secure, ['tls', 'ssl', 'none'], true)) {
+        $secure = $port === 465 ? 'ssl' : 'tls';
+    }
+    $remote = ($secure === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $port;
+    /* TLS certificate verification is ON by default. Some
+       shared-hosting mail certificates carry the server's name,
+       not mail.<domain>; if sends fail for that reason the owner
+       can set 'smtp_tls_verify' => false in config.php on the
+       server (connection stays TLS-encrypted either way). */
+    $verifyTls = !isset($config['smtp_tls_verify']) ||
+        !empty($config['smtp_tls_verify']);
+    $context = stream_context_create(['ssl' => [
+        'verify_peer' => $verifyTls, 'verify_peer_name' => $verifyTls,
+        'allow_self_signed' => !$verifyTls,
+    ]]);
+    $errno = 0;
+    $errstr = '';
+    $fp = @stream_socket_client($remote, $errno, $errstr, 15,
+                                STREAM_CLIENT_CONNECT, $context);
+    if (!$fp) {
+        return [false, 'SMTP connect failed: ' .
+            ($errstr !== '' ? $errstr : 'no answer') .
+            " ($host:$port)"];
+    }
+    stream_set_timeout($fp, 15);
+    try {
+        [$code, $text] = smtpReadReply($fp);
+        if ($code !== 220) return [false, "SMTP greeting $code $text"];
+        $ehlo = siteMailHost();
+        [$ok, $code, $text] = smtpCommand($fp, "EHLO $ehlo", [250]);
+        if (!$ok) return [false, "SMTP EHLO $code $text"];
+        if ($secure === 'tls') {
+            [$ok, $code, $text] = smtpCommand($fp, 'STARTTLS', [220]);
+            if (!$ok) return [false, "SMTP STARTTLS $code $text"];
+            if (!stream_socket_enable_crypto($fp, true,
+                    STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
+                return [false, 'SMTP TLS handshake failed'];
+            }
+            [$ok, $code, $text] = smtpCommand($fp, "EHLO $ehlo", [250]);
+            if (!$ok) return [false, "SMTP EHLO (TLS) $code $text"];
+        }
+        [$ok, $code, $text] = smtpCommand($fp, 'AUTH LOGIN', [334]);
+        if (!$ok) return [false, "SMTP AUTH $code $text"];
+        [$ok, $code, $text] = smtpCommand($fp,
+            base64_encode((string)$config['smtp_user']), [334]);
+        if (!$ok) return [false, "SMTP username refused $code $text"];
+        [$ok, $code, $text] = smtpCommand($fp,
+            base64_encode((string)$config['smtp_pass']), [235]);
+        if (!$ok) {
+            return [false, "SMTP login refused $code $text — check " .
+                'smtp_user / smtp_pass in config.php'];
+        }
+        [$ok, $code, $text] = smtpCommand($fp,
+            'MAIL FROM:<' . $identity['from'] . '>', [250]);
+        if (!$ok) return [false, "SMTP MAIL FROM $code $text"];
+        [$ok, $code, $text] = smtpCommand($fp, "RCPT TO:<$to>", [250, 251]);
+        if (!$ok) return [false, "SMTP RCPT TO $code $text"];
+        [$ok, $code, $text] = smtpCommand($fp, 'DATA', [354]);
+        if (!$ok) return [false, "SMTP DATA $code $text"];
+        $message = $headerText . "\r\n\r\n" . $body;
+        /* Dot-stuffing: a line starting with "." must not end
+           the DATA block early. */
+        $message = preg_replace('/^\./m', '..', $message);
+        fwrite($fp, $message . "\r\n.\r\n");
+        [$code, $text] = smtpReadReply($fp);
+        if ($code !== 250) return [false, "SMTP send refused $code $text"];
+        @fwrite($fp, "QUIT\r\n");
+        return [true, "SMTP accepted ($host:$port) — $text"];
+    } finally {
+        fclose($fp);
+    }
+}
+/* Send one automated mail from the no-reply address and record
+   the outcome in mail_logs. "sent" means the hosting mailer /
+   SMTP server accepted it — the panel shows exactly that, with
+   the server's detail when it refused. When SMTP is configured
+   but refuses, PHP mail() is tried as a fallback so one broken
+   setting does not silently stop every OTP; the log detail
+   says both outcomes. Returns
+   ['sent' => bool, 'detail' => string, 'from' => string,
+    'method' => string]. */
+function sendSiteMail(PDO $pdo, array $config, string $kind,
+                      string $to, string $subject,
+                      string $body): array {
+    $identity = siteMailIdentity($pdo, $config);
+    $encodedSubject = function_exists('mb_encode_mimeheader')
+        ? mb_encode_mimeheader($subject, 'UTF-8', 'B', "\r\n")
+        : '=?UTF-8?B?' . base64_encode($subject) . '?=';
+    $headers = [
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: 8bit',
+        'Date: ' . date('r'),
+        'Message-ID: <' . bin2hex(random_bytes(12)) . '@' .
+            siteMailHost() . '>',
+        'From: ' . $identity['from_name'] . ' <' . $identity['from'] . '>',
+        'Reply-To: ' . $identity['reply_to'],
+        'Auto-Submitted: auto-generated',
+        'X-Mailer: SheikMart',
+    ];
+    $headerText = implode("\r\n", $headers);
+    $sent = false;
+    $method = 'php_mail';
+    $detail = '';
+    if (smtpConfigured($config)) {
+        $method = 'smtp';
+        try {
+            /* PHP mail() adds To/Subject itself; a raw SMTP DATA
+               block must carry them explicitly. */
+            $smtpHeaders = 'To: <' . $to . ">\r\n" .
+                'Subject: ' . $encodedSubject . "\r\n" . $headerText;
+            [$sent, $detail] = smtpSendMail(
+                $config, $identity, $to, $smtpHeaders, $body);
+        } catch (Throwable $e) {
+            $sent = false;
+            $detail = 'SMTP error: ' . $e->getMessage();
+        }
+        if (!$sent) {
+            $smtpDetail = $detail;
+            $method = 'php_mail';
+            $sent = phpMailSend($identity, $to, $encodedSubject,
+                                $body, $headerText, $detail);
+            $detail = $smtpDetail . ' | PHP mail fallback: ' . $detail;
+        }
+    } else {
+        $sent = phpMailSend($identity, $to, $encodedSubject,
+                            $body, $headerText, $detail);
+    }
+    recordMailLog($pdo, $kind, $to, $identity['from'], $subject,
+                  $sent ? 'sent' : 'failed', $method, $detail);
+    return ['sent' => $sent, 'detail' => $detail,
+            'from' => $identity['from'], 'method' => $method];
+}
+/* Plain PHP mail() with the no-reply envelope sender (-f helps
+   SPF/DMARC on shared hosting; a few hosts refuse it, so fall
+   back to a plain send before giving up). $detail receives the
+   hosting error when both attempts refuse, for the mail log. */
+function phpMailSend(array $identity, string $to, string $subject,
+                     string $body, string $headerText,
+                     string &$detail): bool {
+    if (!function_exists('mail')) {
+        $detail = 'PHP mail() is disabled on this hosting';
+        return false;
+    }
+    try {
+        $sent = @mail($to, $subject, $body, $headerText,
+                      '-f' . $identity['from']);
+        if (!$sent) {
+            $err = error_get_last();
+            $sent = @mail($to, $subject, $body, $headerText);
+            if (!$sent) {
+                $err2 = error_get_last();
+                $detail = trim((string)(($err2['message'] ?? '') !== ''
+                    ? $err2['message'] : ($err['message'] ?? '')));
+                if ($detail === '') {
+                    $detail = 'Hosting mailer refused the mail ' .
+                        '(mail() returned false) — the noreply ' .
+                        'mailbox may not exist, or PHP mail is ' .
+                        'blocked; set up SMTP in config.php';
+                }
+                return false;
+            }
+        }
+        $detail = 'Accepted by the hosting mailer (PHP mail)';
+        return true;
+    } catch (Throwable $e) {
+        $detail = 'PHP mail error: ' . $e->getMessage();
+        return false;
+    }
+}
+/* Email the OTP from the no-reply address. Returns whether the
+   mailer accepted it — the account stays pending either way,
+   and the customer can ask for a resend. Every attempt is in
+   Admin → Email & OTP (mail_logs). */
 function sendOtpMail(PDO $pdo, array $config, string $to,
                      string $name, string $otp): bool {
-    $identity = siteMailIdentity($pdo, $config);
     /* The name is customer-supplied: one line, bounded length,
        so the mail body can never be turned into someone else's
        message. */
@@ -435,17 +695,14 @@ function sendOtpMail(PDO $pdo, array $config, string $to,
     if (function_exists('mb_substr')) $name = mb_substr($name, 0, 60);
     else $name = substr($name, 0, 60);
     $subject = 'SheikMart — আপনার OTP কোড / Your OTP code';
-    if (function_exists('mb_encode_mimeheader')) {
-        $subject = mb_encode_mimeheader($subject, 'UTF-8', 'B', "\r\n");
-    } else {
-        $subject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-    }
     $body = "আসসালামু আলাইকুম" . ($name !== '' ? " $name" : '') . ",\r\n\r\n" .
         "SheikMart-এ আপনার অ্যাকাউন্ট চালু (active) করতে এই OTP কোডটি দিন:\r\n\r\n" .
         "    $otp\r\n\r\n" .
         "কোডটি ১০ মিনিট পর্যন্ত কাজ করবে। OTP না দেওয়া পর্যন্ত আপনার " .
         "অ্যাকাউন্ট pending থাকবে। আপনি অ্যাকাউন্ট না খুলে থাকলে এই " .
         "মেইলটি উপেক্ষা করুন।\r\n\r\n" .
+        "এটি একটি no-reply মেইল — অনুগ্রহ করে এই মেইলের reply করবেন না, " .
+        "reply কেউ দেখবে না।\r\n\r\n" .
         "— — —\r\n\r\n" .
         "Hello" . ($name !== '' ? " $name" : '') . ",\r\n\r\n" .
         "Enter this OTP code to activate your SheikMart account:\r\n\r\n" .
@@ -453,27 +710,11 @@ function sendOtpMail(PDO $pdo, array $config, string $to,
         "The code works for 10 minutes. Until you enter it, your " .
         "account stays pending. If you did not create an account, " .
         "please ignore this email.\r\n\r\n" .
+        "This is a no-reply email — please do not reply to it; " .
+        "replies are not read.\r\n\r\n" .
         "SheikMart — Chattogram, Bangladesh\r\n";
-    $headers = [
-        'MIME-Version: 1.0',
-        'Content-Type: text/plain; charset=UTF-8',
-        'Content-Transfer-Encoding: 8bit',
-        'From: ' . $identity['from_name'] . ' <' . $identity['from'] . '>',
-        'Reply-To: ' . $identity['reply_to'],
-        'X-Mailer: SheikMart',
-    ];
-    $headerText = implode("\r\n", $headers);
-    try {
-        /* Envelope sender (-f) on the site domain helps SPF/DMARC
-           on shared hosting; a few hosts refuse it, so fall back
-           to a plain send before giving up. */
-        $sent = @mail($to, $subject, $body, $headerText,
-                      '-f' . $identity['from']);
-        if (!$sent) $sent = @mail($to, $subject, $body, $headerText);
-        return (bool)$sent;
-    } catch (Throwable $e) {
-        return false;
-    }
+    $result = sendSiteMail($pdo, $config, 'otp', $to, $subject, $body);
+    return $result['sent'];
 }
 /* OTP sends are logged so the mailer cannot be used as a spam
    relay: at most 5 OTP emails an hour to one address and 30 an
@@ -531,7 +772,18 @@ function otpSendAllowed(PDO $pdo, string $email): bool {
    OTP (if any) stays valid. */
 function issueCustomerOtp(PDO $pdo, array $config,
                           array $customer): bool {
-    if (!otpSendAllowed($pdo, $customer['email'])) return false;
+    if (!otpSendAllowed($pdo, $customer['email'])) {
+        /* Visible in Admin → Email & OTP as "blocked", so a
+           missing OTP mail is never a mystery. */
+        $identity = siteMailIdentity($pdo, $config);
+        recordMailLog($pdo, 'otp', $customer['email'],
+            $identity['from'],
+            'SheikMart — আপনার OTP কোড / Your OTP code',
+            'blocked', smtpConfigured($config) ? 'smtp' : 'php_mail',
+            'Hourly OTP send limit reached for this email/IP — ' .
+            'nothing was sent; the previous OTP stays valid');
+        return false;
+    }
     $otp = (string)random_int(100000, 999999);
     $pdo->prepare(
         'UPDATE customers
@@ -2024,6 +2276,75 @@ if ($action === 'admin_login_logs') {
          FROM admin_login_logs ORDER BY id DESC LIMIT 1000')->fetchAll();
     respond(['ok' => true, 'login_logs' => $rows]);
 }
+/* Admin → Email & OTP: did the mail really go out? The log of
+   every OTP/test attempt from the no-reply address, plus the
+   current sending setup (from address, PHP mail vs SMTP). */
+if ($action === 'mail_logs') {
+    requireAdmin($pdo, ['super', 'admin']);
+    ensureMailLogTable($pdo);
+    $rows = $pdo->query(
+        'SELECT id, kind, to_email, from_email, subject, status,
+                method, detail, created_at
+         FROM mail_logs ORDER BY id DESC LIMIT 200')->fetchAll();
+    $summary = ['sent' => 0, 'failed' => 0, 'blocked' => 0];
+    foreach ($pdo->query(
+        "SELECT status, COUNT(*) AS n FROM mail_logs
+         WHERE created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)
+         GROUP BY status")->fetchAll() as $row) {
+        if (isset($summary[$row['status']])) {
+            $summary[$row['status']] = (int)$row['n'];
+        }
+    }
+    $identity = siteMailIdentity($pdo, $config);
+    respond(['ok' => true, 'mail_logs' => $rows,
+             'summary_7d' => $summary,
+             'from_email' => $identity['from'],
+             'reply_to' => $identity['reply_to'],
+             'method' => smtpConfigured($config) ? 'smtp' : 'php_mail',
+             'smtp_configured' => smtpConfigured($config),
+             'php_mail_available' => function_exists('mail')]);
+}
+/* Send a test mail from the no-reply address to an address the
+   owner chooses (their own Gmail, say) and answer at once
+   whether the mailer accepted it — the fastest way to prove
+   the OTP mail path works, without creating a customer
+   account. The attempt is logged like every other mail. */
+if ($action === 'mail_test' && $method === 'POST') {
+    requireAdmin($pdo, ['super', 'admin']);
+    requireCsrf();
+    ensureMailLogTable($pdo);
+    $to = strtolower(trim(body()['email'] ?? ''));
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        fail('Please give a valid email address for the test mail.');
+    }
+    $stmt = $pdo->prepare(
+        "SELECT COUNT(*) FROM mail_logs
+         WHERE kind = 'test'
+           AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)");
+    $stmt->execute();
+    if ((int)$stmt->fetchColumn() >= 10) {
+        fail('Too many test mails this hour — please wait a little.', 429);
+    }
+    $identity = siteMailIdentity($pdo, $config);
+    $subject = 'SheikMart — Test mail / টেস্ট মেইল';
+    $body = "আসসালামু আলাইকুম,\r\n\r\n" .
+        "এটি SheikMart-এর no-reply ঠিকানা (" . $identity['from'] .
+        ") থেকে পাঠানো একটি test mail। এই মেইলটি পেয়ে থাকলে " .
+        "customer-দের OTP mail-ও একই পথে যাবে।\r\n\r\n" .
+        "এটি একটি no-reply মেইল — অনুগ্রহ করে reply করবেন না।\r\n\r\n" .
+        "— — —\r\n\r\n" .
+        "Hello,\r\n\r\n" .
+        "This is a test mail from SheikMart's no-reply address (" .
+        $identity['from'] . "). If it reached you, customer OTP " .
+        "mail travels the same path.\r\n\r\n" .
+        "This is a no-reply email — please do not reply to it.\r\n\r\n" .
+        "SheikMart — Chattogram, Bangladesh\r\n";
+    $result = sendSiteMail($pdo, $config, 'test', $to, $subject, $body);
+    respond(['ok' => true, 'mail_sent' => $result['sent'],
+             'detail' => $result['detail'],
+             'from_email' => $result['from'],
+             'method' => $result['method'], 'to_email' => $to]);
+}
 if ($action === 'admin_user_save' && $method === 'POST') {
     $me = requireAdmin($pdo, ['super', 'admin']);
     requireCsrf();
@@ -2156,12 +2477,23 @@ if ($action === 'order_update' && $method === 'POST') {
 if ($action === 'customers') {
     requireAdmin($pdo, ['super', 'admin']);
     ensureCustomerEmailColumns($pdo);
+    ensureMailLogTable($pdo);
     /* Never send password or OTP hashes to the browser — only
        whether a password exists, so the panel can mark each
-       account pending / active / guest-order. */
+       account pending / active / guest-order. The last OTP
+       mail's outcome (sent/failed/blocked + when, from
+       mail_logs) rides along, so a pending account shows in
+       Admin → Users whether its OTP mail really went out. */
     $rows = $pdo->query(
         'SELECT id, name, phone, email, email_verified_at, created_at,
-                (password_hash IS NOT NULL) AS has_password
+                otp_sent_at,
+                (password_hash IS NOT NULL) AS has_password,
+                (SELECT status FROM mail_logs
+                  WHERE kind = \'otp\' AND to_email = customers.email
+                  ORDER BY id DESC LIMIT 1) AS last_mail_status,
+                (SELECT created_at FROM mail_logs
+                  WHERE kind = \'otp\' AND to_email = customers.email
+                  ORDER BY id DESC LIMIT 1) AS last_mail_at
          FROM customers ORDER BY id DESC')->fetchAll();
     respond(['ok' => true, 'customers' => $rows]);
 }
