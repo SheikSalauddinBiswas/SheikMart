@@ -137,9 +137,69 @@ set_exception_handler(function (Throwable $e): void {
 });
 
 function respond($data, int $status = 200): void {
+    /* A successful catalogue-changing save refreshes the static
+       catalogue snapshot (see writeCatalogSnapshot) before
+       answering, so the next visitor's fast path already carries
+       the edit. Never let snapshot trouble break the save itself. */
+    $mutating = ['setup', 'product_save', 'product_delete',
+                 'category_save', 'category_delete', 'site_save',
+                 'trash_restore', 'trash_purge', 'trash_empty'];
+    if ($status === 200 && !empty($GLOBALS['sm_pdo']) &&
+        in_array($GLOBALS['sm_action'] ?? '', $mutating, true)) {
+        try {
+            writeCatalogSnapshot(catalogPayload($GLOBALS['sm_pdo']));
+        } catch (Throwable $e) { /* snapshot is a fast path only */ }
+    }
     http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
     exit;
+}
+/* The public catalogue payload — one shape for action=catalog,
+   legacy boot, and the static snapshot file below. */
+function catalogPayload(PDO $pdo): array {
+    return [
+        'ok' => true,
+        'database' => 'connected',
+        'setup_required' => !adminSetupDone($pdo),
+        'categories' => categoriesPayload($pdo),
+        'products' => productsListPayload($pdo, false),
+        'settings' => siteSettingsPayload($pdo),
+        'generated_at' => gmdate('c'),
+    ];
+}
+/* Static catalogue snapshot (assets/backend/catalog.json): the
+   same public payload as action=catalog, kept as a plain file
+   next to this script. Why: on slow shared hosting a PHP+MySQL
+   request can take longer than the page's patience from some
+   connections, and aborting + retrying it from scratch meant
+   "প্রোডাক্ট লোড হচ্ছে…" forever even though the database was
+   fine. A plain file answers in milliseconds with no PHP or
+   database work, so the page races the live catalogue against
+   this snapshot: healthy server wins as before, slow server
+   still shows real products within ~2 seconds, and the live
+   answer replaces the snapshot the moment it lands. Refreshed
+   on every catalogue read and every catalogue-changing save
+   (respond() above); skipped when nothing actually changed, so
+   the file's ETag/Last-Modified stay stable and repeat visits
+   revalidate with a cheap 304. Public data only — exactly what
+   action=catalog already serves to anyone. */
+function writeCatalogSnapshot(array $payload): void {
+    $file = __DIR__ . '/catalog.json';
+    $existing = @file_get_contents($file);
+    if ($existing !== false) {
+        $old = json_decode($existing, true);
+        if (is_array($old)) {
+            unset($old['generated_at']);
+            $new = $payload;
+            unset($new['generated_at']);
+            if (json_encode($old) === json_encode($new)) return;
+        }
+    }
+    $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
+    if ($json === false) return;
+    $tmp = $file . '.tmp' . getmypid();
+    if (@file_put_contents($tmp, $json, LOCK_EX) === false) return;
+    if (!@rename($tmp, $file)) @unlink($tmp);
 }
 function fail(string $message, int $status = 400): void {
     respond(['ok' => false, 'error' => $message], $status);
@@ -927,6 +987,8 @@ if ($action === 'health') {
              'setup_required' => !adminSetupDone($pdo)]);
 }
 $pdo = db($config);
+$GLOBALS['sm_pdo'] = $pdo;
+$GLOBALS['sm_action'] = $action;
 
 /* The shop opens on the PUBLIC catalogue: setup state,
    categories, products and site settings in one request that
@@ -934,16 +996,13 @@ $pdo = db($config);
    never queue behind the session lock and never waits for
    admin/customer session work, order history or the hourly
    trash purge. The page starts this request from the HTML head,
-   in parallel with its CSS/JS, and renders the moment it lands. */
+   in parallel with its CSS/JS, and renders the moment it lands.
+   Each answer also refreshes the static snapshot the page falls
+   back to when this request is slow (writeCatalogSnapshot). */
 if ($action === 'catalog') {
-    respond([
-        'ok' => true,
-        'database' => 'connected',
-        'setup_required' => !adminSetupDone($pdo),
-        'categories' => categoriesPayload($pdo),
-        'products' => productsListPayload($pdo, false),
-        'settings' => siteSettingsPayload($pdo),
-    ]);
+    $payload = catalogPayload($pdo);
+    try { writeCatalogSnapshot($payload); } catch (Throwable $e) {}
+    respond($payload);
 }
 
 /* Session restore only — the logged-in admin and customer. The
@@ -963,14 +1022,9 @@ if ($action === 'session') {
    session in one request, exactly as before. */
 if ($action === 'boot') {
     try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
-    respond(array_merge([
-        'ok' => true,
-        'database' => 'connected',
-        'setup_required' => !adminSetupDone($pdo),
-        'categories' => categoriesPayload($pdo),
-        'products' => productsListPayload($pdo, false),
-        'settings' => siteSettingsPayload($pdo),
-    ], sessionPayload($pdo)));
+    $payload = catalogPayload($pdo);
+    try { writeCatalogSnapshot($payload); } catch (Throwable $e) {}
+    respond(array_merge($payload, sessionPayload($pdo)));
 }
 
 if ($action === 'categories') {

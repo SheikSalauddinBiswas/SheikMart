@@ -50,9 +50,22 @@
       section empty for 30–60 seconds until a manual refresh.
       index.html starts this request from the HTML head, in
       parallel with the CSS/JS; the shop renders the moment
-      it lands. If it fails or times out, it retries by itself
-      every ~1.5s for up to ~90s — no refresh needed — while
-      the page shows loading, not "nothing here".
+      it lands. If it has not answered within ~1.8s, the page
+      renders the static catalogue snapshot instead
+      (assets/backend/catalog.json — the same public payload as
+      a plain file, refreshed by api.php on every catalogue
+      read and admin save), so products are on screen within
+      ~2 seconds even when PHP/MySQL is slow from this
+      connection; the live answer replaces the snapshot the
+      moment it lands. (Aborting a slow-but-alive request at
+      5s and retrying from scratch is what once left
+      "প্রোডাক্ট লোড হচ্ছে…" spinning forever on a connection
+      where every attempt needed a little over 5s.) If the
+      live request fails, it retries by itself with backoff
+      for up to ~90s — no refresh needed — and the loading
+      state itself is bounded: past 5 seconds with nothing to
+      show, an honest error + Try again replaces the spinner
+      while retrying continues behind it.
    2. action=session — admin + customer login restore, in the
       background after the catalogue is on screen. A slow
       session delays the login state, never the products.
@@ -64,7 +77,11 @@ const SM_API = {
   csrf: "",
   adminUser: null,          /* {id,name,username,role} from the server */
   setupRequired: false,     /* admin_users table still empty */
-  catalogLoaded: false,     /* server catalogue applied at least once */
+  catalogLoaded: false,     /* catalogue applied (live or snapshot) */
+  catalogLive: false,       /* LIVE server catalogue confirmed —
+                               sync stays blocked until this is true,
+                               so a snapshot can never overwrite
+                               newer database edits */
   catalogRetrying: false,   /* catalogue failed, auto-retry running */
   catalogError: false,      /* auto-retry gave up — show Try again */
   siteTexts: null,          /* last site texts the server confirmed */
@@ -400,11 +417,13 @@ function smClearLocalBackupKeys() {
    so on a healthy server the data is here before React mounts
    and the shop renders at once. Step 2 (action=session) restores
    the admin/customer login in the background.
-   If the catalogue request fails or times out (slow shared
-   hosting, a database blip), it retries by itself every ~1.5s
-   for up to ~90 seconds while the page shows a loading state —
-   the old boot gave up after two 8s timeouts and left an empty
-   category section until the visitor refreshed by hand.
+   If the catalogue request is slow (shared hosting, a distant
+   connection), the static snapshot renders real products at
+   ~2s and the live answer replaces it when it lands; if it
+   fails, it retries by itself with backoff for up to ~90
+   seconds, and the loading state gives way to an error + Try
+   again after 5 seconds — never an endless spinner, and never
+   the empty category section the old boot left behind.
    Rules that must not break:
    - live domain, or a backend that answers with a JSON error, or
      a backend that times out / cannot be reached: LIVE mode.
@@ -413,7 +432,11 @@ function smClearLocalBackupKeys() {
    - demo ONLY when the answer is not JSON at all away from the
      live domain (404 / PHP source / SPA fallback = no backend
      exists here, i.e. this preview). */
-function smApplyCatalogData(data) {
+/* live=false applies the static snapshot: real products on
+   screen fast, but NOT proof of the database's current state —
+   no sync baseline is taken from it (catalogLive stays false)
+   and the live request keeps running behind it. */
+function smApplyCatalogData(data, live) {
   SM_API.mode = "live";
   SM_API.setupRequired = !!data.setup_required;
   /* Real backend proven: sample/demo data leaves the page before
@@ -423,10 +446,13 @@ function smApplyCatalogData(data) {
   smApplySiteSettings(data.settings);
   smApplyCatalog(data.categories, data.products);
   SM_API.catalogLoaded = true;
-  SM_API.catalogRetrying = false;
+  if (live !== false) {
+    SM_API.catalogLive = true;
+    SM_API.catalogRetrying = false;
+    SM_API.lastSyncError = "";
+    smMarkSynced();
+  }
   SM_API.catalogError = false;
-  SM_API.lastSyncError = "";
-  smMarkSynced();
   smBootUpdated();
   return SM_API.mode;
 }
@@ -498,10 +524,77 @@ async function smFetchCatalog(first) {
     window.__smEarlyCatalog = null;
     return early;
   }
-  return smFetch("catalog", { timeout: 5000 });
+  /* Generous timeout on purpose: a slow-but-alive server must be
+     allowed to finish. The snapshot covers the wait on screen;
+     aborting at 5s and restarting is what made loading endless
+     on connections where every attempt needed a little over 5s. */
+  return smFetch("catalog", { timeout: 12000 });
+}
+/* The static catalogue snapshot: same public payload as
+   action=catalog, served as a plain file (no PHP, no database),
+   refreshed by api.php on every catalogue read and admin save.
+   index.html starts this fetch from the head too. Revalidation
+   (cache:"no-cache") keeps it fresh — an unchanged file answers
+   304 in milliseconds. Throws when absent/invalid (preview
+   before the first live visit, partial upload). */
+async function smFetchSnapshot() {
+  let data;
+  if (typeof window !== "undefined" && window.__smEarlySnapshot) {
+    const early = window.__smEarlySnapshot;
+    window.__smEarlySnapshot = null;
+    data = await early;
+  } else {
+    const ctl = typeof AbortController !== "undefined"
+      ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), 4000) : null;
+    try {
+      const res = await fetch("assets/backend/catalog.json", {
+        credentials: "same-origin", cache: "no-cache",
+        headers: { "Accept": "application/json" },
+        signal: ctl ? ctl.signal : undefined
+      });
+      if (!res.ok) throw new Error("snapshot " + res.status);
+      data = await res.json();
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  if (!data || data.ok !== true || !Array.isArray(data.products) ||
+      !Array.isArray(data.categories)) {
+    throw new Error("snapshot invalid");
+  }
+  return data;
+}
+/* Show the snapshot if nothing is on screen yet. Fire-and-forget:
+   the live request/retry continues behind it and replaces it. */
+function smTrySnapshot() {
+  if (SM_API.catalogLoaded) return;
+  smFetchSnapshot()
+    .then(data => {
+      if (!SM_API.catalogLoaded && SM_API.mode !== "demo") {
+        smApplyCatalogData(data, false);
+      }
+    })
+    .catch(() => { /* no snapshot — live path carries on */ });
+}
+/* Hard bound on the loading state: 5 seconds after boot (or a
+   Try again tap) with still nothing to show, the spinner gives
+   way to an honest error + Try again. Retrying continues behind
+   it and a late answer clears the error by itself. */
+let smCatalogDeadline = null;
+function smArmCatalogDeadline() {
+  if (smCatalogDeadline) clearTimeout(smCatalogDeadline);
+  smCatalogDeadline = setTimeout(() => {
+    smCatalogDeadline = null;
+    if (!SM_API.catalogLoaded && SM_API.mode !== "demo") {
+      SM_API.catalogError = true;
+      smBootUpdated();
+    }
+  }, 5000);
 }
 function smCatalogFailed(e) {
-  if (e.nonJson && !smIsLiveHost() && !e.isApiError) {
+  if (e.nonJson && !smIsLiveHost() && !e.isApiError &&
+      !SM_API.catalogLoaded) {
     SM_API.mode = "demo"; /* no backend at all — preview only */
     SM_API.catalogRetrying = false;
     smBootUpdated();
@@ -510,31 +603,43 @@ function smCatalogFailed(e) {
   /* Backend/database down or unreachable right now. Stay LIVE so
      nothing is ever saved in the browser, the setup form never
      reappears (setupRequired stays false) and no sample/demo
-     data renders — and keep asking, briefly and often, until it
-     answers, instead of leaving an empty shop until a refresh. */
+     data renders — and keep asking until it answers, instead of
+     leaving an empty shop until a refresh. A snapshot already on
+     screen stays on screen (never purged back to a spinner),
+     and an error state the 5s deadline already raised stays
+     raised until a live answer actually lands. */
   SM_API.mode = "live";
   SM_API.setupRequired = false;
-  smPurgeSampleData();
+  if (!SM_API.catalogLoaded) smPurgeSampleData();
   SM_API.lastSyncError = e.isApiError ? e.message
     : "Could not reach the database. Check your connection and try again.";
   if (!SM_API.localBackup) SM_API.localBackup = smDetectLocalBackup();
-  SM_API.catalogError = false;
   SM_API.catalogRetrying = true;
   smBootUpdated();
+  smTrySnapshot();
   smCatalogRetryLoop(false);
   return SM_API.mode;
 }
 let smCatalogRetryRunning = false;
 async function smCatalogRetryLoop(immediate) {
-  if (smCatalogRetryRunning || SM_API.catalogLoaded) return;
+  /* Runs until the LIVE catalogue lands — a snapshot on screen
+     does not stop it, it only ends the spinner. */
+  if (smCatalogRetryRunning || SM_API.catalogLive) return;
   smCatalogRetryRunning = true;
   const deadline = Date.now() + 90000;
   let firstTry = !!immediate;
-  while (!SM_API.catalogLoaded && Date.now() < deadline) {
+  let attempt = 0;
+  while (!SM_API.catalogLive && Date.now() < deadline) {
     if (!firstTry) {
-      await new Promise(r => setTimeout(r, 1500));
+      /* Backoff, not hammering: 1.5s → 3s → 6s → 10s. A tight
+         retry loop against slow shared hosting queues requests
+         behind each other (and can trip host rate limits),
+         which is part of how loading used to stretch on. */
+      const delay = Math.min(1500 * Math.pow(2, attempt), 10000);
+      await new Promise(r => setTimeout(r, delay));
     }
     firstTry = false;
+    attempt++;
     try {
       const data = await smFetchCatalog(false);
       smApplyCatalogData(data);
@@ -555,46 +660,82 @@ async function smCatalogRetryLoop(immediate) {
     }
   }
   smCatalogRetryRunning = false;
-  if (!SM_API.catalogLoaded) {
-    /* ~90 seconds of trying is enough: show the honest error
-       with a Try again button (which restarts this loop) rather
-       than hammering a down database forever. */
+  if (!SM_API.catalogLive) {
+    /* ~90 seconds of trying is enough: stop asking. The honest
+       error + Try again is already on screen if nothing ever
+       loaded (5s deadline); a snapshot on screen simply stays. */
     SM_API.catalogRetrying = false;
-    SM_API.catalogError = true;
+    if (!SM_API.catalogLoaded) SM_API.catalogError = true;
     smBootUpdated();
   }
 }
 /* Try again button (shop loading state / admin login warning):
    restart the catalogue fetch at once, no page refresh. */
 function smRetryCatalog() {
-  if (SM_API.catalogLoaded) return Promise.resolve(SM_API.mode);
+  if (SM_API.catalogLive) return Promise.resolve(SM_API.mode);
   SM_API.catalogError = false;
   SM_API.catalogRetrying = true;
   SM_API.lastSyncError = "";
+  smArmCatalogDeadline();
+  smTrySnapshot();
   smBootUpdated();
   return smCatalogRetryLoop(true);
 }
 async function smBoot() {
-  try {
-    const data = await smFetchCatalog(true);
-    smApplyCatalogData(data);
+  smArmCatalogDeadline();
+  /* The live catalogue request (started from the HTML head). An
+     older api.php still on the server (changed-files upload
+     caught mid-way) does not know action=catalog yet: one
+     combined boot opens the shop exactly as before. */
+  const livePromise = (async () => {
+    try {
+      return { data: await smFetchCatalog(true), viaBoot: false };
+    } catch (e) {
+      if (e.status === 404 && /unknown action/i.test(e.message)) {
+        return { data: await smFetch("boot", { timeout: 12000 }),
+                 viaBoot: true };
+      }
+      throw e;
+    }
+  })();
+  let liveSettled = false;
+  livePromise.then(() => { liveSettled = true; },
+                   () => { liveSettled = true; });
+  const applyLive = result => {
+    if (result.viaBoot) return smApplyBootData(result.data);
+    smApplyCatalogData(result.data);
     /* Products are on screen; login restore follows behind. */
     smRestoreSession();
     return SM_API.mode;
-  } catch (e) {
-    /* Older api.php still on the server (changed-files upload
-       caught mid-way) does not know action=catalog yet: one
-       combined boot opens the shop exactly as before. */
-    if (e.status === 404 && /unknown action/i.test(e.message)) {
+  };
+  /* Race: live catalogue vs the static snapshot after ~1.8s.
+     Healthy server answers first and nothing changes. Slow
+     server: real products from the snapshot are on screen at
+     ~2s — well inside 5 — and the live answer replaces them
+     when it lands. The snapshot only enters the race while the
+     live request is still pending, so the backend-less preview
+     (live request fails fast, non-JSON) still goes demo and
+     never shows the snapshot. */
+  const winner = await Promise.race([
+    livePromise.then(
+      result => ({ kind: "live", result }),
+      error => ({ kind: "liveError", error })),
+    (async () => {
+      await new Promise(r => setTimeout(r, 1800));
+      if (liveSettled) return new Promise(() => {});
       try {
-        const data = await smFetch("boot", { timeout: 8000 });
-        return smApplyBootData(data);
-      } catch (e2) {
-        return smCatalogFailed(e2);
+        return { kind: "snapshot", data: await smFetchSnapshot() };
+      } catch (e) {
+        return new Promise(() => {}); /* no snapshot — live decides */
       }
-    }
-    return smCatalogFailed(e);
-  }
+    })()
+  ]);
+  if (winner.kind === "live") return applyLive(winner.result);
+  if (winner.kind === "liveError") return smCatalogFailed(winner.error);
+  /* Snapshot first: show it now, live answer follows behind. */
+  smApplyCatalogData(winner.data, false);
+  livePromise.then(applyLive, e => smCatalogFailed(e));
+  return SM_API.mode;
 }
 
 /* After admin login (or with a live session): the panel needs ALL
@@ -613,10 +754,11 @@ async function smLoadAdminCatalog() {
     Object.assign(SAMPLE_SERIALS, serials.serials);
   }
   /* Only a real catalogue answer counts as loaded: if the public
-     catalogue is still retrying, its categories/settings are
-     still missing, so the retry loop must keep running and sync
-     must stay blocked until it lands. */
-  if (SM_API.catalogLoaded) smMarkSynced();
+     catalogue is still retrying (or only the snapshot is on
+     screen), its categories/settings may be stale, so the retry
+     loop must keep running and sync must stay blocked until the
+     live catalogue lands. */
+  if (SM_API.catalogLive) smMarkSynced();
 }
 
 /* Orders + customers for the panel (App state shapes). */
@@ -822,7 +964,9 @@ async function smSyncOnce() {
   if (!SM_API.adminUser) {
     throw new Error("Admin session expired — log in again to save to the database.");
   }
-  if (!SM_API.catalogLoaded || !SM_API.snapshot) {
+  if (!SM_API.catalogLive || !SM_API.snapshot) {
+    /* A snapshot on screen is not a sync baseline: diffing
+       against it could overwrite newer database edits. */
     throw new Error("Database catalogue could not be loaded — reload the panel and try again.");
   }
   const before = SM_API.snapshot;

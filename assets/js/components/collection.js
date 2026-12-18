@@ -106,8 +106,9 @@ function MiniCard({ t, lang, p, onAdd, onView }) {
 /* While the database catalogue is still loading (or auto-retrying
    after a slow/failed first request), the shop shows this loading
    state — never "nothing in this category", which is only true
-   once the database has answered. If ~90s of retries still fail,
-   an honest error with a Try again button (no page refresh). */
+   once the database has answered. The snapshot normally replaces
+   it with real products at ~2s; past 5s with nothing to show, an
+   honest error with a Try again button (no page refresh). */
 function CatalogStatus({ t }) {
   if (SM_API.catalogError) return html`
   <div className="catalog-status" role="alert">
