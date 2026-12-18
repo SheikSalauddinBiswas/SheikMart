@@ -33,8 +33,8 @@
  *        password} — creates a PENDING account and emails a
  *        6-digit OTP from the no-reply address; the account
  *        stays pending until the OTP is entered. Who carries
- *        the mail is config.php 'mail_provider': 'resend'
- *        (temporary third-party sender, resend.com HTTPS API,
+ *        the mail is config.php 'mail_provider': 'brevo'
+ *        (temporary third-party sender, brevo.com HTTPS API,
  *        while hosting outgoing mail is blocked) or 'hosting'
  *        (own SMTP login, PHP mail() fallback) — one word
  *        switches back when hosting mail works again
@@ -73,7 +73,7 @@
  *                                       attempt from the no-reply
  *                                       address, sent/failed/
  *                                       blocked, which provider
- *                                       carried it (Resend /
+ *                                       carried it (Brevo /
  *                                       SMTP / PHP mail) + the
  *                                       provider's own detail, so
  *                                       the owner can see in
@@ -398,8 +398,8 @@ function otpHashFor(string $phone, string $otp): string {
     return hash('sha256', $phone . ':' . $otp);
 }
 /* Who carries automated mail — config.php 'mail_provider':
-   'resend' sends through the third-party Resend service
-   (resend.com HTTPS API) and is the TEMPORARY setup while the
+   'brevo' sends through the third-party Brevo service
+   (brevo.com HTTPS API) and is the TEMPORARY setup while the
    hosting blocks outgoing mail (every SMTP port refused, PHP
    mail() false — the live failure of 2026-12-18); 'hosting'
    is the site's own mail (SMTP login of the noreply mailbox,
@@ -407,31 +407,35 @@ function otpHashFor(string $phone, string $otp): string {
    enabled is changing that one word in config.php on the
    server — the OTP/test code, the no-reply identity and the
    mail log are identical either way, and the log records
-   which provider carried each mail (resend / smtp / php_mail).
+   which provider carried each mail (brevo / smtp / php_mail).
    An older server config.php without the switch keeps the old
-   behaviour, unless a Resend API key was pasted in — a filled
-   key on its own means Resend, so the owner only has to add
-   the key line for OTP mail to start going out. */
+   behaviour, unless a Brevo API key was pasted in — a filled
+   key on its own means Brevo, so the owner only has to add
+   the key line for OTP mail to start going out. A leftover
+   'resend' value from the earlier third-party setup also
+   means Brevo now, so an old config cannot strand the mail. */
 function mailProvider(array $config): string {
     $provider = strtolower(trim((string)($config['mail_provider'] ?? '')));
-    if ($provider === 'resend') return 'resend';
+    if ($provider === 'brevo' || $provider === 'resend') {
+        return 'brevo';
+    }
     if ($provider === 'hosting' || $provider === 'smtp' ||
         $provider === 'php_mail') {
         return 'hosting';
     }
-    return resendConfigured($config) ? 'resend' : 'hosting';
+    return brevoConfigured($config) ? 'brevo' : 'hosting';
 }
-function resendConfigured(array $config): bool {
-    return trim((string)($config['resend_api_key'] ?? '')) !== '';
+function brevoConfigured(array $config): bool {
+    return trim((string)($config['brevo_api_key'] ?? '')) !== '';
 }
-/* Resend actually carries mail only when it is the chosen
-   provider AND its API key is filled in. Provider 'resend'
+/* Brevo actually carries mail only when it is the chosen
+   provider AND its API key is filled in. Provider 'brevo'
    with an empty key (code uploaded before the key exists)
    keeps the hosting path, so nothing changes until the key
    is pasted; Admin → Email & OTP says the key is missing. */
-function resendActive(array $config): bool {
-    return mailProvider($config) === 'resend' &&
-        resendConfigured($config);
+function brevoActive(array $config): bool {
+    return mailProvider($config) === 'brevo' &&
+        brevoConfigured($config);
 }
 /* Site mail identity: every automated mail (OTP, test) goes out
    from the no-reply address on the site's own domain —
@@ -441,11 +445,11 @@ function resendActive(array $config): bool {
    site's own domain is what keeps the mail out of spam (SPF/
    DKIM line up) whichever provider carries it: hosting mail
    needs the noreply mailbox to really exist in the hosting
-   panel (DirectAdmin → E-mail Accounts), Resend needs the
-   domain verified in the Resend account (its DNS records sit
-   beside the hosting ones, so both stay valid) — Admin →
-   Email & OTP shows whether each send was accepted, so a
-   missing piece is visible at once. */
+   panel (DirectAdmin → E-mail Accounts), Brevo needs that
+   address verified as a sender in the Brevo account (or the
+   whole domain authenticated there) — Admin → Email & OTP
+   shows whether each send was accepted, so a missing piece
+   is visible at once. */
 function siteMailHost(): string {
     $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
     $host = preg_replace('/:\d+$/', '', $host);
@@ -458,16 +462,18 @@ function siteMailHost(): string {
 function siteMailIdentity(PDO $pdo, array $config): array {
     $noReply = 'noreply@' . siteMailHost();
     $from = $noReply;
-    /* Resend refuses a From domain that is not verified in the
-       Resend account, so before sheikmart.cu.ma verifies the
-       owner may point 'resend_from' at onboarding@resend.dev
-       for a test to their own account email (Resend delivers
-       that sender ONLY to the account owner, never to
-       customers). The override applies only while Resend is
-       the active provider; hosting mail always sends from
-       the no-reply address itself. */
-    if (resendActive($config)) {
-        $override = strtolower(trim((string)($config['resend_from'] ?? '')));
+    /* Brevo refuses a From address that is not a verified
+       sender (or on an authenticated domain) in the Brevo
+       account, so before noreply@sheikmart.cu.ma is verified
+       there the owner may point 'brevo_from' at another
+       verified sender (their own Gmail, say) for a first
+       end-to-end test — then clear it again, so customers
+       see the no-reply address, never a personal one. The
+       override applies only while Brevo is the active
+       provider; hosting mail always sends from the no-reply
+       address itself. */
+    if (brevoActive($config)) {
+        $override = strtolower(trim((string)($config['brevo_from'] ?? '')));
         if ($override !== '' &&
             filter_var($override, FILTER_VALIDATE_EMAIL)) {
             $from = $override;
@@ -486,7 +492,7 @@ function siteMailIdentity(PDO $pdo, array $config): array {
 /* Every mail attempt is recorded — kind (otp/test), to, from,
    whether the provider accepted it (sent), refused it (failed)
    or the send limit stopped it (blocked), which method carried
-   it (resend / smtp / php_mail) and the provider's own error
+   it (brevo / smtp / php_mail) and the provider's own error
    detail — so the
    owner can see in Admin → Email & OTP whether a mail really
    went out successfully instead of guessing. The OTP code
@@ -553,7 +559,7 @@ function smtpConfigured(array $config): bool {
 /* The method the NEXT mail will use, for Admin → Email & OTP
    and for "blocked" log rows where nothing was attempted. */
 function mailMethod(array $config): string {
-    if (resendActive($config)) return 'resend';
+    if (brevoActive($config)) return 'brevo';
     return smtpConfigured($config) ? 'smtp' : 'php_mail';
 }
 function smtpReadReply($fp): array {
@@ -744,46 +750,48 @@ function smtpSendMail(array $config, array $identity, string $to,
     return [false, 'SMTP failed on every route — ' .
         implode('; ', $failures)];
 }
-/* Resend (resend.com) — the temporary third-party sender while
+/* Brevo (brevo.com) — the temporary third-party sender while
    hosting outgoing mail is blocked. One HTTPS POST to
-   api.resend.com/emails with the API key as a Bearer token;
-   no SMTP port is involved, so the hosting's refused mail
-   ports cannot stop it (only outgoing HTTPS must be allowed,
-   which shared hosting normally permits). The From address
-   must sit on a domain verified in the Resend account
-   (sheikmart.cu.ma, via the DNS records Resend shows) or
-   Resend refuses the send — that refusal, like every other,
-   lands in the mail log with a plain-language hint. The API
-   key never appears in the detail. Returns [accepted, detail]. */
-function resendSendMail(array $config, array $identity,
-                        string $to, string $subject,
-                        string $body): array {
-    $apiKey = trim((string)($config['resend_api_key'] ?? ''));
+   api.brevo.com/v3/smtp/email with the API key in the
+   'api-key' header; no SMTP port is involved, so the
+   hosting's refused mail ports cannot stop it (only outgoing
+   HTTPS must be allowed, which shared hosting normally
+   permits). The From address must be a verified sender in
+   the Brevo account (noreply@sheikmart.cu.ma — Brevo emails
+   a confirmation link to that mailbox; no DNS change needed)
+   or sit on a domain authenticated there, or Brevo refuses
+   the send — that refusal, like every other, lands in the
+   mail log with a plain-language hint. The API key never
+   appears in the detail. Returns [accepted, detail]. */
+function brevoSendMail(array $config, array $identity,
+                       string $to, string $subject,
+                       string $body): array {
+    $apiKey = trim((string)($config['brevo_api_key'] ?? ''));
     if ($apiKey === '') {
-        return [false, 'Resend API key is empty in config.php ' .
-            '(resend_api_key) — create a Sending-access key at ' .
-            'resend.com → API Keys and paste it into config.php ' .
-            'on the server'];
+        return [false, 'Brevo API key is empty in config.php ' .
+            '(brevo_api_key) — create an API key at ' .
+            'app.brevo.com → Settings → SMTP & API → API Keys ' .
+            'and paste it into config.php on the server'];
     }
     $payload = json_encode([
-        'from' => $identity['from_name'] . ' <' . $identity['from'] . '>',
-        'to' => [$to],
-        'reply_to' => $identity['reply_to'],
+        'sender' => ['name' => $identity['from_name'],
+                     'email' => $identity['from']],
+        'to' => [['email' => $to]],
+        'replyTo' => ['name' => $identity['from_name'],
+                      'email' => $identity['reply_to']],
         'subject' => $subject,
-        'text' => $body,
+        'textContent' => $body,
         'headers' => [
             'Auto-Submitted' => 'auto-generated',
             'X-Mailer' => 'SheikMart',
         ],
     ], JSON_UNESCAPED_UNICODE);
     if ($payload === false) {
-        return [false, 'Resend request could not be built ' .
+        return [false, 'Brevo request could not be built ' .
             '(mail text encoding error)'];
     }
-    /* A User-Agent is required: api.resend.com sits behind a
-       filter that answers 403 (error 1010) without one. */
     $requestHeaders = [
-        'Authorization: Bearer ' . $apiKey,
+        'api-key: ' . $apiKey,
         'Content-Type: application/json',
         'Accept: application/json',
         'User-Agent: SheikMart/1.0 (+https://' . siteMailHost() . ')',
@@ -792,7 +800,7 @@ function resendSendMail(array $config, array $identity,
     $response = false;
     $transportError = '';
     if (function_exists('curl_init')) {
-        $ch = curl_init('https://api.resend.com/emails');
+        $ch = curl_init('https://api.brevo.com/v3/smtp/email');
         curl_setopt_array($ch, [
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => $payload,
@@ -809,7 +817,7 @@ function resendSendMail(array $config, array $identity,
         }
     } else {
         /* No cURL on this hosting: the same request over a
-           stream. ignore_errors so a Resend refusal body is
+           stream. ignore_errors so a Brevo refusal body is
            read too, not just successes. */
         $context = stream_context_create(['http' => [
             'method' => 'POST',
@@ -819,7 +827,7 @@ function resendSendMail(array $config, array $identity,
             'ignore_errors' => true,
         ]]);
         $response = @file_get_contents(
-            'https://api.resend.com/emails', false, $context);
+            'https://api.brevo.com/v3/smtp/email', false, $context);
         if ($response === false) {
             $err = error_get_last();
             $transportError = trim((string)($err['message'] ?? ''));
@@ -830,61 +838,70 @@ function resendSendMail(array $config, array $identity,
         }
     }
     if ($response === false) {
-        return [false, 'Could not reach Resend ' .
-            '(api.resend.com) over HTTPS' .
+        return [false, 'Could not reach Brevo ' .
+            '(api.brevo.com) over HTTPS' .
             ($transportError !== '' ? ': ' . $transportError : '') .
             ' — the hosting may block outgoing HTTPS; the mail ' .
             'was not sent'];
     }
     $data = json_decode((string)$response, true);
     if (($status === 200 || $status === 201) &&
-        is_array($data) && !empty($data['id'])) {
-        return [true, 'Accepted by Resend (email id ' .
-            mb_substr((string)$data['id'], 0, 60) . ')'];
+        is_array($data) && !empty($data['messageId'])) {
+        return [true, 'Accepted by Brevo (message id ' .
+            mb_substr((string)$data['messageId'], 0, 60) . ')'];
     }
-    /* Resend refusals arrive as {name, message} (or wrapped in
-       {error: {...}}); show them verbatim, plus what to fix
-       for the failures this setup can actually hit. The key
-       is stripped defensively — it must never reach the log
-       or the panel. */
-    $name = '';
+    /* Brevo refusals arrive as {code, message}; show them
+       verbatim, plus what to fix for the failures this setup
+       can actually hit. The key is stripped defensively — it
+       must never reach the log or the panel. */
+    $code = '';
     $message = '';
     if (is_array($data)) {
-        $err = isset($data['error']) && is_array($data['error'])
-            ? $data['error'] : $data;
-        $name = trim((string)($err['name'] ?? ''));
-        $message = trim((string)($err['message'] ?? ''));
+        $code = trim((string)($data['code'] ?? ''));
+        $message = trim((string)($data['message'] ?? ''));
     }
     if ($message === '') {
         $message = trim(mb_substr((string)$response, 0, 200));
     }
-    $detail = 'Resend refused the mail (HTTP ' .
+    $detail = 'Brevo refused the mail (HTTP ' .
         ($status > 0 ? $status : '?') .
-        ($name !== '' ? ' ' . $name : '') . '): ' . $message;
-    $lower = strtolower($message);
-    if (strpos($lower, 'not verified') !== false) {
-        $detail .= ' — verify ' . siteMailHost() . ' in Resend ' .
-            '(Domains → add the DNS records Resend shows in ' .
-            'the hosting DNS, wait for "Verified"), then send ' .
-            'again';
-    } elseif (strpos($lower, 'only send testing emails') !== false) {
-        $detail .= ' — the onboarding@resend.dev test sender ' .
-            'only delivers to the Resend account owner\'s own ' .
-            'email; verify ' . siteMailHost() . ' in Resend ' .
-            'and clear resend_from in config.php so customers ' .
-            'can receive OTP mail';
-    } elseif ($status === 401 || $status === 403) {
-        $detail .= ' — check resend_api_key in config.php on ' .
-            'the server (a Sending-access key from resend.com ' .
-            '→ API Keys)';
-    } elseif ($status === 429) {
-        $detail .= ' — Resend rate/quota limit reached; check ' .
-            'the Resend dashboard (free-plan daily/monthly ' .
-            'limits) and try again later';
+        ($code !== '' ? ' ' . $code : '') . '): ' . $message;
+    $lower = strtolower($code . ' ' . $message);
+    if (strpos($lower, 'sender') !== false) {
+        $detail .= ' — the From address is not a verified ' .
+            'sender in Brevo yet: app.brevo.com → Settings → ' .
+            'Senders, Domains & Dedicated IPs → Senders → ' .
+            'add ' . $identity['from'] . ' and click the ' .
+            'confirmation link Brevo emails to that mailbox ' .
+            '(open it in webmail), then send again. If ' .
+            'brevo_from in config.php points at another ' .
+            'address, that address is the one to verify — ' .
+            'or clear brevo_from once the no-reply address ' .
+            'is verified';
+    } elseif ($status === 401 || $code === 'unauthorized') {
+        $detail .= ' — check brevo_api_key in config.php on ' .
+            'the server (an API key from app.brevo.com → ' .
+            'Settings → SMTP & API → API Keys, starting ' .
+            'xkeysib-)';
+    } elseif ($status === 402 || $status === 429 ||
+              strpos($lower, 'credit') !== false ||
+              strpos($lower, 'limit') !== false) {
+        $detail .= ' — Brevo daily limit / email credits ' .
+            'reached (free plan: 300 emails a day); check ' .
+            'the Brevo dashboard and try again after the ' .
+            'limit resets';
+    } elseif ($status === 403 ||
+              strpos($lower, 'permission') !== false ||
+              strpos($lower, 'not activated') !== false ||
+              strpos($lower, 'validate') !== false) {
+        $detail .= ' — the Brevo account may still need ' .
+            'activation/validation: finish the account setup ' .
+            'in the Brevo dashboard (profile, sender ' .
+            'verification), then send again';
     }
-    return [false, str_replace($apiKey, 're_…', $detail)];
+    return [false, str_replace($apiKey, 'xkeysib-…', $detail)];
 }
-/* Hosting provider send, exactly as before Resend: SMTP routes
+/* Hosting provider send, exactly as before Brevo: SMTP routes
    first when configured, PHP mail() as fallback so one broken
    setting does not silently stop every OTP; the detail says
    both outcomes. Returns [sent, detail, method]. */
@@ -917,7 +934,7 @@ function hostingSendMail(array $config, array $identity,
     return [$sent, $detail, 'php_mail'];
 }
 /* Send one automated mail from the no-reply address through
-   the active provider (config.php 'mail_provider': Resend for
+   the active provider (config.php 'mail_provider': Brevo for
    now, hosting mail when it works again) and record the
    outcome in mail_logs. "sent" means the provider accepted
    it — the panel shows exactly that, with the provider's
@@ -945,26 +962,26 @@ function sendSiteMail(PDO $pdo, array $config, string $kind,
     ];
     $headerText = implode("\r\n", $headers);
     $logFrom = $identity['from'];
-    if (resendActive($config)) {
-        $method = 'resend';
+    if (brevoActive($config)) {
+        $method = 'brevo';
         try {
-            [$sent, $detail] = resendSendMail(
+            [$sent, $detail] = brevoSendMail(
                 $config, $identity, $to, $subject, $body);
         } catch (Throwable $e) {
             $sent = false;
-            $detail = 'Resend error: ' . $e->getMessage();
+            $detail = 'Brevo error: ' . $e->getMessage();
         }
         if (!$sent) {
             /* Quick PHP mail() fallback only — deliberately NOT
                the SMTP route walk: hosting mail is the broken
-               path Resend replaces for now, and five refused/
+               path Brevo replaces for now, and five refused/
                firewalled SMTP doors would stall sign-up for
                nothing. PHP mail() answers at once; if the
                hosting quietly fixed it, the OTP still goes
                out, and the log shows both outcomes. It sends
                from the no-reply address itself, never from a
-               Resend test-sender override. */
-            $resendDetail = $detail;
+               Brevo test-sender override. */
+            $brevoDetail = $detail;
             $fallbackIdentity = $identity;
             $fallbackIdentity['from'] = $identity['reply_to'];
             $fallbackHeaders = str_replace(
@@ -976,7 +993,7 @@ function sendSiteMail(PDO $pdo, array $config, string $kind,
             $sent = phpMailSend($fallbackIdentity, $to,
                                 $encodedSubject, $body,
                                 $fallbackHeaders, $detail);
-            $detail = $resendDetail . ' | PHP mail fallback: ' . $detail;
+            $detail = $brevoDetail . ' | PHP mail fallback: ' . $detail;
             if ($sent) {
                 $method = 'php_mail';
                 $logFrom = $identity['reply_to'];
@@ -1031,7 +1048,7 @@ function phpMailSend(array $identity, string $to, string $subject,
     }
 }
 /* Email the OTP from the no-reply address through the active
-   provider (Resend for now, hosting mail later — see
+   provider (Brevo for now, hosting mail later — see
    mailProvider). Returns whether the provider accepted it —
    the account stays pending either way, and the customer can
    ask for a resend. Every attempt is in Admin → Email & OTP
@@ -2653,8 +2670,8 @@ if ($action === 'admin_login_logs') {
 /* Admin → Email & OTP: did the mail really go out? The log of
    every OTP/test attempt from the no-reply address, plus the
    current sending setup (from address, chosen provider —
-   Resend for now / hosting later — and the method the next
-   mail will use). The Resend API key itself is never sent to
+   Brevo for now / hosting later — and the method the next
+   mail will use). The Brevo API key itself is never sent to
    the panel, only whether one is filled in. */
 if ($action === 'mail_logs') {
     requireAdmin($pdo, ['super', 'admin']);
@@ -2679,7 +2696,7 @@ if ($action === 'mail_logs') {
              'reply_to' => $identity['reply_to'],
              'provider' => mailProvider($config),
              'method' => mailMethod($config),
-             'resend_configured' => resendConfigured($config),
+             'brevo_configured' => brevoConfigured($config),
              'smtp_configured' => smtpConfigured($config),
              'php_mail_available' => function_exists('mail')]);
 }

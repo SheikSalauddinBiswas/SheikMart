@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light" />
 <meta name="description" content="SheikMart — চট্টগ্রামের প্রিমিয়াম, অথেনটিক গ্যাজেটের ছোট্ট সংগ্রহ। মোবাইল ফোন কখনোই নয়।" />
-<link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261218j" />
-<link rel="apple-touch-icon" href="assets/img/favicon.png?v=20261218j" />
+<link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261218k" />
+<link rel="apple-touch-icon" href="assets/img/favicon.png?v=20261218k" />
 <title>SheikMart — কম গ্যাজেট। সেরা মান।</title>
 <!--
   SheikMart file structure (development layout):
@@ -51,7 +51,7 @@
                                         Email & OTP mail log (sent/failed
                                         per OTP/test mail from the
                                         no-reply address, provider shown:
-                                        Resend for now, hosting later)
+                                        Brevo for now, hosting later)
                                         + test mail,
                                         reports (Excel: sales / product /
                                         user / admin-login), products +
@@ -71,7 +71,7 @@
     assets/backend/api.php              PHP API (products, categories, site
                                         edit, admin users + login history,
                                         orders, compressed photo upload,
-                                        OTP mail via Resend for now /
+                                        OTP mail via Brevo for now /
                                         hosting mail later — config.php
                                         'mail_provider' switch)
     assets/backend/README.md            database setup guide (বাংলা + English)
@@ -216,16 +216,16 @@ document.documentElement.dataset.theme = "light";
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@1,6..72,500&family=IBM+Plex+Mono:wght@400;500&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="assets/css/base.css?v=20261218j" />
-<link rel="stylesheet" href="assets/css/hero.css?v=20261218j" />
-<link rel="stylesheet" href="assets/css/collection.css?v=20261218j" />
-<link rel="stylesheet" href="assets/css/sale.css?v=20261218j" />
-<link rel="stylesheet" href="assets/css/sections.css?v=20261218j" />
-<link rel="stylesheet" href="assets/css/overlays.css?v=20261218j" />
-<link rel="stylesheet" href="assets/css/effects.css?v=20261218j" />
-<link rel="stylesheet" href="assets/css/account.css?v=20261218j" />
-<link rel="stylesheet" href="assets/css/admin.css?v=20261218j" />
-<link rel="stylesheet" href="assets/css/responsive.css?v=20261218j" />
+<link rel="stylesheet" href="assets/css/base.css?v=20261218k" />
+<link rel="stylesheet" href="assets/css/hero.css?v=20261218k" />
+<link rel="stylesheet" href="assets/css/collection.css?v=20261218k" />
+<link rel="stylesheet" href="assets/css/sale.css?v=20261218k" />
+<link rel="stylesheet" href="assets/css/sections.css?v=20261218k" />
+<link rel="stylesheet" href="assets/css/overlays.css?v=20261218k" />
+<link rel="stylesheet" href="assets/css/effects.css?v=20261218k" />
+<link rel="stylesheet" href="assets/css/account.css?v=20261218k" />
+<link rel="stylesheet" href="assets/css/admin.css?v=20261218k" />
+<link rel="stylesheet" href="assets/css/responsive.css?v=20261218k" />
 </head>
 <body>
 <div id="root"><div class="app-loading" id="static-loading" role="status" aria-label="Loading">
@@ -248,22 +248,22 @@ setTimeout(function () {
 }, 2200);
 </script>
 <noscript><p style="padding:40px;font-family:sans-serif">SheikMart needs JavaScript enabled to browse the collection.</p></noscript>
-<script src="assets/js/vendor/react.min.js?v=20261218j"></script>
-<script src="assets/js/vendor/react-dom.min.js?v=20261218j"></script>
-<script src="assets/js/vendor/htm.umd.js?v=20261218j"></script>
-<script src="assets/js/data/catalog.js?v=20261218j"></script>
-<script src="assets/js/data/strings.js?v=20261218j"></script>
-<script src="assets/js/data/store.js?v=20261218j"></script>
-<script src="assets/js/data/api.js?v=20261218j"></script>
-<script src="assets/js/components/brand.js?v=20261218j"></script>
-<script src="assets/js/components/hero.js?v=20261218j"></script>
-<script src="assets/js/components/collection.js?v=20261218j"></script>
-<script src="assets/js/components/sale.js?v=20261218j"></script>
-<script src="assets/js/components/sections.js?v=20261218j"></script>
-<script src="assets/js/components/overlays.js?v=20261218j"></script>
-<script src="assets/js/components/account.js?v=20261218j"></script>
-<script src="assets/js/components/checkout.js?v=20261218j"></script>
-<script src="assets/js/components/admin.js?v=20261218j"></script>
-<script src="assets/js/app.js?v=20261218j"></script>
+<script src="assets/js/vendor/react.min.js?v=20261218k"></script>
+<script src="assets/js/vendor/react-dom.min.js?v=20261218k"></script>
+<script src="assets/js/vendor/htm.umd.js?v=20261218k"></script>
+<script src="assets/js/data/catalog.js?v=20261218k"></script>
+<script src="assets/js/data/strings.js?v=20261218k"></script>
+<script src="assets/js/data/store.js?v=20261218k"></script>
+<script src="assets/js/data/api.js?v=20261218k"></script>
+<script src="assets/js/components/brand.js?v=20261218k"></script>
+<script src="assets/js/components/hero.js?v=20261218k"></script>
+<script src="assets/js/components/collection.js?v=20261218k"></script>
+<script src="assets/js/components/sale.js?v=20261218k"></script>
+<script src="assets/js/components/sections.js?v=20261218k"></script>
+<script src="assets/js/components/overlays.js?v=20261218k"></script>
+<script src="assets/js/components/account.js?v=20261218k"></script>
+<script src="assets/js/components/checkout.js?v=20261218k"></script>
+<script src="assets/js/components/admin.js?v=20261218k"></script>
+<script src="assets/js/app.js?v=20261218k"></script>
 </body>
 </html>

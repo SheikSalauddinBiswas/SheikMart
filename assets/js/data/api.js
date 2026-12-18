@@ -1253,7 +1253,7 @@ async function smImportLocalBackup() {
    Every OTP/test mail from the no-reply address
    (noreply@sheikmart.cu.ma) is recorded server-side as
    sent / failed / blocked, with which provider carried it
-   (Resend — the temporary third-party sender while hosting
+   (Brevo — the temporary third-party sender while hosting
    mail is blocked — SMTP, or PHP mail) and the provider's own
    detail, so Admin → Email & OTP can show whether a mail
    really went out successfully. The test mail proves the
@@ -1271,12 +1271,12 @@ async function smMailLogs() {
     summary7d: data.summary_7d || { sent: 0, failed: 0, blocked: 0 },
     fromEmail: data.from_email || "",
     replyTo: data.reply_to || "",
-    /* provider: the config.php switch ('resend' for now,
+    /* provider: the config.php switch ('brevo' for now,
        'hosting' later); method: what the next mail will
-       actually use (resend / smtp / php_mail). */
+       actually use (brevo / smtp / php_mail). */
     provider: data.provider || "hosting",
     method: data.method || "php_mail",
-    resendConfigured: !!data.resend_configured,
+    brevoConfigured: !!data.brevo_configured,
     smtpConfigured: !!data.smtp_configured,
     phpMailAvailable: data.php_mail_available !== false
   };

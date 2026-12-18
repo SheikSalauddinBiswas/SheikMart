@@ -127,51 +127,60 @@ reply করতে পারবে না।
 **Email & OTP** নামে আলাদা section আছে। প্রতিটি OTP/test mail-এর
 চেষ্টা সেখানে **সফলভাবে পাঠানো হয়েছে / ব্যর্থ / blocked** হিসেবে
 record থাকে, provider-এর নিজের কারণসহ (কাকে, কখন, কোন ঠিকানা
-থেকে, Resend নাকি SMTP নাকি PHP mail)। Pending customer-এর
+থেকে, Brevo নাকি SMTP নাকি PHP mail)। Pending customer-এর
 ক্ষেত্রে Admin → Users-এও তার নামের নিচে শেষ OTP mail-এর অবস্থা
 দেখা যাবে। ওই section থেকে নিজের email-এ **test mail** পাঠিয়েও
 সঙ্গে সঙ্গে দেখা যায় accept হয়েছে কিনা।
 
-**আপাতত Resend দিয়ে OTP mail (hosting mail বন্ধ থাকায়):**
+**আপাতত Brevo দিয়ে OTP mail (hosting mail বন্ধ থাকায়):**
 Hosting-এর outgoing mail বন্ধ (সব SMTP port-এ Connection refused,
 PHP `mail()`-ও false) বলে আপাতত OTP/test mail third-party
-**Resend** (resend.com) দিয়ে যাবে — HTTPS API দিয়ে, তাই hosting-এর
+**Brevo** (brevo.com) দিয়ে যাবে — HTTPS API দিয়ে, তাই hosting-এর
 বন্ধ mail port এতে বাধা দেবে না। কোন provider mail পাঠাবে সেটা
 server-এর `config.php`-তে একটাই switch: `'mail_provider' =>
-'resend'` (আপাতত) অথবা `'hosting'` (নিজের mail)। একবারের setup:
+'brevo'` (আপাতত) অথবা `'hosting'` (নিজের mail)। একবারের setup:
 
-1. resend.com-এ account খুলুন → **Domains → Add domain**-এ
-   `sheikmart.cu.ma` দিন। Resend যে DNS record-গুলো দেখাবে
-   (DKIM TXT `resend._domainkey`, আর `send` MX + SPF TXT) সেগুলো
-   hosting-এর DNS-এ (DirectAdmin → DNS Management) হুবহু বসান।
-   ⚠️ আগের hosting mail record (MX/SPF/DKIM) **মুছবেন না** —
-   Resend-এর record আলাদা নামে বসে, দুটো setup একসাথে থাকবে,
-   তাই পরে hosting mail-এ ফেরা পরিষ্কার থাকবে। Resend-এ domain
-   **Verified** না হওয়া পর্যন্ত `noreply@sheikmart.cu.ma` থেকে
-   mail পাঠাতে Resend refuse করবে (log-এ কারণটা দেখা যাবে)।
-2. resend.com → **API Keys → Create API key** — permission
-   **Sending access** দিয়ে key তৈরি করুন (key শুধু একবারই দেখায়,
-   সঙ্গে সঙ্গে copy করুন)। Server-এর `config.php`-তে বসান:
-   `'mail_provider' => 'resend'`, `'resend_api_key' => 're_...'`
-   আর `'resend_from' => ''` (খালি মানেই
-   `noreply@sheikmart.cu.ma` থেকে যাবে)। ⚠️ API key শুধু server-এর
-   file-এই থাকবে, GitHub-এ নয়। Key বসানোর আগে code upload হলেও
-   কিছু বদলাবে না — key খালি থাকলে mail আগের hosting পথেই যাবে,
-   আর Admin → Email & OTP-তে "key বসানো হয়নি" লেখা দেখা যাবে।
+1. app.brevo.com → **Settings → Senders, Domains & Dedicated
+   IPs → Senders → Add a sender** — নাম `SheikMart`, email
+   `noreply@sheikmart.cu.ma` দিন। Brevo ওই mailbox-এ একটা
+   confirmation link পাঠাবে — hosting panel থেকে webmail-এ
+   (E-mail Accounts → webmail) ঢুকে link-টায় click করুন।
+   এতে **DNS বদলানোর দরকার নেই**। Sender verified না হওয়া
+   পর্যন্ত `noreply@sheikmart.cu.ma` থেকে mail পাঠাতে Brevo
+   refuse করবে (log-এ কারণটা দেখা যাবে)।
+2. app.brevo.com → **Settings → SMTP & API → API Keys →
+   Generate a new API key** — key তৈরি করুন (`xkeysib-` দিয়ে
+   শুরু; key শুধু একবারই দেখায়, সঙ্গে সঙ্গে copy করুন)।
+   Server-এর `config.php`-তে বসান: `'mail_provider' =>
+   'brevo'`, `'brevo_api_key' => 'xkeysib-...'` আর
+   `'brevo_from' => ''` (খালি মানেই
+   `noreply@sheikmart.cu.ma` থেকে যাবে)। ⚠️ API key শুধু
+   server-এর file-এই থাকবে, GitHub-এ নয়। Key বসানোর আগে
+   code upload হলেও কিছু বদলাবে না — key খালি থাকলে mail
+   আগের hosting পথেই যাবে, আর Admin → Email & OTP-তে "key
+   বসানো হয়নি" লেখা দেখা যাবে।
 3. Admin → **Email & OTP** থেকে নিজের Gmail-এ test mail পাঠান —
-   "সফলভাবে পাঠানো হয়েছে" আর log-এ **Resend** দেখালে OTP mail-ও
-   একই পথে customer-দের কাছে যাবে। (Domain verify হওয়ার আগে
-   তাড়াতাড়ি পরীক্ষার জন্য `resend_from`-এ
-   `onboarding@resend.dev` বসানো যায়, কিন্তু সেটা **শুধু Resend
-   account-এর মালিকের নিজের email-এই** পাঠায় — customer-রা OTP
-   পাবে না। Domain Verified হলেই `resend_from` আবার খালি করে
-   দিন। Resend free plan-এর daily/monthly limit আছে — dashboard-এ
-   খেয়াল রাখুন; limit শেষ হলে log-এ 429 কারণসহ failed দেখাবে।)
+   "সফলভাবে পাঠানো হয়েছে" আর log-এ **Brevo** দেখালে OTP mail-ও
+   একই পথে customer-দের কাছে যাবে। (Sender verify হওয়ার আগে
+   তাড়াতাড়ি পরীক্ষার জন্য `brevo_from`-এ অন্য verified sender,
+   যেমন নিজের Gmail, বসানো যায় — কিন্তু no-reply sender
+   verified হলেই `brevo_from` আবার খালি করে দিন, যাতে
+   customer-রা no-reply ঠিকানাই দেখে। Brevo free plan-এ দিনে
+   ৩০০টা মেইল পাঠানো যায় — OTP-র জন্য যথেষ্ট; limit শেষ হলে
+   log-এ কারণসহ failed দেখাবে।)
+4. (ইচ্ছা হলে, পরে) Inbox-এ পৌঁছানো আরও নিশ্চিত করতে
+   Brevo-তে domain authenticate করা যায়: **Settings →
+   Senders, Domains & Dedicated IPs → Domains**-এ
+   `sheikmart.cu.ma` যোগ করে Brevo যে DKIM/DMARC DNS
+   record-গুলো দেখাবে সেগুলো hosting DNS-এ বসান। ⚠️ আগের
+   hosting mail record (MX/SPF/DKIM) **মুছবেন না** — দুটো
+   setup একসাথে থাকবে, তাই পরে hosting mail-এ ফেরা পরিষ্কার
+   থাকবে।
 
 **Hosting mail-এ ফিরে যাওয়া:** GoogieHost outgoing mail চালু করে
 দিলে server-এর `config.php`-তে শুধু `'mail_provider' =>
 'hosting'` করে দিন — OTP mail আবার নিজের SMTP/PHP mail পথে যাবে,
-Resend key file-এ থেকে গেলেও সেটা আর ব্যবহার হবে না। তারপর
+Brevo key file-এ থেকে গেলেও সেটা আর ব্যবহার হবে না। তারপর
 Admin → Email & OTP থেকে test mail পাঠিয়ে যাচাই করুন।
 
 **Hosting mail setup / mail না এলে check (একবারের কাজ):**

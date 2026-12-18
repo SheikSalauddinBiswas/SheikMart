@@ -11,7 +11,7 @@
    Site Edit (every storefront text EN + বাংলা, logo, serials),
    Users, Email & OTP (every OTP/test mail from the no-reply
    address noreply@sheikmart.cu.ma recorded as sent / failed /
-   blocked with the provider that carried it — Resend for now
+   blocked with the provider that carried it — Brevo for now
    while hosting mail is blocked, hosting SMTP/PHP mail after
    the config.php switch back — plus a test-mail button, so
    the owner can see whether a mail really went out),
@@ -274,29 +274,30 @@ const ADM_STR = {
       statusH: "Mail sending status",
       statusSub: "OTP and test mail go out from the no-reply address — customers cannot reply to them. Every attempt is recorded in the log below, so you can see whether a mail was really sent successfully.",
       fromWord: "From (no-reply)", replyWord: "Reply-To (no-reply)",
-      methodWord: "Sending method", methodResend: "Resend (third-party, temporary)", methodSmtp: "SMTP (mailbox login)", methodPhp: "PHP mail()",
-      resendOn: "Resend is active — OTP mail goes through Resend (resend.com) from the no-reply address, because hosting outgoing mail is not sending yet. When hosting mail is fixed, set mail_provider to 'hosting' in config.php on the server to switch back; nothing else changes.",
-      resendKeyMissing: "Mail provider is set to Resend, but resend_api_key is still empty in config.php on the server — mail keeps using the hosting path until the key is pasted. At resend.com: verify sheikmart.cu.ma under Domains (add the DNS records Resend shows in the hosting DNS, without deleting the existing mail records), create a Sending-access API key, and paste it as resend_api_key in config.php.",
+      methodWord: "Sending method", methodBrevo: "Brevo (third-party, temporary)", methodSmtp: "SMTP (mailbox login)", methodPhp: "PHP mail()",
+      brevoOn: "Brevo is active — OTP mail goes through Brevo (brevo.com) from the no-reply address, because hosting outgoing mail is not sending yet. When hosting mail is fixed, set mail_provider to 'hosting' in config.php on the server to switch back; nothing else changes.",
+      brevoKeyMissing: "Mail provider is set to Brevo, but brevo_api_key is still empty in config.php on the server — mail keeps using the hosting path until the key is pasted. At app.brevo.com: verify noreply@sheikmart.cu.ma as a sender (Settings → Senders, Domains & Dedicated IPs → Senders → Add a sender; Brevo emails a confirmation link to that mailbox — open it in webmail and click it, no DNS change needed), create an API key (Settings → SMTP & API → API Keys), and paste it as brevo_api_key in config.php.",
       smtpOn: "Hosting mail is active and SMTP is configured in config.php — the reliable path.",
-      smtpOff: "Mail goes through PHP mail(), which many hosts block and Gmail often drops. Either set mail_provider to 'resend' with a Resend API key in config.php on the server, or fill the noreply mailbox's SMTP login (smtp_host / smtp_user / smtp_pass) there.",
-      phpMailOff: "PHP mail() is disabled on this hosting and no other sender is configured — set up Resend or SMTP in config.php, otherwise no OTP mail can go out.",
+      smtpOff: "Mail goes through PHP mail(), which many hosts block and Gmail often drops. Either set mail_provider to 'brevo' with a Brevo API key in config.php on the server, or fill the noreply mailbox's SMTP login (smtp_host / smtp_user / smtp_pass) there.",
+      phpMailOff: "PHP mail() is disabled on this hosting and no other sender is configured — set up Brevo or SMTP in config.php, otherwise no OTP mail can go out.",
       sent7: "sent (last 7 days)", failed7: "failed (last 7 days)", blocked7: "blocked (last 7 days)",
       testH: "Send a test mail",
-      testSub: "Send a test mail from the no-reply address to your own email through the active provider (Resend for now) and see at once whether it was accepted. Then check that inbox — and the spam folder.",
+      testSub: "Send a test mail from the no-reply address to your own email through the active provider (Brevo for now) and see at once whether it was accepted. Then check that inbox — and the spam folder.",
       testTo: "Your email address", testBtn: "Send test mail", testing: "Sending…",
       testOk: to => "Test mail was accepted and sent to " + to + ". Check the inbox — and the spam folder. If it arrives, OTP mail travels the same path.",
       testFail: "The test mail was refused — the reason is below and in the log. OTP mail will fail the same way until this is fixed.",
       invalidEmail: "Please give a valid email address.",
       logH: "Mail log",
-      logSub: "Newest first — every OTP and test mail attempt, and which provider carried it (Resend / SMTP / PHP mail). “Sent successfully” means the provider accepted it; if it is still not in the inbox, check spam and the setup list below.",
+      logSub: "Newest first — every OTP and test mail attempt, and which provider carried it (Brevo / SMTP / PHP mail). “Sent successfully” means the provider accepted it; if it is still not in the inbox, check spam and the setup list below.",
       refresh: "Refresh", loading: "Loading…", loadFailed: "Could not load the mail log: ",
       noLog: "No mail sent yet", noLogP: "When a customer signs up (OTP mail) or you send a test mail, it will appear here with its sent / failed status.",
       sentWord: "Sent successfully", failedWord: "Failed — not sent", blockedWord: "Blocked — not sent",
       kindOtp: "OTP mail", kindTest: "Test mail", toWord: "To", fromShort: "From",
       helpH: "Mail not arriving? Check these",
       helpItems: [
-        "While Resend is the provider: sheikmart.cu.ma shows “Verified” at resend.com → Domains (its DNS records — resend._domainkey TXT, send MX + SPF TXT — added in the hosting DNS, existing mail records untouched), and resend_api_key in config.php on the server holds a Sending-access key. Unverified domain or wrong key = Resend refuses, and the log shows its exact reason.",
-        "The onboarding@resend.dev test sender only delivers to the Resend account owner's own email — customers get OTP mail only from the verified domain, so resend_from in config.php stays empty once the domain verifies.",
+        "While Brevo is the provider: noreply@sheikmart.cu.ma is a verified sender in Brevo (app.brevo.com → Settings → Senders, Domains & Dedicated IPs → Senders — Brevo emails a confirmation link to that mailbox; open it in webmail and click verify), and brevo_api_key in config.php on the server holds an API key from Settings → SMTP & API → API Keys. Unverified sender or wrong key = Brevo refuses, and the log shows its exact reason.",
+        "Brevo's free plan sends 300 emails a day — far more than OTP mail needs. If the daily limit runs out, the log shows failed with Brevo's reason and OTP mail waits until the limit resets.",
+        "Optional, for stronger inbox placement: authenticate sheikmart.cu.ma in Brevo (Settings → Senders, Domains & Dedicated IPs → Domains) by adding the DKIM/DMARC DNS records Brevo shows, existing hosting mail records untouched. The verified sender alone already sends; domain authentication just makes Gmail trust the mail more.",
         "After switching back to hosting mail (mail_provider 'hosting'): the mailbox noreply@sheikmart.cu.ma exists in the hosting panel (DirectAdmin → E-mail Accounts) and its SMTP login is filled in config.php — smtp_host mail.sheikmart.cu.ma, port 587, smtp_user noreply@sheikmart.cu.ma, and that mailbox's password.",
         "SPF and DKIM for the domain are switched on — without them Gmail often puts the mail in spam or drops it.",
         "The customer checked spam / promotions, and the email address they typed is correct.",
@@ -556,29 +557,30 @@ const ADM_STR = {
       statusH: "মেইল পাঠানোর অবস্থা",
       statusSub: "OTP আর test mail no-reply ঠিকানা থেকে যায় — customer reply করতে পারবে না। প্রতিটি চেষ্টা নিচের log-এ record থাকে, তাই মেইল সত্যিই successfully send হয়েছে কিনা এখানেই দেখতে পারবেন।",
       fromWord: "From (no-reply)", replyWord: "Reply-To (no-reply)",
-      methodWord: "পাঠানোর পদ্ধতি", methodResend: "Resend (third-party, আপাতত)", methodSmtp: "SMTP (mailbox login)", methodPhp: "PHP mail()",
-      resendOn: "Resend চালু আছে — hosting-এর outgoing mail এখনো যাচ্ছে না বলে OTP mail আপাতত Resend (resend.com) দিয়ে no-reply ঠিকানা থেকে যাচ্ছে। Hosting mail ঠিক হলে server-এর config.php-তে mail_provider 'hosting' করে দিলেই আবার আগের পথে ফিরে যাবে; আর কিছু বদলাতে হবে না।",
-      resendKeyMissing: "Mail provider Resend করা আছে, কিন্তু server-এর config.php-তে resend_api_key এখনো খালি — key না বসানো পর্যন্ত মেইল hosting পথেই যাবে। resend.com-এ: Domains-এ sheikmart.cu.ma verify করুন (Resend যে DNS record-গুলো দেখাবে সেগুলো hosting DNS-এ বসান, আগের mail record মুছবেন না), Sending-access API key তৈরি করুন, তারপর config.php-তে resend_api_key হিসেবে বসান।",
+      methodWord: "পাঠানোর পদ্ধতি", methodBrevo: "Brevo (third-party, আপাতত)", methodSmtp: "SMTP (mailbox login)", methodPhp: "PHP mail()",
+      brevoOn: "Brevo চালু আছে — hosting-এর outgoing mail এখনো যাচ্ছে না বলে OTP mail আপাতত Brevo (brevo.com) দিয়ে no-reply ঠিকানা থেকে যাচ্ছে। Hosting mail ঠিক হলে server-এর config.php-তে mail_provider 'hosting' করে দিলেই আবার আগের পথে ফিরে যাবে; আর কিছু বদলাতে হবে না।",
+      brevoKeyMissing: "Mail provider Brevo করা আছে, কিন্তু server-এর config.php-তে brevo_api_key এখনো খালি — key না বসানো পর্যন্ত মেইল hosting পথেই যাবে। app.brevo.com-এ: noreply@sheikmart.cu.ma-কে sender হিসেবে verify করুন (Settings → Senders, Domains & Dedicated IPs → Senders → Add a sender; Brevo ওই mailbox-এ একটা confirmation link পাঠাবে — webmail-এ ঢুকে link-টায় click করুন, DNS বদলানোর দরকার নেই), API key তৈরি করুন (Settings → SMTP & API → API Keys), তারপর config.php-তে brevo_api_key হিসেবে বসান।",
       smtpOn: "Hosting mail চালু আছে আর config.php-তে SMTP configure করা — এটাই নির্ভরযোগ্য পথ।",
-      smtpOff: "মেইল PHP mail() দিয়ে যাচ্ছে, যেটা অনেক hosting block করে আর Gmail প্রায়ই ফেলে দেয়। হয় server-এর config.php-তে mail_provider 'resend' করে Resend API key বসান, নয়তো noreply mailbox-এর SMTP login (smtp_host / smtp_user / smtp_pass) বসান।",
-      phpMailOff: "এই hosting-এ PHP mail() বন্ধ আর অন্য কোনো sender-ও configure করা নেই — config.php-তে Resend বা SMTP বসাতেই হবে, নাহলে কোনো OTP মেইলই যাবে না।",
+      smtpOff: "মেইল PHP mail() দিয়ে যাচ্ছে, যেটা অনেক hosting block করে আর Gmail প্রায়ই ফেলে দেয়। হয় server-এর config.php-তে mail_provider 'brevo' করে Brevo API key বসান, নয়তো noreply mailbox-এর SMTP login (smtp_host / smtp_user / smtp_pass) বসান।",
+      phpMailOff: "এই hosting-এ PHP mail() বন্ধ আর অন্য কোনো sender-ও configure করা নেই — config.php-তে Brevo বা SMTP বসাতেই হবে, নাহলে কোনো OTP মেইলই যাবে না।",
       sent7: "send হয়েছে (শেষ ৭ দিন)", failed7: "failed (শেষ ৭ দিন)", blocked7: "blocked (শেষ ৭ দিন)",
       testH: "Test mail পাঠান",
-      testSub: "No-reply ঠিকানা থেকে নিজের email-এ একটা test mail পাঠিয়ে (আপাতত Resend দিয়ে) সঙ্গে সঙ্গে দেখুন accept হয়েছে কিনা। তারপর সেই inbox — আর spam folder — check করুন।",
+      testSub: "No-reply ঠিকানা থেকে নিজের email-এ একটা test mail পাঠিয়ে (আপাতত Brevo দিয়ে) সঙ্গে সঙ্গে দেখুন accept হয়েছে কিনা। তারপর সেই inbox — আর spam folder — check করুন।",
       testTo: "আপনার email ঠিকানা", testBtn: "Test mail পাঠান", testing: "পাঠানো হচ্ছে…",
       testOk: to => "Test mail accept হয়েছে এবং " + to + " ঠিকানায় পাঠানো হয়েছে। Inbox দেখুন — spam folder-ও দেখুন। মেইলটি পৌঁছালে OTP mail-ও একই পথে যাবে।",
       testFail: "Test mail-টি refuse হয়েছে — কারণটা নিচে আর log-এ আছে। এটা ঠিক না করা পর্যন্ত OTP mail-ও একইভাবে fail করবে।",
       invalidEmail: "সঠিক email ঠিকানা দিন।",
       logH: "Mail log",
-      logSub: "নতুন থেকে পুরনো — প্রতিটি OTP আর test mail-এর চেষ্টা, আর কোন provider দিয়ে গেছে (Resend / SMTP / PHP mail)। “সফলভাবে পাঠানো হয়েছে” মানে provider accept করেছে; তবু inbox-এ না এলে spam আর নিচের setup list-টা check করুন।",
+      logSub: "নতুন থেকে পুরনো — প্রতিটি OTP আর test mail-এর চেষ্টা, আর কোন provider দিয়ে গেছে (Brevo / SMTP / PHP mail)। “সফলভাবে পাঠানো হয়েছে” মানে provider accept করেছে; তবু inbox-এ না এলে spam আর নিচের setup list-টা check করুন।",
       refresh: "Refresh করুন", loading: "লোড হচ্ছে…", loadFailed: "Mail log লোড করা যায়নি: ",
       noLog: "এখনো কোনো মেইল পাঠানো হয়নি", noLogP: "Customer sign up করলে (OTP mail) অথবা আপনি test mail পাঠালে, সেটা sent / failed status-সহ এখানে দেখা যাবে।",
       sentWord: "সফলভাবে পাঠানো হয়েছে", failedWord: "ব্যর্থ — পাঠানো যায়নি", blockedWord: "Blocked — পাঠানো হয়নি",
       kindOtp: "OTP মেইল", kindTest: "Test mail", toWord: "To", fromShort: "From",
       helpH: "মেইল আসছে না? এগুলো check করুন",
       helpItems: [
-        "Resend provider থাকা অবস্থায়: resend.com → Domains-এ sheikmart.cu.ma “Verified” দেখাচ্ছে কিনা (Resend-এর DNS record-গুলো — resend._domainkey TXT, send MX + SPF TXT — hosting DNS-এ বসানো, আগের mail record অক্ষত), আর server-এর config.php-তে resend_api_key-তে Sending-access key বসানো আছে কিনা। Domain verify না হলে বা key ভুল হলে Resend refuse করবে, log-এ তার exact কারণটাই থাকবে।",
-        "onboarding@resend.dev test sender শুধু Resend account-এর মালিকের নিজের email-এই পাঠায় — customer-রা OTP পাবে শুধু verified domain থেকে, তাই domain verify হয়ে গেলে config.php-তে resend_from খালি রাখুন।",
+        "Brevo provider থাকা অবস্থায়: Brevo-তে noreply@sheikmart.cu.ma verified sender হিসেবে আছে কিনা (app.brevo.com → Settings → Senders, Domains & Dedicated IPs → Senders — Brevo ওই mailbox-এ confirmation link পাঠায়; webmail-এ ঢুকে verify click করুন), আর server-এর config.php-তে brevo_api_key-তে Settings → SMTP & API → API Keys থেকে নেওয়া API key বসানো আছে কিনা। Sender verify না হলে বা key ভুল হলে Brevo refuse করবে, log-এ তার exact কারণটাই থাকবে।",
+        "Brevo-র free plan-এ দিনে ৩০০টা মেইল পাঠানো যায় — OTP mail-এর জন্য যথেষ্টর বেশি। Daily limit শেষ হলে log-এ Brevo-র কারণসহ failed দেখাবে, আর limit reset না হওয়া পর্যন্ত OTP mail অপেক্ষা করবে।",
+        "ইচ্ছা হলে, inbox-এ পৌঁছানো আরও নিশ্চিত করতে: Brevo-তে sheikmart.cu.ma domain authenticate করুন (Settings → Senders, Domains & Dedicated IPs → Domains) — Brevo যে DKIM/DMARC DNS record-গুলো দেখাবে সেগুলো বসান, আগের hosting mail record অক্ষত রেখে। শুধু verified sender দিয়েই মেইল যায়; domain authentication করলে Gmail মেইলটাকে আরও বেশি বিশ্বাস করে।",
         "Hosting mail-এ ফিরে যাওয়ার পর (mail_provider 'hosting'): hosting panel-এ (DirectAdmin → E-mail Accounts) noreply@sheikmart.cu.ma mailbox-টা আছে কিনা আর server-এর config.php-তে ওই mailbox-এর SMTP login বসানো আছে কিনা — smtp_host mail.sheikmart.cu.ma, port 587, smtp_user noreply@sheikmart.cu.ma, আর mailbox-এর password।",
         "Domain-এর SPF আর DKIM চালু আছে কিনা — এগুলো না থাকলে Gmail মেইল spam-এ ফেলে দেয় বা একদমই নেয় না।",
         "Customer spam / promotions folder check করেছে কিনা, আর তার দেওয়া email ঠিকানাটা ঠিক আছে কিনা।",
@@ -1756,7 +1758,7 @@ function AdmUsers({ A }) {
    admin test mail) goes out from the no-reply address
    noreply@sheikmart.cu.ma — Reply-To is the same no-reply
    address, so nobody can reply to it — through the provider
-   chosen in config.php (Resend, the temporary third-party
+   chosen in config.php (Brevo, the temporary third-party
    sender, while hosting mail is blocked; hosting SMTP/PHP
    mail after switching mail_provider back to 'hosting').
    Every attempt is recorded server-side (mail_logs) as sent /
@@ -1826,12 +1828,12 @@ function AdmMail({ A }) {
   </section>`;
   const summary = (data && data.summary7d) || { sent: 0, failed: 0, blocked: 0 };
   const methodLabel = !data ? m.loading
-    : data.method === "resend" ? m.methodResend
+    : data.method === "brevo" ? m.methodBrevo
     : data.method === "smtp" ? m.methodSmtp : m.methodPhp;
   const providerNote = !data ? ""
-    : data.method === "resend" ? m.resendOn
-    : data.provider === "resend" && !data.resendConfigured
-      ? m.resendKeyMissing
+    : data.method === "brevo" ? m.brevoOn
+    : data.provider === "brevo" && !data.brevoConfigured
+      ? m.brevoKeyMissing
       : data.smtpConfigured ? m.smtpOn : m.smtpOff;
   return html`
   <div>
@@ -1896,7 +1898,7 @@ function AdmMail({ A }) {
             <span>${row.kind === "test" ? m.kindTest : m.kindOtp}
               · ${row.createdAt ? admDate(row.createdAt, lang) : ""}
               · ${m.fromShort}: ${row.from}
-              · ${row.method === "resend" ? "Resend"
+              · ${row.method === "brevo" ? "Brevo"
                 : row.method === "smtp" ? "SMTP" : "PHP mail"}</span>
             ${row.detail && html`<span className="adm-mail-detail">${row.detail}</span>`}
           </div>
