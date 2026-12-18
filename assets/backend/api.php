@@ -4,6 +4,21 @@
  * sheikmart_database.sql.
  *
  *   GET  api.php?action=health          backend + DB check
+ *   GET  api.php?action=boot            everything the page needs
+ *                                       to open, in ONE request:
+ *                                       setup state, categories,
+ *                                       products, site settings,
+ *                                       admin + customer session.
+ *                                       (The page used to fire five
+ *                                       parallel requests; PHP's
+ *                                       session lock serialised
+ *                                       them, so on slow shared
+ *                                       hosting they queued past
+ *                                       the browser timeout and the
+ *                                       shop reported a database
+ *                                       error that was really just
+ *                                       a queue. One request, one
+ *                                       database connection.)
  *   GET  api.php?action=products        public catalogue
  *   GET  api.php?action=categories      public categories
  *   GET  api.php?action=site            site texts / sale / payments
@@ -77,12 +92,32 @@ header('Pragma: no-cache');
 
 $config = require __DIR__ . '/config.php';
 
-session_set_cookie_params([
-    'httponly' => true,
-    'samesite' => 'Lax',
-    'secure'   => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
-]);
-session_start();
+$action = $_GET['action'] ?? 'health';
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+/* Start a session ONLY for actions that use one. PHP locks the
+   session file for the whole request, so when every public
+   request (health / categories / products / site) started a
+   session, one visitor's parallel page-load requests queued
+   behind each other — and an admin login submitted in that
+   window queued behind them too, which looked exactly like a
+   database connection error. Public catalogue reads need no
+   session at all, and boot needs one only when the browser
+   already carries the cookie (a logged-in admin/customer);
+   a first-time visitor gets no cookie and no lock. */
+$publicActions = ['health', 'categories', 'products', 'site',
+                  'verify_serial'];
+$needsSession = !in_array($action, $publicActions, true) &&
+    ($action !== 'boot' || !empty($_COOKIE[session_name()]));
+if ($needsSession) {
+    session_set_cookie_params([
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure'   => (!empty($_SERVER['HTTPS']) &&
+                       $_SERVER['HTTPS'] !== 'off'),
+    ]);
+    session_start();
+}
 
 /* Any unexpected failure answers JSON, never an HTML error page
    the panel cannot read (which once looked like a silent save). */
@@ -111,18 +146,32 @@ function db(array $config): PDO {
     if (strpos($config['db_name'], 'CHANGE_ME') === 0) {
         fail('Database is not configured yet — fill in assets/backend/config.php', 503);
     }
-    try {
-        $pdo = new PDO(
-            'mysql:host=' . $config['db_host'] . ';dbname=' . $config['db_name'] .
-            ';charset=utf8mb4',
-            $config['db_user'],
-            $config['db_pass'],
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
-        );
-    } catch (PDOException $e) {
-        fail('Database connection failed. Check config.php.', 503);
+    /* Shared hosting occasionally refuses a connection for a
+       moment (too many connections / server busy). One short
+       retry turns that blip into a slightly slower page instead
+       of a "database connection failed" error; a genuinely wrong
+       config still fails, just a fraction later. The connect
+       timeout keeps a dead database server from hanging the
+       request until the browser gives up. */
+    $lastError = null;
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        try {
+            $pdo = new PDO(
+                'mysql:host=' . $config['db_host'] . ';dbname=' .
+                $config['db_name'] . ';charset=utf8mb4',
+                $config['db_user'],
+                $config['db_pass'],
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                 PDO::ATTR_TIMEOUT => 5]
+            );
+            return $pdo;
+        } catch (PDOException $e) {
+            $lastError = $e;
+            if ($attempt === 0) usleep(300000);
+        }
     }
+    fail('Database connection failed. Check config.php.', 503);
     return $pdo;
 }
 function slugify(string $text): string {
@@ -309,20 +358,22 @@ function closeAdminLoginLog(PDO $pdo, string $reason): void {
                        (int)$_SESSION['admin_login_log_id']]);
     } catch (Throwable $e) { /* never block logout */ }
 }
-function requireAdmin(PDO $pdo, array $roles = ['super', 'admin', 'editor']): array {
-    if (!empty($_SESSION['admin_id'])
-        && isset($_SESSION['admin_last_activity'])
-        && time() - (int)$_SESSION['admin_last_activity'] > ADMIN_IDLE_SECONDS) {
-        closeAdminLoginLog($pdo, 'idle');
-        $_SESSION = [];
-        session_destroy();
-        fail('Session expired after 15 minutes without activity. Please log in again.', 401);
+/* True when the admin session sat idle past the limit (and has
+   been ended). Boot uses this silently — an expired session just
+   means "not logged in" for the page load — while requireAdmin
+   turns it into the panel's expiry message. */
+function adminSessionExpired(PDO $pdo): bool {
+    if (empty($_SESSION['admin_id'])
+        || !isset($_SESSION['admin_last_activity'])
+        || time() - (int)$_SESSION['admin_last_activity'] <= ADMIN_IDLE_SECONDS) {
+        return false;
     }
-    $user = currentAdmin($pdo);
-    if (!$user) fail('Please log in first.', 401);
-    if (!in_array($user['role'], $roles, true)) {
-        fail('Your role cannot do this.', 403);
-    }
+    closeAdminLoginLog($pdo, 'idle');
+    $_SESSION = [];
+    session_destroy();
+    return true;
+}
+function touchAdminSession(PDO $pdo): void {
     $_SESSION['admin_last_activity'] = time();
     /* Keep the login-history row's last-activity fresh (throttled;
        the panel pings admin_heartbeat only while truly active). */
@@ -331,6 +382,17 @@ function requireAdmin(PDO $pdo, array $roles = ['super', 'admin', 'editor']): ar
         $_SESSION['admin_log_touched'] = time();
         touchAdminLoginLog($pdo);
     }
+}
+function requireAdmin(PDO $pdo, array $roles = ['super', 'admin', 'editor']): array {
+    if (adminSessionExpired($pdo)) {
+        fail('Session expired after 15 minutes without activity. Please log in again.', 401);
+    }
+    $user = currentAdmin($pdo);
+    if (!$user) fail('Please log in first.', 401);
+    if (!in_array($user['role'], $roles, true)) {
+        fail('Your role cannot do this.', 403);
+    }
+    touchAdminSession($pdo);
     return $user;
 }
 /* First-run setup lock. The moment an admin account exists, setup
@@ -340,22 +402,32 @@ function requireAdmin(PDO $pdo, array $roles = ['super', 'admin', 'editor']): ar
    can never re-claim the panel. Recovery from a total lockout is
    a hosting/phpMyAdmin job, never a public form. */
 function adminSetupDone(PDO $pdo): bool {
-    /* Older imports already have this table; create it if a
-       partial import missed it, so health never dies on it. */
-    $pdo->exec(
-        'CREATE TABLE IF NOT EXISTS site_settings (
-           setting_key VARCHAR(60) NOT NULL,
-           setting_value LONGTEXT NULL,
-           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-             ON UPDATE CURRENT_TIMESTAMP,
-           PRIMARY KEY (setting_key)
-         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-           COLLATE=utf8mb4_unicode_ci');
-    $stmt = $pdo->prepare(
-        "SELECT setting_value FROM site_settings
-         WHERE setting_key = 'admin_setup_done'");
-    $stmt->execute();
-    $value = $stmt->fetchColumn();
+    /* This runs on every page load (boot/health), so it must stay
+       a single indexed SELECT. The table is created only if a
+       partial import missed it — not with a CREATE TABLE IF NOT
+       EXISTS on every visit, which is needless DDL traffic on
+       shared hosting. */
+    $readMarker = function () use ($pdo) {
+        $stmt = $pdo->prepare(
+            "SELECT setting_value FROM site_settings
+             WHERE setting_key = 'admin_setup_done'");
+        $stmt->execute();
+        return $stmt->fetchColumn();
+    };
+    try {
+        $value = $readMarker();
+    } catch (PDOException $e) {
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS site_settings (
+               setting_key VARCHAR(60) NOT NULL,
+               setting_value LONGTEXT NULL,
+               updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+                 ON UPDATE CURRENT_TIMESTAMP,
+               PRIMARY KEY (setting_key)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+               COLLATE=utf8mb4_unicode_ci');
+        $value = $readMarker();
+    }
     if ($value !== false && json_decode((string)$value, true) === true) {
         return true;
     }
@@ -465,29 +537,49 @@ function compressUploadedImage(array $file, array $config): array {
     ];
 }
 
+/* Attach images / specs / finishes / variants to product rows.
+   Batched: four queries for the whole catalogue, however many
+   products there are. (This used to run four queries PER
+   product on every page load — fine for five gadgets, a slow
+   page-load queue on shared hosting as the catalogue grows.) */
+function productsPayload(PDO $pdo, array $rows): array {
+    if (!$rows) return [];
+    $ids = array_map(fn($p) => (int)$p['id'], $rows);
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    $load = function (string $table, string $cols, string $order)
+        use ($pdo, $in, $ids): array {
+        $stmt = $pdo->prepare(
+            "SELECT product_id, $cols FROM $table
+             WHERE product_id IN ($in) ORDER BY $order");
+        $stmt->execute($ids);
+        $grouped = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $pid = (int)$row['product_id'];
+            unset($row['product_id']);
+            $grouped[$pid][] = $row;
+        }
+        return $grouped;
+    };
+    $images   = $load('product_images', 'image_path, is_main',
+                      'is_main DESC, sort_order, id');
+    $specs    = $load('product_specs', 'spec_key, spec_value',
+                      'sort_order, id');
+    $finishes = $load('product_finishes', 'name, color_hex',
+                      'sort_order, id');
+    $variants = $load('product_variants', 'name, extra_price',
+                      'sort_order, id');
+    foreach ($rows as &$p) {
+        $id = (int)$p['id'];
+        $p['images']   = $images[$id] ?? [];
+        $p['specs']    = $specs[$id] ?? [];
+        $p['finishes'] = $finishes[$id] ?? [];
+        $p['variants'] = $variants[$id] ?? [];
+    }
+    unset($p);
+    return $rows;
+}
 function productPayload(PDO $pdo, array $p): array {
-    $id = (int)$p['id'];
-    $images = $pdo->prepare(
-        'SELECT image_path, is_main FROM product_images
-         WHERE product_id = ? ORDER BY is_main DESC, sort_order, id');
-    $images->execute([$id]);
-    $specs = $pdo->prepare(
-        'SELECT spec_key, spec_value FROM product_specs
-         WHERE product_id = ? ORDER BY sort_order, id');
-    $specs->execute([$id]);
-    $finishes = $pdo->prepare(
-        'SELECT name, color_hex FROM product_finishes
-         WHERE product_id = ? ORDER BY sort_order, id');
-    $finishes->execute([$id]);
-    $variants = $pdo->prepare(
-        'SELECT name, extra_price FROM product_variants
-         WHERE product_id = ? ORDER BY sort_order, id');
-    $variants->execute([$id]);
-    $p['images']   = $images->fetchAll();
-    $p['specs']    = $specs->fetchAll();
-    $p['finishes'] = $finishes->fetchAll();
-    $p['variants'] = $variants->fetchAll();
-    return $p;
+    return productsPayload($pdo, [$p])[0];
 }
 
 /* ---------------- trash (1-day recycle bin) ----------------
@@ -539,10 +631,28 @@ function trashDeletePhotoFiles(array $payload, array $config): void {
         }
     }
 }
-/* Permanently delete everything whose 24 hours are over. Runs on
-   health (every site visit) and before any trash action, so an
-   expired item never survives past the next visit. */
-function trashPurgeExpired(PDO $pdo, array $config): void {
+/* Permanently delete everything whose 24 hours are over. Runs
+   before any trash action, and on boot/health at most once an
+   hour (a stamp file in the uploads folder remembers the last
+   run) — every single page visit used to pay for a CREATE TABLE
+   check plus a purge scan, which is pure overhead on shared
+   hosting for a bin that changes once a day. An expired item
+   still never survives more than an hour past its 24 hours,
+   and opening Admin → Trash always purges immediately. */
+function trashPurgeExpired(PDO $pdo, array $config, bool $force = false): void {
+    if (!$force) {
+        $stamp = rtrim($config['upload_dir'] ?? '', '/') .
+                 '/.trash-purge-stamp';
+        if (is_file($stamp) && time() - (int)@filemtime($stamp) < 3600) {
+            return;
+        }
+        /* Claim this hour's run before doing the work, so a burst
+           of simultaneous visits does not all purge at once. If
+           the stamp cannot be written, purge anyway — correctness
+           (24-hour deletion) beats the optimisation. */
+        if (!is_dir(dirname($stamp))) @mkdir(dirname($stamp), 0755, true);
+        @touch($stamp);
+    }
     ensureTrashTable($pdo);
     $rows = $pdo->query(
         'SELECT id, item_type, payload FROM trash_items
@@ -731,14 +841,39 @@ function trashRestoreItem(PDO $pdo, array $config, array $trash): string {
     throw new RuntimeException('Unknown trash item.');
 }
 
-$action = $_GET['action'] ?? 'health';
-$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+/* ---------- catalogue payloads (shared by boot + single reads) ---------- */
+function categoriesPayload(PDO $pdo): array {
+    return $pdo->query(
+        'SELECT id, slug, name_en, name_bn, sort_order, is_active
+         FROM categories ORDER BY sort_order, id')->fetchAll();
+}
+function productsListPayload(PDO $pdo, bool $admin): array {
+    ensureDiscountPriceColumn($pdo);
+    $where = $admin ? '' : 'WHERE p.is_hidden = 0 AND c.is_active = 1';
+    $rows = $pdo->query(
+        "SELECT p.*, c.slug AS category_slug, c.name_en AS category_en,
+                c.name_bn AS category_bn
+         FROM products p JOIN categories c ON c.id = p.category_id
+         $where ORDER BY p.sort_order, p.id")->fetchAll();
+    return productsPayload($pdo, $rows);
+}
+function siteSettingsPayload(PDO $pdo): array {
+    $rows = $pdo->query('SELECT setting_key, setting_value FROM site_settings')
+        ->fetchAll();
+    $settings = [];
+    foreach ($rows as $row) {
+        if ($row['setting_key'] === 'admin_setup_done') continue;
+        $settings[$row['setting_key']] =
+            json_decode($row['setting_value'] ?? 'null', true);
+    }
+    return $settings;
+}
 
 /* ---------- public ---------- */
 if ($action === 'health') {
     $pdo = db($config);
     $pdo->query('SELECT 1');
-    /* Every visit purges trash older than 24 hours for good. */
+    /* Trash older than 24 hours is purged for good (hourly). */
     try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
     respond(['ok' => true, 'service' => 'SheikMart API',
              'database' => 'connected',
@@ -746,35 +881,68 @@ if ($action === 'health') {
 }
 $pdo = db($config);
 
+/* One request opens the whole page: setup state, categories,
+   products, site settings and — when the browser carries a
+   session cookie — the logged-in admin and customer. This
+   replaces five parallel requests that PHP's session lock
+   serialised into a queue on slow hosting. The single-read
+   actions below stay for the admin panel's own refreshes and
+   for older cached page code. */
+if ($action === 'boot') {
+    try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
+    $admin = null;
+    $csrf = '';
+    if (!empty($_SESSION['admin_id']) && !adminSessionExpired($pdo)) {
+        $admin = currentAdmin($pdo);
+        if ($admin) {
+            touchAdminSession($pdo);
+            if (empty($_SESSION['csrf'])) {
+                $_SESSION['csrf'] = bin2hex(random_bytes(32));
+            }
+            $csrf = $_SESSION['csrf'];
+        }
+    }
+    $customer = null;
+    $customerOrders = [];
+    if (!empty($_SESSION['customer_phone'])) {
+        $stmt = $pdo->prepare(
+            'SELECT id, name, phone, created_at FROM customers
+             WHERE phone = ?');
+        $stmt->execute([$_SESSION['customer_phone']]);
+        $row = $stmt->fetch();
+        if ($row) {
+            $customer = $row;
+            $customerOrders = ordersPayload(
+                $pdo, 'WHERE phone = ?', [$_SESSION['customer_phone']]);
+        }
+    }
+    respond([
+        'ok' => true,
+        'database' => 'connected',
+        'setup_required' => !adminSetupDone($pdo),
+        'categories' => categoriesPayload($pdo),
+        'products' => productsListPayload($pdo, false),
+        'settings' => siteSettingsPayload($pdo),
+        'user' => $admin,
+        'csrf' => $csrf,
+        'customer' => $customer,
+        'customer_orders' => $customerOrders,
+    ]);
+}
+
 if ($action === 'categories') {
-    $rows = $pdo->query(
-        'SELECT id, slug, name_en, name_bn, sort_order, is_active
-         FROM categories ORDER BY sort_order, id')->fetchAll();
-    respond(['ok' => true, 'categories' => $rows]);
+    respond(['ok' => true, 'categories' => categoriesPayload($pdo)]);
 }
 
 if ($action === 'products' || $action === 'admin_products') {
     if ($action === 'admin_products') requireAdmin($pdo);
-    ensureDiscountPriceColumn($pdo);
-    $where = $action === 'products' ? 'WHERE p.is_hidden = 0 AND c.is_active = 1' : '';
-    $rows = $pdo->query(
-        "SELECT p.*, c.slug AS category_slug, c.name_en AS category_en,
-                c.name_bn AS category_bn
-         FROM products p JOIN categories c ON c.id = p.category_id
-         $where ORDER BY p.sort_order, p.id")->fetchAll();
     respond(['ok' => true,
-             'products' => array_map(fn($p) => productPayload($pdo, $p), $rows)]);
+             'products' => productsListPayload(
+                 $pdo, $action === 'admin_products')]);
 }
 
 if ($action === 'site') {
-    $rows = $pdo->query('SELECT setting_key, setting_value FROM site_settings')
-        ->fetchAll();
-    $settings = [];
-    foreach ($rows as $row) {
-        if ($row['setting_key'] === 'admin_setup_done') continue;
-        $settings[$row['setting_key']] = json_decode($row['setting_value'] ?? 'null', true);
-    }
-    respond(['ok' => true, 'settings' => $settings]);
+    respond(['ok' => true, 'settings' => siteSettingsPayload($pdo)]);
 }
 
 if ($action === 'verify_serial') {
@@ -1582,7 +1750,7 @@ if ($action === 'change_password' && $method === 'POST') {
 /* ---------- admin: trash (restore within 24 hours) ---------- */
 if ($action === 'trash_list') {
     $me = requireAdmin($pdo);
-    trashPurgeExpired($pdo, $config);
+    trashPurgeExpired($pdo, $config, true);
     /* Editors run products/categories/orders; customers, admin
        users and serials stay with admins. Payloads (which hold
        password hashes) never leave the server. */
@@ -1597,7 +1765,7 @@ if (in_array($action, ['trash_restore', 'trash_purge'], true) &&
     $method === 'POST') {
     $me = requireAdmin($pdo);
     requireCsrf();
-    trashPurgeExpired($pdo, $config);
+    trashPurgeExpired($pdo, $config, true);
     $id = (int)(body()['id'] ?? 0);
     $stmt = $pdo->prepare('SELECT * FROM trash_items WHERE id = ?');
     $stmt->execute([$id]);
@@ -1627,7 +1795,7 @@ if (in_array($action, ['trash_restore', 'trash_purge'], true) &&
 if ($action === 'trash_empty' && $method === 'POST') {
     $me = requireAdmin($pdo);
     requireCsrf();
-    trashPurgeExpired($pdo, $config);
+    trashPurgeExpired($pdo, $config, true);
     $where = in_array($me['role'], ['super', 'admin'], true)
         ? '' : "WHERE item_type IN ('product', 'category', 'order')";
     $rows = $pdo->query(

@@ -167,7 +167,7 @@ function hasAdminUsers() {
    No default username or password ships with the site. */
 async function createFirstAdmin(name, username, password) {
   if (typeof SM_API !== "undefined" && SM_API.mode === "unknown") {
-    await smWaitBoot(6000);
+    await smWaitBoot();
     if (SM_API.mode === "unknown") {
       return { error: "সংযোগে সমস্যা — আবার চেষ্টা করুন। / Connection problem — try again." };
     }
@@ -271,7 +271,7 @@ function setAdminSession(on, username, reason) {
    Live mode checks the hashed password in the database. */
 async function adminLogin(username, password) {
   if (typeof SM_API !== "undefined" && SM_API.mode === "unknown") {
-    await smWaitBoot(6000);
+    await smWaitBoot();
     if (SM_API.mode === "unknown") {
       return { error: "সংযোগে সমস্যা — আবার চেষ্টা করুন। / Connection problem — try again." };
     }

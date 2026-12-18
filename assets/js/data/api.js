@@ -38,9 +38,16 @@
    while live: it is purged before first paint on the live
    domain and the moment any host proves to have the backend,
    so a slow database shows an empty shop for a moment — never
-   the old demo. Boot fetches run in parallel with timeouts and
-   never hold the logo loading screen past ~2 seconds (app.js
-   caps it; late data fills in behind the open shop). */
+   the old demo. Boot is ONE request (action=boot: catalogue,
+   site settings and both sessions together). It used to be
+   five parallel requests, but PHP locks the session file per
+   request, so on slow shared hosting they queued behind each
+   other, blew the old 3.5s timeout, retried as five more, and
+   the shop reported a "database connection error" that was
+   really just that queue — admin logins queued behind it too.
+   One request cannot queue behind itself. Boot never holds
+   the logo loading screen past ~2 seconds (app.js caps it;
+   late data fills in behind the open shop). */
 
 const SM_API = {
   mode: "unknown",          /* "live" | "demo" once ready resolves */
@@ -52,6 +59,8 @@ const SM_API = {
   snapshot: null,           /* last server-confirmed catalogue state */
   localBackup: null,        /* unsynced edits found in this browser */
   lastSyncError: "",
+  customerSession: null,    /* {account, orders} restored by boot */
+  customerChecked: false,   /* boot already asked — no second call */
   ready: null               /* Promise, resolves when mode is known */
 };
 
@@ -73,7 +82,10 @@ function smWaitBoot(ms) {
   if (SM_API.mode !== "unknown" || !SM_API.ready) return Promise.resolve(SM_API.mode);
   return Promise.race([
     SM_API.ready,
-    new Promise(r => setTimeout(() => r(SM_API.mode), ms || 6000))
+    /* Boot itself is bounded (~8s + one retry), so waiting for
+       it properly beats declaring a connection problem while
+       a slow-but-healthy server is still answering. */
+    new Promise(r => setTimeout(() => r(SM_API.mode), ms || 18000))
   ]);
 }
 
@@ -113,6 +125,7 @@ async function smFetch(action, options) {
     const err = new Error(
       "Could not reach the server. Check your connection and try again.");
     err.isNetworkError = true;
+    err.isTimeout = !!(e && e.name === "AbortError");
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
@@ -358,12 +371,12 @@ function smClearLocalBackupKeys() {
 }
 
 /* ---------------- boot: detect backend, load database state ----------------
-   Everything runs IN PARALLEL with a timeout (health, categories,
-   products, site settings, admin session in one round trip), so a
-   healthy database answers inside the loading screen's ~2s budget
-   and a slow one never holds the logo screen hostage — app.js
-   opens the shop at ~1.8s and late results fill in behind it via
-   smBootUpdated(). Rules that must not break:
+   ONE request (action=boot) carries setup state, categories,
+   products, site settings and both sessions, so a healthy
+   database answers inside the loading screen's ~2s budget and
+   a slow one never holds the logo screen hostage — app.js
+   opens the shop at ~1.8s and late results fill in behind it
+   via smBootUpdated(). Rules that must not break:
    - live domain, or a backend that answers with a JSON error, or
      a backend that times out / cannot be reached: LIVE mode.
      Nothing is saved in the browser, the setup form never
@@ -371,92 +384,109 @@ function smClearLocalBackupKeys() {
    - demo ONLY when the answer is not JSON at all away from the
      live domain (404 / PHP source / SPA fallback = no backend
      exists here, i.e. this preview). */
-async function smBoot() {
-  const attempt = () => Promise.allSettled([
-    smFetch("health", { timeout: 3500 }),
-    smFetch("categories", { timeout: 3500 }),
-    smFetch("products", { timeout: 3500 }),
-    smFetch("site", { timeout: 3500 }),
-    smFetch("me", { timeout: 3500 })
-  ]);
-  let [health, cats, prods, site, me] = await attempt();
-  /* One background retry for a network hiccup / slow shared
-     hosting. The shop is already open by now; this only decides
-     how soon the real catalogue replaces the empty shop. A
-     non-JSON answer away from the live domain needs no retry:
-     there is simply no backend here. */
-  if (health.status === "rejected" && !health.reason.isApiError &&
-      !(health.reason.nonJson && !smIsLiveHost())) {
-    await new Promise(r => setTimeout(r, 500));
-    [health, cats, prods, site, me] = await attempt();
-  }
-  if (health.status === "rejected") {
-    const e = health.reason;
-    if (e.nonJson && !smIsLiveHost() && !e.isApiError) {
-      SM_API.mode = "demo"; /* no backend at all — preview only */
-      smBootUpdated();
-      return SM_API.mode;
-    }
-    /* Backend/database down or unreachable. Stay LIVE so nothing
-       is ever saved in the browser, the setup form never
-       reappears (setupRequired stays false) and no sample/demo
-       data renders; the panel shows the connection error with a
-       retry until it is back. */
-    SM_API.mode = "live";
-    SM_API.setupRequired = false;
-    smPurgeSampleData();
-    SM_API.lastSyncError = e.isApiError ? e.message
-      : "Could not reach the database. Check your connection and try again.";
-    SM_API.localBackup = smDetectLocalBackup();
+function smBootFailed(e) {
+  if (e.nonJson && !smIsLiveHost() && !e.isApiError) {
+    SM_API.mode = "demo"; /* no backend at all — preview only */
     smBootUpdated();
     return SM_API.mode;
   }
+  /* Backend/database down or unreachable. Stay LIVE so nothing
+     is ever saved in the browser, the setup form never
+     reappears (setupRequired stays false) and no sample/demo
+     data renders; the panel shows the connection error with a
+     retry until it is back. */
   SM_API.mode = "live";
-  SM_API.setupRequired = !!health.value.setup_required;
+  SM_API.setupRequired = false;
+  smPurgeSampleData();
+  SM_API.lastSyncError = e.isApiError ? e.message
+    : "Could not reach the database. Check your connection and try again.";
+  SM_API.localBackup = smDetectLocalBackup();
+  smBootUpdated();
+  return SM_API.mode;
+}
+function smApplyBootData(data) {
+  SM_API.mode = "live";
+  SM_API.setupRequired = !!data.setup_required;
   /* Real backend proven: sample/demo data leaves the page before
      any database state is applied, whatever happens next. */
   smPurgeSampleData();
   SM_API.localBackup = smDetectLocalBackup();
+  smApplySiteSettings(data.settings);
+  smApplyCatalog(data.categories, data.products);
+  SM_API.catalogLoaded = true;
+  SM_API.lastSyncError = "";
+  smMarkSynced();
+  SM_API.adminUser = data.user || null;
+  SM_API.csrf = data.csrf || "";
+  SM_API.customerChecked = data.customerChecked !== false;
+  SM_API.customerSession = data.customer
+    ? { account: smMapCustomer(data.customer),
+        orders: (data.customer_orders || []).map(smMapOrder) }
+    : null;
   smBootUpdated();
-  const applyCatalog = (c, pr, si) => {
-    if (si.status === "fulfilled") smApplySiteSettings(si.value.settings);
-    if (c.status === "fulfilled" && pr.status === "fulfilled") {
-      smApplyCatalog(c.value.categories, pr.value.products);
-      SM_API.catalogLoaded = true;
-      SM_API.lastSyncError = "";
-      smMarkSynced();
-    }
-    smBootUpdated();
-  };
-  applyCatalog(cats, prods, site);
-  if (!SM_API.catalogLoaded) {
-    /* Health answered but the catalogue timed out / failed: stay
-       live (edits are not silently kept local), block syncing,
-       and retry the catalogue in the background a few times. */
-    const failed = [cats, prods, site].find(r => r.status === "rejected");
-    SM_API.lastSyncError = failed ? failed.reason.message : "";
-    smBootUpdated();
-    (async () => {
-      for (let i = 0; i < 3 && !SM_API.catalogLoaded; i++) {
-        await new Promise(r => setTimeout(r, 1500 * (i + 1)));
-        const [c2, p2, s2] = await Promise.allSettled([
-          smFetch("categories", { timeout: 5000 }),
-          smFetch("products", { timeout: 5000 }),
-          smFetch("site", { timeout: 5000 })
-        ]);
-        applyCatalog(c2, p2, s2);
-      }
-    })();
-  }
-  if (me.status === "fulfilled") {
-    SM_API.adminUser = me.value.user;
-    SM_API.csrf = me.value.csrf || "";
-    smBootUpdated();
+  if (SM_API.adminUser) {
     /* Hidden products + serials for the panel; background only,
        never blocks the shop. */
     smLoadAdminCatalog().then(smBootUpdated).catch(() => {});
   }
   return SM_API.mode;
+}
+async function smBoot() {
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const data = await smFetch("boot", { timeout: 8000 });
+      return smApplyBootData(data);
+    } catch (e) {
+      lastError = e;
+      /* An older api.php still on the server (changed-files
+         upload caught mid-way) does not know boot yet: fall
+         back to the single-read actions, one at a time so
+         they cannot queue behind the session lock. */
+      if (e.status === 404 && /unknown action/i.test(e.message)) {
+        return smBootLegacy();
+      }
+      /* No backend here at all (preview): retrying only delays
+         demo mode. A JSON error other than a transient 503
+         (database busy/refused for a moment) will not heal by
+         asking again either. Network failures, timeouts and
+         503s get exactly one retry — a single request, so the
+         retry can never become a pile-up. */
+      const retryable = e.isNetworkError || e.status === 503;
+      if (!retryable || (e.nonJson && !smIsLiveHost())) break;
+      if (attempt === 0) {
+        await new Promise(r => setTimeout(r, 800));
+      }
+    }
+  }
+  return smBootFailed(lastError);
+}
+/* Boot against an api.php from before action=boot existed.
+   Sequential on purpose (see the session-lock note above);
+   only ever runs during a partial upload. */
+async function smBootLegacy() {
+  try {
+    const health = await smFetch("health", { timeout: 8000 });
+    const cats = await smFetch("categories", { timeout: 8000 });
+    const prods = await smFetch("products", { timeout: 8000 });
+    const site = await smFetch("site", { timeout: 8000 });
+    let me = null;
+    try { me = await smFetch("me", { timeout: 8000 }); }
+    catch (e) { /* not logged in — normal for visitors */ }
+    return smApplyBootData({
+      setup_required: health.setup_required,
+      categories: cats.categories,
+      products: prods.products,
+      settings: site.settings,
+      user: me ? me.user : null,
+      csrf: me ? me.csrf : "",
+      customer: null,
+      customer_orders: [],
+      customerChecked: false
+    });
+  } catch (e) {
+    return smBootFailed(e);
+  }
 }
 
 /* After admin login (or with a live session): the panel needs ALL
@@ -493,9 +523,27 @@ async function smLoadAdminData() {
   return { orders: (orders.orders || []).map(smMapOrder), accounts };
 }
 
+/* Login calls get a generous timeout and ONE retry on a
+   network failure / timeout / transient 503 — the moments
+   shared hosting is merely slow must not read as "database
+   connection error" at the login form. A wrong password is a
+   JSON answer, never retried. (If the first attempt actually
+   logged in but its answer was lost, the retry simply logs in
+   again — harmless.) */
+async function smLoginFetch(action, body) {
+  try {
+    return await smFetch(action, { body, timeout: 20000 });
+  } catch (e) {
+    if (!e.isNetworkError && e.status !== 503) throw e;
+    await new Promise(r => setTimeout(r, 800));
+    return smFetch(action, { body, timeout: 20000 });
+  }
+}
+
 /* ---------------- admin auth (server session) ---------------- */
 async function smAdminSetup(name, username, password) {
-  const data = await smFetch("setup", { body: { name, username, password } });
+  const data = await smFetch("setup",
+    { body: { name, username, password }, timeout: 20000 });
   SM_API.adminUser = data.user;
   SM_API.csrf = data.csrf || "";
   SM_API.setupRequired = false;
@@ -504,7 +552,7 @@ async function smAdminSetup(name, username, password) {
 }
 
 async function smAdminLogin(username, password) {
-  const data = await smFetch("login", { body: { username, password } });
+  const data = await smLoginFetch("login", { username, password });
   SM_API.adminUser = data.user;
   SM_API.csrf = data.csrf || "";
   await smLoadAdminCatalog().catch(() => {});
@@ -557,13 +605,14 @@ async function smAdminLoginLogs() {
    a mobile number alone never reveals someone's orders. */
 async function smCustomerRegister(name, phone, password, claimTrxId) {
   const data = await smFetch("customer_register",
-    { body: { name, phone, password, claim_trx_id: claimTrxId || "" } });
+    { body: { name, phone, password, claim_trx_id: claimTrxId || "" },
+      timeout: 20000 });
   return { account: smMapCustomer(data.customer),
            orders: (data.orders || []).map(smMapOrder) };
 }
 
 async function smCustomerLogin(phone, password) {
-  const data = await smFetch("customer_login", { body: { phone, password } });
+  const data = await smLoginFetch("customer_login", { phone, password });
   return { account: smMapCustomer(data.customer),
            orders: (data.orders || []).map(smMapOrder) };
 }
@@ -591,7 +640,7 @@ async function smPlaceOrder(draft) {
       channel: draft.channel === "bkash" ? "bkash_send" : draft.channel,
       amount_now: draft.amountNow, trx_id: draft.trxId, sender: draft.sender
     }
-  } });
+  }, timeout: 20000 });
   return {
     ...draft,
     channel: draft.channel === "bkash" ? "bkash_send" : draft.channel,

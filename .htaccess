@@ -6,6 +6,18 @@ DirectoryIndex index.html
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # One canonical address: https://sheikmart.cu.ma — www and
+  # plain http used to serve the same site as separate origins,
+  # each with its own browser cache, storage and login session.
+  # That split is how "old files keep loading" and "admin login
+  # does not stick" happened: the update was live on one
+  # address while the browser kept serving the other.
+  # (API calls are exempt: a 301 would turn a login/order POST
+  # from an old cached page into a GET and break it.)
+  RewriteCond %{REQUEST_URI} !/assets/backend/api\.php$
+  RewriteCond %{HTTPS} off [OR]
+  RewriteCond %{HTTP_HOST} ^www\. [NC]
+  RewriteRule ^ https://sheikmart.cu.ma%{REQUEST_URI} [R=301,L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^ index.html [L]

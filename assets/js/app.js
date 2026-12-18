@@ -102,14 +102,18 @@ function App() {
         setOrders([]);
         setUserPhone("");
         /* Restore the customer dashboard from the server session;
-           the mobile number alone never unlocks it. Background
-           only — it never holds the loading screen. */
+           the mobile number alone never unlocks it. Boot already
+           carried it in the same single request — only an older
+           api.php (partial upload) needs the separate call.
+           Background only — it never holds the loading screen. */
         try {
-          const { account, orders: mine } = await smCustomerMe();
-          if (!cancelled) {
-            setAccounts({ [account.phone]: account });
-            setOrders(mine);
-            setUserPhone(account.phone);
+          const restored = SM_API.customerChecked
+            ? SM_API.customerSession
+            : await smCustomerMe();
+          if (restored && !cancelled) {
+            setAccounts({ [restored.account.phone]: restored.account });
+            setOrders(restored.orders);
+            setUserPhone(restored.account.phone);
           }
         } catch (e) { /* not logged in — normal for visitors */ }
         if (!cancelled) refreshAdminData();
@@ -346,7 +350,7 @@ function App() {
      the customer in the database, so the account works on every
      device and appears in Admin → Users. */
   const bootGate = async () => {
-    if (SM_API.mode === "unknown") await smWaitBoot(6000);
+    if (SM_API.mode === "unknown") await smWaitBoot();
     return SM_API.mode !== "unknown";
   };
   const connError = lang === "bn"
