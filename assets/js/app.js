@@ -65,12 +65,17 @@ function App() {
   }, [userPhone, dataReady]);
 
   /* The logo loading screen gets a hard budget: at most ~1.8s
-     from navigation, whatever the database is doing. Boot runs
-     in parallel behind it (api.js); if it finishes sooner the
-     shop opens at once with database data, and if it takes
-     longer the shop still opens — empty of any sample/demo data
-     on the live domain — and the real catalogue, account and
-     admin session fill in behind it via sm-boot-updated. */
+     from navigation, whatever the database is doing. The public
+     catalogue request starts from the HTML head (api.js), so on a
+     healthy server it lands before React even mounts and the shop
+     opens at once with real products — the moment the catalogue
+     is applied, sm-boot-updated opens the shop, with no waiting
+     for the cap and no waiting for the background session
+     restore. If the catalogue is slower than the cap, the shop
+     still opens — with a loading state where the categories go,
+     never a falsely empty section and never sample/demo data on
+     the live domain — and products fill in the instant the
+     catalogue (or its auto-retry) answers. */
   const refreshAdminData = async () => {
     if (!smIsLive() || !SM_API.adminUser) return;
     try {
@@ -81,44 +86,50 @@ function App() {
   };
   useEffect(() => {
     let cancelled = false;
+    let demoLoaded = false;
+    let customerRestored = false;
+    let adminDataLoaded = false;
     const budget = Math.max(0, 1800 - (window.performance ? performance.now() : 0));
     const cap = setTimeout(() => { if (!cancelled) setDataReady(true); }, budget);
-    const onBoot = () => { if (!cancelled) setBootTick(x => x + 1); };
-    window.addEventListener("sm-boot-updated", onBoot);
-    SM_API.ready.then(async () => {
+    /* Runs on every boot stage (catalogue applied, session
+       restored, retry state changed) and once on mount in case
+       the catalogue beat React to it. */
+    const onBoot = () => {
       if (cancelled) return;
-      clearTimeout(cap);
-      setDataReady(true);
-      if (smIsDemo()) {
+      setBootTick(x => x + 1);
+      if (SM_API.catalogLoaded || smIsDemo()) {
+        clearTimeout(cap);
+        setDataReady(true);
+      }
+      if (smIsDemo() && !demoLoaded) {
         /* Confirmed preview with no backend: only now may the
            browser-saved demo store load. */
+        demoLoaded = true;
         setAccounts(loadDemo(DEMO_KEYS.accounts, {}));
         setOrders(loadDemo(DEMO_KEYS.orders, []));
         setUserPhone(loadDemo(DEMO_KEYS.session, ""));
-        return;
       }
-      if (smIsLive()) {
-        setAccounts({});
-        setOrders([]);
-        setUserPhone("");
-        /* Restore the customer dashboard from the server session;
-           the mobile number alone never unlocks it. Boot already
-           carried it in the same single request — only an older
-           api.php (partial upload) needs the separate call.
-           Background only — it never holds the loading screen. */
-        try {
-          const restored = SM_API.customerChecked
-            ? SM_API.customerSession
-            : await smCustomerMe();
-          if (restored && !cancelled) {
-            setAccounts({ [restored.account.phone]: restored.account });
-            setOrders(restored.orders);
-            setUserPhone(restored.account.phone);
-          }
-        } catch (e) { /* not logged in — normal for visitors */ }
-        if (!cancelled) refreshAdminData();
+      if (smIsLive() && SM_API.customerChecked && !customerRestored) {
+        /* Restore the customer dashboard from the server session
+           (background step 2); the mobile number alone never
+           unlocks it. A manual login that already happened wins. */
+        customerRestored = true;
+        const restored = SM_API.customerSession;
+        if (restored) {
+          setAccounts(prev => prev[restored.account.phone] ? prev
+            : { [restored.account.phone]: restored.account });
+          setOrders(prev => prev.length ? prev : restored.orders);
+          setUserPhone(prev => prev || restored.account.phone);
+        }
       }
-    });
+      if (smIsLive() && SM_API.adminUser && !adminDataLoaded) {
+        adminDataLoaded = true;
+        refreshAdminData();
+      }
+    };
+    window.addEventListener("sm-boot-updated", onBoot);
+    onBoot();
+    SM_API.ready.then(() => { if (!cancelled) onBoot(); });
     return () => {
       cancelled = true;
       clearTimeout(cap);

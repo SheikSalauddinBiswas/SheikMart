@@ -105,7 +105,8 @@ function Hero({ t, lang, onAdd, onView }) {
             <div className="stage-float">
               <div className="stage-plinth stage-empty">
                 <${LogoMark} />
-                <p>${t.noResults}</p>
+                <p>${smCatalogPending() ? t.loadingProducts
+                  : SM_API.catalogError ? t.loadFailed : t.noResults}</p>
               </div>
             </div>
           </div>

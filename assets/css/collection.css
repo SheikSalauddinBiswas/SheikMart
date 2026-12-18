@@ -37,6 +37,35 @@
   .btn-add:hover{background:var(--accent)}
   .empty{color:var(--muted);padding:60px 0;text-align:center;font-size:16px}
 
+  /* ---------- catalogue loading state ----------
+     Shown while the database catalogue is on its way (or
+     auto-retrying after a slow first request) instead of a
+     falsely empty category section. */
+  .catalog-status{margin-top:clamp(36px,5vw,56px)}
+  .catalog-status-text{padding:24px 0 18px}
+  .catalog-retry{display:block;margin:0 auto;padding:13px 30px;font-weight:700}
+  .catalog-loading-text{display:flex;align-items:center;justify-content:center;gap:10px;
+    color:var(--muted);font-size:15.5px;font-weight:600;margin:26px 0 8px}
+  .catalog-spinner{flex:none;width:18px;height:18px;border-radius:50%;
+    border:2.5px solid var(--line);border-top-color:var(--accent);
+    animation:catalog-spin .8s linear infinite}
+  @keyframes catalog-spin{to{transform:rotate(360deg)}}
+  .skeleton-card{pointer-events:none}
+  .skeleton-thumb{flex:none;width:clamp(128px,15vw,176px);aspect-ratio:1/1;
+    border-radius:16px;background:var(--line);opacity:.55;
+    animation:skeleton-pulse 1.4s ease-in-out infinite}
+  .skeleton-lines{flex:1;display:flex;flex-direction:column;gap:12px;
+    justify-content:center;min-width:0}
+  .skeleton-line{display:block;height:14px;border-radius:999px;
+    background:var(--line);opacity:.55;
+    animation:skeleton-pulse 1.4s ease-in-out infinite}
+  .skeleton-line.w85{width:85%}.skeleton-line.w65{width:65%}
+  .skeleton-line.w40{width:40%}.skeleton-line.w30{width:30%}
+  @keyframes skeleton-pulse{0%,100%{opacity:.35}50%{opacity:.7}}
+  @media(prefers-reduced-motion:reduce){
+    .catalog-spinner,.skeleton-thumb,.skeleton-line{animation:none}
+  }
+
   /* ---------- home: category-wise rows (two per category) ---------- */
   .cat-block{margin-top:clamp(36px,5vw,56px)}
   .cat-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;

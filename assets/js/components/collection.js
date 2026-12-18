@@ -103,6 +103,39 @@ function MiniCard({ t, lang, p, onAdd, onView }) {
   </article>`;
 }
 
+/* While the database catalogue is still loading (or auto-retrying
+   after a slow/failed first request), the shop shows this loading
+   state — never "nothing in this category", which is only true
+   once the database has answered. If ~90s of retries still fail,
+   an honest error with a Try again button (no page refresh). */
+function CatalogStatus({ t }) {
+  if (SM_API.catalogError) return html`
+  <div className="catalog-status" role="alert">
+    <p className="empty catalog-status-text">${t.loadFailed}</p>
+    <button className="btn-view catalog-retry"
+      onClick=${() => smRetryCatalog()}>${t.retryLoad}</button>
+  </div>`;
+  return html`
+  <div className="catalog-status" role="status" aria-label=${t.loadingProducts}>
+    <div className="cat-grid" aria-hidden="true">
+      ${[0, 1].map(i => html`
+      <div className="mini-card skeleton-card" key=${i}>
+        <span className="skeleton-thumb"></span>
+        <span className="skeleton-lines">
+          <i className="skeleton-line w40"></i>
+          <i className="skeleton-line w85"></i>
+          <i className="skeleton-line w65"></i>
+          <i className="skeleton-line w30"></i>
+        </span>
+      </div>`)}
+    </div>
+    <p className="catalog-loading-text">
+      <span className="catalog-spinner" aria-hidden="true"></span>
+      ${t.loadingProducts}
+    </p>
+  </div>`;
+}
+
 /* Visible products grouped by category, in the admin's category
    order. Categories with nothing in them are skipped; a product
    filed under a hidden/removed category still gets its group, so
@@ -158,7 +191,9 @@ function Collection({ t, lang, onAdd, onView, onCategory }) {
           <${MiniCard} key=${p.id} t=${t} lang=${lang} p=${p} onAdd=${onAdd} onView=${onView} />`)}
       </div>
     </div>`)
-    : html`<p className="empty">${t.noResults}</p>`}
+    : smCatalogPending() || SM_API.catalogError
+      ? html`<${CatalogStatus} t=${t} />`
+      : html`<p className="empty">${t.noResults}</p>`}
     ${groups.length > HOME_CATEGORIES && html`
     <p className="more-cats">
       <button className="btn-view more-cats-btn" aria-expanded=${expanded}
@@ -301,7 +336,9 @@ function ProductsPage({ t, lang, onAdd, onView, onHome }) {
         ? html`<div className="grid grid-plain">${list.map(p => html`
             <${ProductCard} key=${p.id} t=${t} lang=${lang} p=${p}
               onAdd=${onAdd} onView=${onView} />`)}</div>`
-        : html`<p className="empty">${t.noResults}</p>`}
+        : smCatalogPending() || SM_API.catalogError
+          ? html`<${CatalogStatus} t=${t} />`
+          : html`<p className="empty">${t.noResults}</p>`}
     </div></section>
   </main>`;
 }
@@ -319,7 +356,8 @@ function CategoryPage({ t, lang, catId, onAdd, onView, onProducts }) {
       <a className="sale-back" href="#products" onClick=${onProducts}>${t.backToProducts}</a>
       <p className="mono hero-kicker shop-kicker reveal">${t.categoryKicker}</p>
       <h2 className="reveal">${catLabel(t, catId)}</h2>
-      <p className="sec-sub shop-sub reveal">${t.countLabel(base.length)}</p>
+      <p className="sec-sub shop-sub reveal">${smCatalogPending()
+        ? t.loadingProducts : t.countLabel(base.length)}</p>
       <${ShopTools} t=${t} lang=${lang} base=${base} cat=${catId} lockedCat=${catId}
         state=${state} setState=${setState} resultCount=${list.length} />
     </div></section>
@@ -328,7 +366,9 @@ function CategoryPage({ t, lang, catId, onAdd, onView, onProducts }) {
         ? html`<div className="grid grid-plain">${list.map(p => html`
             <${ProductCard} key=${p.id} t=${t} lang=${lang} p=${p}
               onAdd=${onAdd} onView=${onView} />`)}</div>`
-        : html`<p className="empty">${t.noResults}</p>`}
+        : smCatalogPending() || SM_API.catalogError
+          ? html`<${CatalogStatus} t=${t} />`
+          : html`<p className="empty">${t.noResults}</p>`}
     </div></section>
   </main>`;
 }

@@ -615,7 +615,7 @@ function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit, idl
       ${smIsLive() && SM_API.lastSyncError && !SM_API.catalogLoaded && html`
       <p className="form-error" role="alert">${a.connProblem}</p>
       <button type="button" className="adm-btn" style=${{ width: "100%", marginBottom: "14px" }}
-        onClick=${() => window.location.reload()}>${a.retryBtn}</button>`}
+        onClick=${() => smRetryCatalog()}>${a.retryBtn}</button>`}
       ${smIsDemo() && html`<p className="adm-demo-hint" style=${{ margin: "0 0 14px" }}>${a.demoLoginNote}</p>`}
       <form onSubmit=${submit}>
         ${setup && html`

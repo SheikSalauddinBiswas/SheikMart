@@ -4,21 +4,26 @@
  * sheikmart_database.sql.
  *
  *   GET  api.php?action=health          backend + DB check
- *   GET  api.php?action=boot            everything the page needs
- *                                       to open, in ONE request:
- *                                       setup state, categories,
- *                                       products, site settings,
- *                                       admin + customer session.
- *                                       (The page used to fire five
- *                                       parallel requests; PHP's
- *                                       session lock serialised
- *                                       them, so on slow shared
- *                                       hosting they queued past
- *                                       the browser timeout and the
- *                                       shop reported a database
- *                                       error that was really just
- *                                       a queue. One request, one
- *                                       database connection.)
+ *   GET  api.php?action=catalog         everything the shop needs
+ *                                       to show products, in ONE
+ *                                       PUBLIC request: setup
+ *                                       state, categories,
+ *                                       products, site settings.
+ *                                       No session is started, so
+ *                                       a logged-in admin/customer
+ *                                       cookie can never make the
+ *                                       catalogue queue behind
+ *                                       PHP's session lock — that
+ *                                       queue is what left the
+ *                                       category section empty for
+ *                                       30–60s until a refresh.
+ *   GET  api.php?action=session         admin + customer session
+ *                                       restore, fetched in the
+ *                                       background AFTER the
+ *                                       catalogue is on screen.
+ *   GET  api.php?action=boot            catalog + session in one
+ *                                       request (kept for older
+ *                                       cached page code).
  *   GET  api.php?action=products        public catalogue
  *   GET  api.php?action=categories      public categories
  *   GET  api.php?action=site            site texts / sale / payments
@@ -101,14 +106,18 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
    session, one visitor's parallel page-load requests queued
    behind each other — and an admin login submitted in that
    window queued behind them too, which looked exactly like a
-   database connection error. Public catalogue reads need no
-   session at all, and boot needs one only when the browser
-   already carries the cookie (a logged-in admin/customer);
-   a first-time visitor gets no cookie and no lock. */
-$publicActions = ['health', 'categories', 'products', 'site',
-                  'verify_serial'];
+   database connection error. The catalogue (action=catalog)
+   is public and NEVER starts a session, even when the browser
+   carries a login cookie: products must not wait behind the
+   session lock held by another tab/request. Session restore
+   (action=session, and legacy boot) needs one only when the
+   browser already carries the cookie; a first-time visitor
+   gets no cookie and no lock. */
+$publicActions = ['health', 'catalog', 'categories', 'products',
+                  'site', 'verify_serial'];
 $needsSession = !in_array($action, $publicActions, true) &&
-    ($action !== 'boot' || !empty($_COOKIE[session_name()]));
+    (!in_array($action, ['boot', 'session'], true) ||
+     !empty($_COOKIE[session_name()]));
 if ($needsSession) {
     session_set_cookie_params([
         'httponly' => true,
@@ -868,28 +877,11 @@ function siteSettingsPayload(PDO $pdo): array {
     }
     return $settings;
 }
-
-/* ---------- public ---------- */
-if ($action === 'health') {
-    $pdo = db($config);
-    $pdo->query('SELECT 1');
-    /* Trash older than 24 hours is purged for good (hourly). */
-    try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
-    respond(['ok' => true, 'service' => 'SheikMart API',
-             'database' => 'connected',
-             'setup_required' => !adminSetupDone($pdo)]);
-}
-$pdo = db($config);
-
-/* One request opens the whole page: setup state, categories,
-   products, site settings and — when the browser carries a
-   session cookie — the logged-in admin and customer. This
-   replaces five parallel requests that PHP's session lock
-   serialised into a queue on slow hosting. The single-read
-   actions below stay for the admin panel's own refreshes and
-   for older cached page code. */
-if ($action === 'boot') {
-    try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
+/* Who is logged in (admin + customer), for action=session and
+   legacy boot. This is the only page-open work that touches the
+   session, and the page fetches it in the background after the
+   public catalogue is already rendered. */
+function sessionPayload(PDO $pdo): array {
     $admin = null;
     $csrf = '';
     if (!empty($_SESSION['admin_id']) && !adminSessionExpired($pdo)) {
@@ -916,6 +908,34 @@ if ($action === 'boot') {
                 $pdo, 'WHERE phone = ?', [$_SESSION['customer_phone']]);
         }
     }
+    return [
+        'user' => $admin,
+        'csrf' => $csrf,
+        'customer' => $customer,
+        'customer_orders' => $customerOrders,
+    ];
+}
+
+/* ---------- public ---------- */
+if ($action === 'health') {
+    $pdo = db($config);
+    $pdo->query('SELECT 1');
+    /* Trash older than 24 hours is purged for good (hourly). */
+    try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
+    respond(['ok' => true, 'service' => 'SheikMart API',
+             'database' => 'connected',
+             'setup_required' => !adminSetupDone($pdo)]);
+}
+$pdo = db($config);
+
+/* The shop opens on the PUBLIC catalogue: setup state,
+   categories, products and site settings in one request that
+   never starts a session (see $publicActions above), so it can
+   never queue behind the session lock and never waits for
+   admin/customer session work, order history or the hourly
+   trash purge. The page starts this request from the HTML head,
+   in parallel with its CSS/JS, and renders the moment it lands. */
+if ($action === 'catalog') {
     respond([
         'ok' => true,
         'database' => 'connected',
@@ -923,11 +943,34 @@ if ($action === 'boot') {
         'categories' => categoriesPayload($pdo),
         'products' => productsListPayload($pdo, false),
         'settings' => siteSettingsPayload($pdo),
-        'user' => $admin,
-        'csrf' => $csrf,
-        'customer' => $customer,
-        'customer_orders' => $customerOrders,
     ]);
+}
+
+/* Session restore only — the logged-in admin and customer. The
+   page fetches this in the background after the catalogue is on
+   screen, so a slow session lock delays the login state, never
+   the products. */
+if ($action === 'session') {
+    /* Hourly trash purge rides this background request, never
+       the catalogue a visitor is waiting on. */
+    try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
+    respond(array_merge(
+        ['ok' => true, 'database' => 'connected'],
+        sessionPayload($pdo)));
+}
+
+/* Legacy combined boot for older cached page code: catalogue +
+   session in one request, exactly as before. */
+if ($action === 'boot') {
+    try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
+    respond(array_merge([
+        'ok' => true,
+        'database' => 'connected',
+        'setup_required' => !adminSetupDone($pdo),
+        'categories' => categoriesPayload($pdo),
+        'products' => productsListPayload($pdo, false),
+        'settings' => siteSettingsPayload($pdo),
+    ], sessionPayload($pdo)));
 }
 
 if ($action === 'categories') {

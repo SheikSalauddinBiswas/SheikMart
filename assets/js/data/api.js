@@ -37,17 +37,27 @@
    demo, on any host. And the sample catalogue never renders
    while live: it is purged before first paint on the live
    domain and the moment any host proves to have the backend,
-   so a slow database shows an empty shop for a moment — never
-   the old demo. Boot is ONE request (action=boot: catalogue,
-   site settings and both sessions together). It used to be
-   five parallel requests, but PHP locks the session file per
-   request, so on slow shared hosting they queued behind each
-   other, blew the old 3.5s timeout, retried as five more, and
-   the shop reported a "database connection error" that was
-   really just that queue — admin logins queued behind it too.
-   One request cannot queue behind itself. Boot never holds
-   the logo loading screen past ~2 seconds (app.js caps it;
-   late data fills in behind the open shop). */
+   so a slow database shows a loading state — never the old
+   demo, and never a falsely "empty" category.
+
+   Opening the shop is TWO steps, products first:
+   1. action=catalog — the PUBLIC catalogue (categories,
+      products, site settings). No PHP session is started for
+      it, so it can never queue behind the session lock a
+      logged-in admin/customer cookie brings with it. That
+      queue, plus a boot that gave up after two timed-out
+      tries and never asked again, is what left the category
+      section empty for 30–60 seconds until a manual refresh.
+      index.html starts this request from the HTML head, in
+      parallel with the CSS/JS; the shop renders the moment
+      it lands. If it fails or times out, it retries by itself
+      every ~1.5s for up to ~90s — no refresh needed — while
+      the page shows loading, not "nothing here".
+   2. action=session — admin + customer login restore, in the
+      background after the catalogue is on screen. A slow
+      session delays the login state, never the products.
+   Boot never holds the logo loading screen past ~2 seconds
+   (app.js caps it; the loading skeleton fills in behind it). */
 
 const SM_API = {
   mode: "unknown",          /* "live" | "demo" once ready resolves */
@@ -55,17 +65,28 @@ const SM_API = {
   adminUser: null,          /* {id,name,username,role} from the server */
   setupRequired: false,     /* admin_users table still empty */
   catalogLoaded: false,     /* server catalogue applied at least once */
+  catalogRetrying: false,   /* catalogue failed, auto-retry running */
+  catalogError: false,      /* auto-retry gave up — show Try again */
   siteTexts: null,          /* last site texts the server confirmed */
   snapshot: null,           /* last server-confirmed catalogue state */
   localBackup: null,        /* unsynced edits found in this browser */
   lastSyncError: "",
-  customerSession: null,    /* {account, orders} restored by boot */
-  customerChecked: false,   /* boot already asked — no second call */
+  customerSession: null,    /* {account, orders} restored by session */
+  customerChecked: false,   /* session restore asked — no second call */
   ready: null               /* Promise, resolves when mode is known */
 };
 
 function smIsLive() { return SM_API.mode === "live"; }
 function smIsDemo() { return SM_API.mode === "demo"; }
+/* True while the real catalogue is still on its way (first load
+   or auto-retrying after a failure). The shop shows a loading
+   state then — "nothing in this category" is only ever shown
+   once the database has actually answered. */
+function smCatalogPending() {
+  return SM_API.mode === "unknown" ||
+    (SM_API.mode === "live" && !SM_API.catalogLoaded &&
+     !SM_API.catalogError);
+}
 
 /* Boot finishes in the background once the loading screen's
    ~2s budget is spent; every stage that changes what the page
@@ -82,10 +103,10 @@ function smWaitBoot(ms) {
   if (SM_API.mode !== "unknown" || !SM_API.ready) return Promise.resolve(SM_API.mode);
   return Promise.race([
     SM_API.ready,
-    /* Boot itself is bounded (~8s + one retry), so waiting for
-       it properly beats declaring a connection problem while
-       a slow-but-healthy server is still answering. */
-    new Promise(r => setTimeout(() => r(SM_API.mode), ms || 18000))
+    /* Ready resolves on the first catalogue answer (or first
+       failure — auto-retry continues behind it), so this only
+       ever waits for one short request. */
+    new Promise(r => setTimeout(() => r(SM_API.mode), ms || 8000))
   ]);
 }
 
@@ -370,13 +391,21 @@ function smClearLocalBackupKeys() {
   SM_API.localBackup = null;
 }
 
-/* ---------------- boot: detect backend, load database state ----------------
-   ONE request (action=boot) carries setup state, categories,
-   products, site settings and both sessions, so a healthy
-   database answers inside the loading screen's ~2s budget and
-   a slow one never holds the logo screen hostage — app.js
-   opens the shop at ~1.8s and late results fill in behind it
-   via smBootUpdated(). Rules that must not break:
+/* ---------------- boot: catalogue first, session behind it ----------------
+   Step 1 is the PUBLIC catalogue (action=catalog): categories,
+   products and site settings, with no PHP session started, so a
+   login cookie can never make products queue behind the session
+   lock. index.html already started this request from the HTML
+   head (window.__smEarlyCatalog), in parallel with the CSS/JS,
+   so on a healthy server the data is here before React mounts
+   and the shop renders at once. Step 2 (action=session) restores
+   the admin/customer login in the background.
+   If the catalogue request fails or times out (slow shared
+   hosting, a database blip), it retries by itself every ~1.5s
+   for up to ~90 seconds while the page shows a loading state —
+   the old boot gave up after two 8s timeouts and left an empty
+   category section until the visitor refreshed by hand.
+   Rules that must not break:
    - live domain, or a backend that answers with a JSON error, or
      a backend that times out / cannot be reached: LIVE mode.
      Nothing is saved in the browser, the setup form never
@@ -384,41 +413,27 @@ function smClearLocalBackupKeys() {
    - demo ONLY when the answer is not JSON at all away from the
      live domain (404 / PHP source / SPA fallback = no backend
      exists here, i.e. this preview). */
-function smBootFailed(e) {
-  if (e.nonJson && !smIsLiveHost() && !e.isApiError) {
-    SM_API.mode = "demo"; /* no backend at all — preview only */
-    smBootUpdated();
-    return SM_API.mode;
-  }
-  /* Backend/database down or unreachable. Stay LIVE so nothing
-     is ever saved in the browser, the setup form never
-     reappears (setupRequired stays false) and no sample/demo
-     data renders; the panel shows the connection error with a
-     retry until it is back. */
-  SM_API.mode = "live";
-  SM_API.setupRequired = false;
-  smPurgeSampleData();
-  SM_API.lastSyncError = e.isApiError ? e.message
-    : "Could not reach the database. Check your connection and try again.";
-  SM_API.localBackup = smDetectLocalBackup();
-  smBootUpdated();
-  return SM_API.mode;
-}
-function smApplyBootData(data) {
+function smApplyCatalogData(data) {
   SM_API.mode = "live";
   SM_API.setupRequired = !!data.setup_required;
   /* Real backend proven: sample/demo data leaves the page before
      any database state is applied, whatever happens next. */
   smPurgeSampleData();
-  SM_API.localBackup = smDetectLocalBackup();
+  if (!SM_API.localBackup) SM_API.localBackup = smDetectLocalBackup();
   smApplySiteSettings(data.settings);
   smApplyCatalog(data.categories, data.products);
   SM_API.catalogLoaded = true;
+  SM_API.catalogRetrying = false;
+  SM_API.catalogError = false;
   SM_API.lastSyncError = "";
   smMarkSynced();
+  smBootUpdated();
+  return SM_API.mode;
+}
+function smApplySessionData(data) {
   SM_API.adminUser = data.user || null;
   SM_API.csrf = data.csrf || "";
-  SM_API.customerChecked = data.customerChecked !== false;
+  SM_API.customerChecked = true;
   SM_API.customerSession = data.customer
     ? { account: smMapCustomer(data.customer),
         orders: (data.customer_orders || []).map(smMapOrder) }
@@ -429,63 +444,156 @@ function smApplyBootData(data) {
        never blocks the shop. */
     smLoadAdminCatalog().then(smBootUpdated).catch(() => {});
   }
+}
+/* Combined payload from an older api.php (action=boot, or the
+   single-read actions during a partial upload). */
+function smApplyBootData(data) {
+  smApplyCatalogData(data);
+  SM_API.customerChecked = data.customerChecked !== false;
+  smApplySessionData(data);
+  if (data.customerChecked === false) SM_API.customerChecked = false;
   return SM_API.mode;
 }
-async function smBoot() {
-  let lastError = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const data = await smFetch("boot", { timeout: 8000 });
-      return smApplyBootData(data);
-    } catch (e) {
-      lastError = e;
-      /* An older api.php still on the server (changed-files
-         upload caught mid-way) does not know boot yet: fall
-         back to the single-read actions, one at a time so
-         they cannot queue behind the session lock. */
-      if (e.status === 404 && /unknown action/i.test(e.message)) {
-        return smBootLegacy();
-      }
-      /* No backend here at all (preview): retrying only delays
-         demo mode. A JSON error other than a transient 503
-         (database busy/refused for a moment) will not heal by
-         asking again either. Network failures, timeouts and
-         503s get exactly one retry — a single request, so the
-         retry can never become a pile-up. */
-      const retryable = e.isNetworkError || e.status === 503;
-      if (!retryable || (e.nonJson && !smIsLiveHost())) break;
-      if (attempt === 0) {
-        await new Promise(r => setTimeout(r, 800));
+/* Session restore, background only. One short retry: a transient
+   failure must not silently log the admin/customer out of the
+   page they just opened. */
+let smSessionPromise = null;
+function smRestoreSession() {
+  if (smSessionPromise) return smSessionPromise;
+  smSessionPromise = (async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const data = await smFetch("session", { timeout: 8000 });
+        smApplySessionData(data);
+        return;
+      } catch (e) {
+        /* An api.php from before action=session existed (partial
+           upload): the catalogue came from boot, which already
+           carried the session — nothing more to restore. */
+        if (e.status === 404 && /unknown action/i.test(e.message)) {
+          SM_API.customerChecked = true;
+          smBootUpdated();
+          return;
+        }
+        if (attempt === 0) {
+          await new Promise(r => setTimeout(r, 1500));
+        }
       }
     }
-  }
-  return smBootFailed(lastError);
+    /* Give up quietly: the panel shows its login form and the
+       customer can log in again; products are unaffected. */
+    SM_API.customerChecked = true;
+    smBootUpdated();
+  })();
+  return smSessionPromise;
 }
-/* Boot against an api.php from before action=boot existed.
-   Sequential on purpose (see the session-lock note above);
-   only ever runs during a partial upload. */
-async function smBootLegacy() {
+/* One catalogue attempt. The first attempt reuses the request
+   index.html started from the head; retries are fresh requests
+   (public, no session lock, so a retry can never queue behind
+   the attempt that just timed out). */
+async function smFetchCatalog(first) {
+  if (first && typeof window !== "undefined" &&
+      window.__smEarlyCatalog) {
+    const early = window.__smEarlyCatalog;
+    window.__smEarlyCatalog = null;
+    return early;
+  }
+  return smFetch("catalog", { timeout: 5000 });
+}
+function smCatalogFailed(e) {
+  if (e.nonJson && !smIsLiveHost() && !e.isApiError) {
+    SM_API.mode = "demo"; /* no backend at all — preview only */
+    SM_API.catalogRetrying = false;
+    smBootUpdated();
+    return SM_API.mode;
+  }
+  /* Backend/database down or unreachable right now. Stay LIVE so
+     nothing is ever saved in the browser, the setup form never
+     reappears (setupRequired stays false) and no sample/demo
+     data renders — and keep asking, briefly and often, until it
+     answers, instead of leaving an empty shop until a refresh. */
+  SM_API.mode = "live";
+  SM_API.setupRequired = false;
+  smPurgeSampleData();
+  SM_API.lastSyncError = e.isApiError ? e.message
+    : "Could not reach the database. Check your connection and try again.";
+  if (!SM_API.localBackup) SM_API.localBackup = smDetectLocalBackup();
+  SM_API.catalogError = false;
+  SM_API.catalogRetrying = true;
+  smBootUpdated();
+  smCatalogRetryLoop(false);
+  return SM_API.mode;
+}
+let smCatalogRetryRunning = false;
+async function smCatalogRetryLoop(immediate) {
+  if (smCatalogRetryRunning || SM_API.catalogLoaded) return;
+  smCatalogRetryRunning = true;
+  const deadline = Date.now() + 90000;
+  let firstTry = !!immediate;
+  while (!SM_API.catalogLoaded && Date.now() < deadline) {
+    if (!firstTry) {
+      await new Promise(r => setTimeout(r, 1500));
+    }
+    firstTry = false;
+    try {
+      const data = await smFetchCatalog(false);
+      smApplyCatalogData(data);
+      smRestoreSession();
+      break;
+    } catch (e) {
+      /* api.php on the server predates action=catalog (a
+         changed-files upload caught mid-way): the combined boot
+         still opens the shop. */
+      if (e.status === 404 && /unknown action/i.test(e.message)) {
+        try {
+          const data = await smFetch("boot", { timeout: 8000 });
+          smApplyBootData(data);
+          break;
+        } catch (e2) { /* keep retrying — upload may finish */ }
+      }
+      if (e.isApiError) SM_API.lastSyncError = e.message;
+    }
+  }
+  smCatalogRetryRunning = false;
+  if (!SM_API.catalogLoaded) {
+    /* ~90 seconds of trying is enough: show the honest error
+       with a Try again button (which restarts this loop) rather
+       than hammering a down database forever. */
+    SM_API.catalogRetrying = false;
+    SM_API.catalogError = true;
+    smBootUpdated();
+  }
+}
+/* Try again button (shop loading state / admin login warning):
+   restart the catalogue fetch at once, no page refresh. */
+function smRetryCatalog() {
+  if (SM_API.catalogLoaded) return Promise.resolve(SM_API.mode);
+  SM_API.catalogError = false;
+  SM_API.catalogRetrying = true;
+  SM_API.lastSyncError = "";
+  smBootUpdated();
+  return smCatalogRetryLoop(true);
+}
+async function smBoot() {
   try {
-    const health = await smFetch("health", { timeout: 8000 });
-    const cats = await smFetch("categories", { timeout: 8000 });
-    const prods = await smFetch("products", { timeout: 8000 });
-    const site = await smFetch("site", { timeout: 8000 });
-    let me = null;
-    try { me = await smFetch("me", { timeout: 8000 }); }
-    catch (e) { /* not logged in — normal for visitors */ }
-    return smApplyBootData({
-      setup_required: health.setup_required,
-      categories: cats.categories,
-      products: prods.products,
-      settings: site.settings,
-      user: me ? me.user : null,
-      csrf: me ? me.csrf : "",
-      customer: null,
-      customer_orders: [],
-      customerChecked: false
-    });
+    const data = await smFetchCatalog(true);
+    smApplyCatalogData(data);
+    /* Products are on screen; login restore follows behind. */
+    smRestoreSession();
+    return SM_API.mode;
   } catch (e) {
-    return smBootFailed(e);
+    /* Older api.php still on the server (changed-files upload
+       caught mid-way) does not know action=catalog yet: one
+       combined boot opens the shop exactly as before. */
+    if (e.status === 404 && /unknown action/i.test(e.message)) {
+      try {
+        const data = await smFetch("boot", { timeout: 8000 });
+        return smApplyBootData(data);
+      } catch (e2) {
+        return smCatalogFailed(e2);
+      }
+    }
+    return smCatalogFailed(e);
   }
 }
 
@@ -504,8 +612,11 @@ async function smLoadAdminCatalog() {
     Object.keys(SAMPLE_SERIALS).forEach(k => delete SAMPLE_SERIALS[k]);
     Object.assign(SAMPLE_SERIALS, serials.serials);
   }
-  SM_API.catalogLoaded = true;
-  smMarkSynced();
+  /* Only a real catalogue answer counts as loaded: if the public
+     catalogue is still retrying, its categories/settings are
+     still missing, so the retry loop must keep running and sync
+     must stay blocked until it lands. */
+  if (SM_API.catalogLoaded) smMarkSynced();
 }
 
 /* Orders + customers for the panel (App state shapes). */

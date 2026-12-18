@@ -37,7 +37,9 @@ function SalePage({ t, lang, onAdd, onView, onHome, onProducts }) {
         ? html`<div className="grid">${items.map(p => html`
             <${ProductCard} key=${p.id} t=${t} lang=${lang} p=${p} sale=${true}
               onAdd=${onAdd} onView=${onView} />`)}</div>`
-        : html`<p className="empty">${t.saleEmpty}</p>`}
+        : smCatalogPending() || SM_API.catalogError
+          ? html`<${CatalogStatus} t=${t} />`
+          : html`<p className="empty">${t.saleEmpty}</p>`}
       <p className="sale-all">
         <a href="#products" onClick=${onProducts}>${t.saleAll}</a>
       </p>

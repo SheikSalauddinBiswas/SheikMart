@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light" />
 <meta name="description" content="SheikMart — চট্টগ্রামের প্রিমিয়াম, অথেনটিক গ্যাজেটের ছোট্ট সংগ্রহ। মোবাইল ফোন কখনোই নয়।" />
-<link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261218d" />
-<link rel="apple-touch-icon" href="assets/img/favicon.png?v=20261218d" />
+<link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261218e" />
+<link rel="apple-touch-icon" href="assets/img/favicon.png?v=20261218e" />
 <title>SheikMart — কম গ্যাজেট। সেরা মান।</title>
 <!--
   SheikMart file structure (development layout):
@@ -67,14 +67,16 @@
     assets/backend/uploads/products/    compressed product photos (server)
   CSS/JS load order matters (later sheets override earlier ones);
   keep the order below when adding files.
-  The ?v=… on every CSS/JS URL is cache-busting: the host serves
-  JS/CSS with a 7-day cache, so without a version bump returning
-  browsers keep running the OLD files (this once hid the /admin
-  panel behind a pre-admin app.js, and later kept resurrecting
-  the old demo build). Bump ?v= on EVERY release that changes
-  CSS/JS — all files to the same new tag — and .htaccess sends
-  no-store/no-cache for HTML/JS/CSS so the new tag is seen at
-  once.
+  The ?v=… on every CSS/JS URL is cache-busting: .htaccess lets
+  browsers keep a versioned JS/CSS file for a year (immutable),
+  so repeat visits start instantly instead of revalidating
+  ~27 files against slow shared hosting before products can
+  load — and HTML itself is no-store, so a bumped ?v= tag is
+  seen at once and the old files are simply never asked for
+  again. Bump ?v= on EVERY release that changes CSS/JS — all
+  files to the same new tag — or returning browsers keep
+  running the OLD files (this once hid the /admin panel behind
+  a pre-admin app.js, and later kept resurrecting the demo).
 -->
 <script>
 /* Default view is light mode + বাংলা for every visitor (the
@@ -92,6 +94,49 @@ document.documentElement.dataset.theme = "light";
     b.href = p.replace(/admin\/?$/, "") || "/";
     document.head.appendChild(b);
   }
+})();
+/* Start loading the products RIGHT NOW, in parallel with the
+   CSS/JS below, instead of waiting until api.js (the 7th script)
+   runs: action=catalog is the public catalogue (categories +
+   products + site settings, no session), and api.js picks this
+   promise up as its first attempt. On a healthy server the data
+   is here before React mounts, so categories render at once.
+   A failure/timeout is shaped exactly like an api.js error, and
+   api.js then retries by itself — no refresh needed. */
+(function () {
+  if (!window.fetch) return;
+  try {
+    var ctl = typeof AbortController !== "undefined"
+      ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 6000) : null;
+    var done = function () { if (timer) clearTimeout(timer); };
+    var p = fetch("assets/backend/api.php?action=catalog", {
+      credentials: "same-origin", cache: "no-store",
+      headers: { "Accept": "application/json" },
+      signal: ctl ? ctl.signal : undefined
+    }).then(function (res) {
+      return res.json().catch(function () { return null; })
+        .then(function (data) {
+          done();
+          if (data && data.ok === true) return data;
+          var err = new Error((data && data.error) ||
+            ("Server error (" + res.status + ")"));
+          err.status = res.status;
+          err.isApiError = !!(data && data.error);
+          err.nonJson = !data;
+          throw err;
+        });
+    }, function (e) {
+      done();
+      var err = new Error(
+        "Could not reach the server. Check your connection and try again.");
+      err.isNetworkError = true;
+      err.isTimeout = !!(e && e.name === "AbortError");
+      throw err;
+    });
+    p.catch(function () {}); /* api.js handles the rejection */
+    window.__smEarlyCatalog = p;
+  } catch (e) {}
 })();
 /* Old-site cache cleanup (live domain only): unregister any
    service worker and delete any Cache Storage an older version
@@ -118,17 +163,16 @@ document.documentElement.dataset.theme = "light";
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@1,6..72,500&family=IBM+Plex+Mono:wght@400;500&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="assets/css/base.css?v=20261218d" />
-<link rel="stylesheet" href="assets/css/hero.css?v=20261218d" />
-<link rel="stylesheet" href="assets/css/collection.css?v=20261218d" />
-<link rel="stylesheet" href="assets/css/sale.css?v=20261218d" />
-<link rel="stylesheet" href="assets/css/sections.css?v=20261218d" />
-<link rel="stylesheet" href="assets/css/overlays.css?v=20261218d" />
-<link rel="stylesheet" href="assets/css/effects.css?v=20261218d" />
-<link rel="stylesheet" href="assets/css/account.css?v=20261218d" />
-<link rel="stylesheet" href="assets/css/admin.css?v=20261218d" />
-<link rel="stylesheet" href="assets/css/responsive.css?v=20261218d" />
-<link rel="preload" as="image" href="assets/img/products/drone.webp" fetchpriority="high" />
+<link rel="stylesheet" href="assets/css/base.css?v=20261218e" />
+<link rel="stylesheet" href="assets/css/hero.css?v=20261218e" />
+<link rel="stylesheet" href="assets/css/collection.css?v=20261218e" />
+<link rel="stylesheet" href="assets/css/sale.css?v=20261218e" />
+<link rel="stylesheet" href="assets/css/sections.css?v=20261218e" />
+<link rel="stylesheet" href="assets/css/overlays.css?v=20261218e" />
+<link rel="stylesheet" href="assets/css/effects.css?v=20261218e" />
+<link rel="stylesheet" href="assets/css/account.css?v=20261218e" />
+<link rel="stylesheet" href="assets/css/admin.css?v=20261218e" />
+<link rel="stylesheet" href="assets/css/responsive.css?v=20261218e" />
 </head>
 <body>
 <div id="root"><div class="app-loading" id="static-loading" role="status" aria-label="Loading">
@@ -151,22 +195,22 @@ setTimeout(function () {
 }, 2200);
 </script>
 <noscript><p style="padding:40px;font-family:sans-serif">SheikMart needs JavaScript enabled to browse the collection.</p></noscript>
-<script src="assets/js/vendor/react.min.js?v=20261218d"></script>
-<script src="assets/js/vendor/react-dom.min.js?v=20261218d"></script>
-<script src="assets/js/vendor/htm.umd.js?v=20261218d"></script>
-<script src="assets/js/data/catalog.js?v=20261218d"></script>
-<script src="assets/js/data/strings.js?v=20261218d"></script>
-<script src="assets/js/data/store.js?v=20261218d"></script>
-<script src="assets/js/data/api.js?v=20261218d"></script>
-<script src="assets/js/components/brand.js?v=20261218d"></script>
-<script src="assets/js/components/hero.js?v=20261218d"></script>
-<script src="assets/js/components/collection.js?v=20261218d"></script>
-<script src="assets/js/components/sale.js?v=20261218d"></script>
-<script src="assets/js/components/sections.js?v=20261218d"></script>
-<script src="assets/js/components/overlays.js?v=20261218d"></script>
-<script src="assets/js/components/account.js?v=20261218d"></script>
-<script src="assets/js/components/checkout.js?v=20261218d"></script>
-<script src="assets/js/components/admin.js?v=20261218d"></script>
-<script src="assets/js/app.js?v=20261218d"></script>
+<script src="assets/js/vendor/react.min.js?v=20261218e"></script>
+<script src="assets/js/vendor/react-dom.min.js?v=20261218e"></script>
+<script src="assets/js/vendor/htm.umd.js?v=20261218e"></script>
+<script src="assets/js/data/catalog.js?v=20261218e"></script>
+<script src="assets/js/data/strings.js?v=20261218e"></script>
+<script src="assets/js/data/store.js?v=20261218e"></script>
+<script src="assets/js/data/api.js?v=20261218e"></script>
+<script src="assets/js/components/brand.js?v=20261218e"></script>
+<script src="assets/js/components/hero.js?v=20261218e"></script>
+<script src="assets/js/components/collection.js?v=20261218e"></script>
+<script src="assets/js/components/sale.js?v=20261218e"></script>
+<script src="assets/js/components/sections.js?v=20261218e"></script>
+<script src="assets/js/components/overlays.js?v=20261218e"></script>
+<script src="assets/js/components/account.js?v=20261218e"></script>
+<script src="assets/js/components/checkout.js?v=20261218e"></script>
+<script src="assets/js/components/admin.js?v=20261218e"></script>
+<script src="assets/js/app.js?v=20261218e"></script>
 </body>
 </html>
