@@ -72,6 +72,18 @@ function Services({ t }) {
 }
 
 function Footer({ t, user, onAccount, onHome, onSale, onSection, onProducts }) {
+  /* No placeholder contact details, ever: an old saved site text
+     (database or browser) may still carry the sample phone/email
+     or the preview note — drop those lines instead of showing
+     fake details. Real values entered in Admin → Site Edit show
+     as soon as they are saved. */
+  const footPhone = /x{2,}/i.test(t.footPhone || "") ? "" : (t.footPhone || "");
+  const footEmail = /\.example\b/i.test(t.footEmail || "") || /x{2,}/i.test(t.footEmail || "")
+    ? "" : (t.footEmail || "");
+  const madeNote = String(t.madeNote || "")
+    .replace(/\s*Sample catalogue for frontend preview\.?/i, "")
+    .replace(/\s*ফ্রন্টএন্ড প্রিভিউর জন্য নমুনা ক্যাটালগ।?/, "")
+    .trim();
   return html`
   <footer><div className="wrap">
     <${LogoHome} t=${t} onHome=${onHome} className="foot-home">
@@ -81,7 +93,7 @@ function Footer({ t, user, onAccount, onHome, onSale, onSection, onProducts }) {
     <div className="foot-grid">
       <div style=${{ maxWidth: "280px" }}><b>${t.brandA}${t.brandB}</b>${t.footTag}</div>
       <div><b>${t.footVisit}</b><span style=${{ whiteSpace: "pre-line" }}>${t.footAddr}</span></div>
-      <div><b>${t.footContact}</b>${t.footPhone}<br/>${t.footEmail}<br/>${t.footHours}</div>
+      <div><b>${t.footContact}</b>${footPhone && html`${footPhone}<br/>`}${footEmail && html`${footEmail}<br/>`}${t.footHours}</div>
       <div><b>${t.footLinks}</b>
         <a href="#products" onClick=${onProducts}>${t.navProducts}</a>
         <a href="#collection" onClick=${e => onSection(e, "collection")}>${t.nav[0]}</a>
@@ -91,6 +103,6 @@ function Footer({ t, user, onAccount, onHome, onSale, onSection, onProducts }) {
         <a href="#" onClick=${e => { e.preventDefault(); onAccount(); }}>${user ? t.dashboard : t.account}</a>
       </div>
     </div>
-    <div className="foot-base"><span>${t.rights}</span><span>${t.madeNote}</span></div>
+    <div className="foot-base"><span>${t.rights}</span>${madeNote && html`<span>${madeNote}</span>`}</div>
   </div></footer>`;
 }
