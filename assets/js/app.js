@@ -488,10 +488,14 @@ function App() {
      too. A pending account (OTP never entered) is sent to the
      OTP step instead of the dashboard. */
   const apiLogin = async (phoneRaw, password) => {
-    if (!(await bootGate())) return { error: connError };
+    /* No boot gate (same rule as admin login): the login request
+       goes straight to the database even while the product
+       catalogue is still loading, and settles live-vs-demo
+       itself. Only a non-JSON answer away from the live domain
+       (no backend here — the preview) falls through to demo. */
     const phone = normalizePhone(phoneRaw);
     if (!validPhone(phone)) return { error: t.invalidPhone };
-    if (smIsLive()) {
+    if (SM_API.mode !== "demo") {
       try {
         const { account, orders: mine } = await smCustomerLogin(phone, password);
         setAccounts(prev => ({ ...prev, [phone]: account }));
@@ -505,8 +509,14 @@ function App() {
                    emailMasked: e.emailMasked || "",
                    mailSent: e.mailSent, resent: !!e.otpResent };
         }
-        return { error: /not found|no account/i.test(e.message) ? t.accountNotFound
-          : /wrong password/i.test(e.message) ? t.wrongPassword : e.message };
+        if (!(e.nonJson && !smIsLiveHost())) {
+          return { error: /not found|no account/i.test(e.message) ? t.accountNotFound
+            : /wrong password/i.test(e.message) ? t.wrongPassword
+            : (e.isNetworkError || e.status >= 500) ? connError
+            : e.message };
+        }
+        SM_API.mode = "demo";
+        smBootUpdated();
       }
     }
     if (!accounts[phone]) return { error: t.accountNotFound };

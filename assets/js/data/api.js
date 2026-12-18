@@ -476,6 +476,12 @@ function smApplyCatalogData(data, live) {
   }
   SM_API.catalogError = false;
   smBootUpdated();
+  if (live !== false && SM_API.adminUser) {
+    /* A manual admin login beat the catalogue here: the public
+       list just replaced the panel's, so pull the hidden
+       products + serials back in behind the open panel. */
+    smLoadAdminCatalog().then(smBootUpdated).catch(() => {});
+  }
   return SM_API.mode;
 }
 function smApplySessionData(data) {
@@ -798,21 +804,54 @@ async function smLoadAdminData() {
   return { orders: (orders.orders || []).map(smMapOrder), accounts };
 }
 
-/* Login calls get a generous timeout and ONE retry on a
-   network failure / timeout / transient 503 — the moments
+/* Login NEVER waits for the catalogue boot. The login endpoint
+   checks one row in the database; making it queue behind the
+   product catalogue (the old boot gate gave up after 8s with a
+   "connection problem" without ever asking the login endpoint)
+   is what made admin AND customer login fail whenever the
+   backend was slow to pull catalogue data, even though the
+   database itself was fine. So a login submitted while boot is
+   still deciding goes straight to the server: a JSON answer —
+   success, wrong password, even "database down" — proves the
+   backend exists and settles live mode; a non-JSON answer away
+   from the live domain proves there is no backend here and the
+   caller falls back to the browser-only demo login.
+   Retries: up to three attempts on a network failure / timeout /
+   transient 500/503, with a short pause between — the moments
    shared hosting is merely slow must not read as "database
-   connection error" at the login form. A wrong password is a
-   JSON answer, never retried. (If the first attempt actually
-   logged in but its answer was lost, the retry simply logs in
-   again — harmless.) */
+   connection error" at the login form. A wrong password (401)
+   or a pending-OTP answer (403) is a real answer, never
+   retried. (If an attempt actually logged in but its answer was
+   lost, the retry simply logs in again — harmless.) */
 async function smLoginFetch(action, body) {
-  try {
-    return await smFetch(action, { body, timeout: 20000 });
-  } catch (e) {
-    if (!e.isNetworkError && e.status !== 503) throw e;
-    await new Promise(r => setTimeout(r, 800));
-    return smFetch(action, { body, timeout: 20000 });
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) {
+      await new Promise(r => setTimeout(r, attempt === 1 ? 700 : 1800));
+    }
+    try {
+      const data = await smFetch(action, { body, timeout: 20000 });
+      if (SM_API.mode === "unknown") {
+        SM_API.mode = "live";
+        smPurgeSampleData();
+        smBootUpdated();
+      }
+      return data;
+    } catch (e) {
+      lastError = e;
+      if (e.isApiError && SM_API.mode === "unknown") {
+        /* The PHP backend answered — this host is live, whatever
+           the catalogue boot is still doing. */
+        SM_API.mode = "live";
+        smPurgeSampleData();
+        smBootUpdated();
+      }
+      const transient = e.isNetworkError || e.status === 503 ||
+        e.status === 500;
+      if (!transient || attempt === 2) throw e;
+    }
   }
+  throw lastError;
 }
 
 /* ---------------- admin auth (server session) ---------------- */
@@ -822,7 +861,7 @@ async function smAdminSetup(name, username, password) {
   SM_API.adminUser = data.user;
   SM_API.csrf = data.csrf || "";
   SM_API.setupRequired = false;
-  await smLoadAdminCatalog().catch(() => {});
+  smLoadAdminCatalog().then(smBootUpdated).catch(() => {});
   return data.user;
 }
 
@@ -830,7 +869,11 @@ async function smAdminLogin(username, password) {
   const data = await smLoginFetch("login", { username, password });
   SM_API.adminUser = data.user;
   SM_API.csrf = data.csrf || "";
-  await smLoadAdminCatalog().catch(() => {});
+  /* The panel opens the moment the password checks out. Hidden
+     products + serials load behind it (two more session-locked
+     requests the login button used to wait on, which doubled
+     the apparent login time on slow hosting). */
+  smLoadAdminCatalog().then(smBootUpdated).catch(() => {});
   return data.user;
 }
 

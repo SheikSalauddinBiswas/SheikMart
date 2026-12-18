@@ -203,7 +203,7 @@ function AccountOverlay({ t, lang, user, orders, onClose, onRegister, onLogin, o
                 onInput=${e => setForm({ ...form, pass: e.target.value })} />
             </div>
             ${error && html`<p className="form-error" role="alert">${error}</p>`}
-            <button className="auth-submit" type="submit" disabled=${busy}>${busy ? "…" : t.login}</button>
+            <button className="auth-submit" type="submit" disabled=${busy}>${busy ? t.loggingIn : t.login}</button>
             <p className="field-hint" style=${{ textAlign: "center", marginTop: "14px" }}>${authNote}</p>
           </form>`}
         </div>`

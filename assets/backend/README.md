@@ -144,7 +144,12 @@ Admin → Users-এও তার নামের নিচে শেষ OTP mail
    `noreply@sheikmart.cu.ma`, `smtp_pass` = mailbox-এর
    password। (Password শুধু server-এর file-এই থাকবে, GitHub-এ
    নয়।) SMTP বসানো না থাকলে PHP `mail()` দিয়ে যাবে — অনেক
-   hosting সেটা block করে।
+   hosting সেটা block করে। Configured route refuse করলে
+   (যেমন ভেতর থেকে `mail.sheikmart.cu.ma:587`-তে Connection
+   refused) site নিজে নিজে localhost:587, localhost:465 (SSL),
+   mail host:465 (SSL), localhost:25 — এই route-গুলো একে একে
+   চেষ্টা করে, শেষে PHP mail(); কোন route-এ mail গেছে সেটা
+   Admin → Email & OTP log-এ লেখা থাকে।
 3. DirectAdmin-এ domain-এর **SPF** আর **DKIM** চালু করুন —
    না হলে Gmail mail spam-এ ফেলতে পারে।
 4. Admin → **Email & OTP** থেকে নিজের Gmail-এ test mail

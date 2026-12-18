@@ -283,15 +283,28 @@ function setAdminSession(on, username, reason) {
 /* {ok:true} on success (session started), {error} otherwise.
    Live mode checks the hashed password in the database. */
 async function adminLogin(username, password) {
-  if (typeof SM_API !== "undefined" && SM_API.mode === "unknown") {
-    await smWaitBoot();
-    if (SM_API.mode === "unknown") {
-      return { error: "সংযোগে সমস্যা — আবার চেষ্টা করুন। / Connection problem — try again." };
+  /* No boot gate: while the catalogue is still loading, the
+     login request itself settles live-vs-demo (see smLoginFetch
+     in api.js). Waiting for the catalogue first is what showed
+     "connection problem" at login whenever the backend was slow
+     pulling products, even with the database answering fine. */
+  if (typeof SM_API === "undefined" || SM_API.mode !== "demo") {
+    try {
+      await smAdminLogin(String(username || "").trim(), password);
+      return { ok: true };
+    } catch (e) {
+      if (!(e.nonJson && !smIsLiveHost())) {
+        /* Slow/down backend, in words the owner reads — not the
+           raw English fetch error. */
+        if (e.isNetworkError || e.status >= 500) {
+          return { error: "ডেটাবেসে পৌঁছানো যাচ্ছে না — একটু পরে আবার চেষ্টা করুন। / Could not reach the database — please try again in a moment." };
+        }
+        return { error: e.message };
+      }
+      /* No PHP backend on this host at all (preview): demo login. */
+      SM_API.mode = "demo";
+      smBootUpdated();
     }
-  }
-  if (smLive()) {
-    try { await smAdminLogin(String(username || "").trim(), password); return { ok: true }; }
-    catch (e) { return { error: e.message }; }
   }
   const list = adminUsers();
   const found = list.find(u => u.user === String(username || "").trim()

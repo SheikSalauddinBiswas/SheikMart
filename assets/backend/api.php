@@ -501,13 +501,21 @@ function smtpCommand($fp, string $command, array $expect): array {
     [$code, $text] = smtpReadReply($fp);
     return [in_array($code, $expect, true), $code, $text];
 }
-/* Minimal SMTP submission client (AUTH LOGIN, STARTTLS or
-   implicit SSL) — no library ships with the site, and shared
-   hosting rarely allows installing one. Returns
-   [accepted, server detail]; credentials never appear in the
-   detail, so it is safe to show in the admin panel. */
-function smtpSendMail(array $config, array $identity, string $to,
-                      string $headerText, string $body): array {
+/* SMTP routes, in the order they are tried. The configured
+   route (config.php smtp_host/port/secure) goes first; when it
+   refuses — the live failure was "SMTP connect failed:
+   Connection refused (mail.sheikmart.cu.ma:587)" with PHP mail()
+   refused too, while MX/SPF/DKIM were all correct — the same
+   mailbox login is retried through the mail server's other
+   doors before the send is given up: localhost:587 (STARTTLS),
+   localhost:465 (implicit SSL), the mail host on 465 (SSL),
+   and localhost:25. On shared hosting the mail server usually
+   runs on the same machine, so the localhost doors often answer
+   when the public mail.<domain> name is firewalled/refused from
+   inside. 127.0.0.1 is used for "localhost" so a broken IPv6
+   ::1 answer cannot refuse the connection first. The route
+   that finally accepts the mail is named in the mail log. */
+function smtpRoutes(array $config): array {
     $host = trim((string)$config['smtp_host']);
     $port = (int)($config['smtp_port'] ?? 587);
     if ($port <= 0) $port = 587;
@@ -515,74 +523,154 @@ function smtpSendMail(array $config, array $identity, string $to,
     if (!in_array($secure, ['tls', 'ssl', 'none'], true)) {
         $secure = $port === 465 ? 'ssl' : 'tls';
     }
+    $candidates = [
+        [$host, $port, $secure],
+        ['127.0.0.1', 587, 'tls'],   /* localhost:587 STARTTLS */
+        ['127.0.0.1', 465, 'ssl'],   /* localhost:465 SSL */
+        [$host, 465, 'ssl'],         /* mail host:465 SSL */
+        ['127.0.0.1', 25, 'tls-optional'], /* localhost:25 */
+    ];
+    $routes = [];
+    $seen = [];
+    foreach ($candidates as [$h, $pt, $sec]) {
+        if ($h === '') continue;
+        $key = strtolower($h) . ':' . $pt;
+        if (isset($seen[$key])) continue;
+        $seen[$key] = true;
+        $label = ($h === '127.0.0.1' ? 'localhost' : $h) . ':' . $pt .
+            ($sec === 'ssl' ? ' (SSL)' :
+             ($sec === 'tls' ? ' (STARTTLS)' :
+              ($sec === 'tls-optional' ? ' (STARTTLS if offered)' : '')));
+        $routes[] = ['host' => $h, 'port' => $pt,
+                     'secure' => $sec, 'label' => $label];
+    }
+    return $routes;
+}
+/* Minimal SMTP submission client (AUTH LOGIN, STARTTLS or
+   implicit SSL) — no library ships with the site, and shared
+   hosting rarely allows installing one. One call tries ONE
+   route; smtpSendMail() below walks the route list. Returns
+   [accepted, server detail, retryable]: retryable stays true
+   until the DATA block has been sent — after that a lost
+   answer might mean the mail WAS accepted, so another route
+   must not send a duplicate. Credentials never appear in the
+   detail, so it is safe to show in the admin panel. */
+function smtpSendMailRoute(array $config, array $route,
+                           array $identity, string $to,
+                           string $headerText, string $body): array {
+    $host = $route['host'];
+    $port = $route['port'];
+    $secure = $route['secure'];
     $remote = ($secure === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $port;
     /* TLS certificate verification is ON by default. Some
        shared-hosting mail certificates carry the server's name,
        not mail.<domain>; if sends fail for that reason the owner
        can set 'smtp_tls_verify' => false in config.php on the
-       server (connection stays TLS-encrypted either way). */
-    $verifyTls = !isset($config['smtp_tls_verify']) ||
-        !empty($config['smtp_tls_verify']);
+       server (connection stays TLS-encrypted either way). The
+       localhost routes skip name verification: the certificate
+       names the mail host, never 127.0.0.1, and a loopback
+       connection cannot be intercepted off-machine. */
+    $isLocal = $host === '127.0.0.1' || strtolower($host) === 'localhost';
+    $verifyTls = !$isLocal &&
+        (!isset($config['smtp_tls_verify']) ||
+         !empty($config['smtp_tls_verify']));
     $context = stream_context_create(['ssl' => [
         'verify_peer' => $verifyTls, 'verify_peer_name' => $verifyTls,
         'allow_self_signed' => !$verifyTls,
     ]]);
     $errno = 0;
     $errstr = '';
-    $fp = @stream_socket_client($remote, $errno, $errstr, 15,
+    /* Short connect timeout per route: a refused door answers
+       at once, and a firewalled one must not eat the whole OTP
+       request before the next route gets its turn. */
+    $fp = @stream_socket_client($remote, $errno, $errstr, 8,
                                 STREAM_CLIENT_CONNECT, $context);
     if (!$fp) {
         return [false, 'SMTP connect failed: ' .
             ($errstr !== '' ? $errstr : 'no answer') .
-            " ($host:$port)"];
+            " ({$route['label']})", true];
     }
-    stream_set_timeout($fp, 15);
+    stream_set_timeout($fp, 10);
     try {
         [$code, $text] = smtpReadReply($fp);
-        if ($code !== 220) return [false, "SMTP greeting $code $text"];
+        if ($code !== 220) return [false, "SMTP greeting $code $text", true];
         $ehlo = siteMailHost();
         [$ok, $code, $text] = smtpCommand($fp, "EHLO $ehlo", [250]);
-        if (!$ok) return [false, "SMTP EHLO $code $text"];
-        if ($secure === 'tls') {
+        if (!$ok) return [false, "SMTP EHLO $code $text", true];
+        if ($secure === 'tls' || $secure === 'tls-optional') {
             [$ok, $code, $text] = smtpCommand($fp, 'STARTTLS', [220]);
-            if (!$ok) return [false, "SMTP STARTTLS $code $text"];
-            if (!stream_socket_enable_crypto($fp, true,
-                    STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
-                return [false, 'SMTP TLS handshake failed'];
+            if (!$ok && $secure === 'tls') {
+                return [false, "SMTP STARTTLS $code $text", true];
             }
-            [$ok, $code, $text] = smtpCommand($fp, "EHLO $ehlo", [250]);
-            if (!$ok) return [false, "SMTP EHLO (TLS) $code $text"];
+            if ($ok) {
+                if (!stream_socket_enable_crypto($fp, true,
+                        STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
+                    return [false, 'SMTP TLS handshake failed', true];
+                }
+                [$ok, $code, $text] = smtpCommand($fp, "EHLO $ehlo", [250]);
+                if (!$ok) return [false, "SMTP EHLO (TLS) $code $text", true];
+            }
+            /* tls-optional (port 25) with no STARTTLS offered:
+               continue on the loopback connection as-is. */
         }
         [$ok, $code, $text] = smtpCommand($fp, 'AUTH LOGIN', [334]);
-        if (!$ok) return [false, "SMTP AUTH $code $text"];
+        if (!$ok) return [false, "SMTP AUTH $code $text", true];
         [$ok, $code, $text] = smtpCommand($fp,
             base64_encode((string)$config['smtp_user']), [334]);
-        if (!$ok) return [false, "SMTP username refused $code $text"];
+        if (!$ok) return [false, "SMTP username refused $code $text", true];
         [$ok, $code, $text] = smtpCommand($fp,
             base64_encode((string)$config['smtp_pass']), [235]);
         if (!$ok) {
             return [false, "SMTP login refused $code $text — check " .
-                'smtp_user / smtp_pass in config.php'];
+                'smtp_user / smtp_pass in config.php', true];
         }
         [$ok, $code, $text] = smtpCommand($fp,
             'MAIL FROM:<' . $identity['from'] . '>', [250]);
-        if (!$ok) return [false, "SMTP MAIL FROM $code $text"];
+        if (!$ok) return [false, "SMTP MAIL FROM $code $text", true];
         [$ok, $code, $text] = smtpCommand($fp, "RCPT TO:<$to>", [250, 251]);
-        if (!$ok) return [false, "SMTP RCPT TO $code $text"];
+        if (!$ok) return [false, "SMTP RCPT TO $code $text", true];
         [$ok, $code, $text] = smtpCommand($fp, 'DATA', [354]);
-        if (!$ok) return [false, "SMTP DATA $code $text"];
+        if (!$ok) return [false, "SMTP DATA $code $text", true];
         $message = $headerText . "\r\n\r\n" . $body;
         /* Dot-stuffing: a line starting with "." must not end
            the DATA block early. */
         $message = preg_replace('/^\./m', '..', $message);
         fwrite($fp, $message . "\r\n.\r\n");
         [$code, $text] = smtpReadReply($fp);
-        if ($code !== 250) return [false, "SMTP send refused $code $text"];
+        if ($code !== 250) {
+            /* The DATA block went out: never retry on another
+               route, the mail may already be queued. */
+            return [false, "SMTP send refused $code $text", false];
+        }
         @fwrite($fp, "QUIT\r\n");
-        return [true, "SMTP accepted ($host:$port) — $text"];
+        return [true, "SMTP accepted via {$route['label']} — $text", false];
     } finally {
         fclose($fp);
     }
+}
+/* Try each SMTP route until one accepts the mail. The detail
+   names the route that worked and, when earlier routes failed,
+   why — so Admin → Email & OTP shows exactly which door the
+   mail went through. When every route fails the detail lists
+   each refusal, and sendSiteMail() still tries PHP mail(). */
+function smtpSendMail(array $config, array $identity, string $to,
+                      string $headerText, string $body): array {
+    $failures = [];
+    foreach (smtpRoutes($config) as $route) {
+        [$sent, $detail, $retryable] = smtpSendMailRoute(
+            $config, $route, $identity, $to, $headerText, $body);
+        if ($sent) {
+            if ($failures) {
+                $detail .= ' | earlier route(s) failed: ' .
+                    implode('; ', $failures);
+            }
+            return [true, $detail];
+        }
+        $failures[] = $route['label'] . ': ' . $detail;
+        if (!$retryable) break;
+    }
+    return [false, 'SMTP failed on every route — ' .
+        implode('; ', $failures)];
 }
 /* Send one automated mail from the no-reply address and record
    the outcome in mail_logs. "sent" means the hosting mailer /
@@ -902,8 +990,10 @@ function ensureAdminLoginLogTable(PDO $pdo): void {
            COLLATE=utf8mb4_unicode_ci');
 }
 function recordAdminLogin(PDO $pdo, array $user): ?int {
-    try {
-        ensureAdminLoginLogTable($pdo);
+    /* INSERT first; CREATE TABLE only when the table is actually
+       missing (first login after an old import). Running DDL on
+       every login added needless delay on shared hosting. */
+    $insert = function () use ($pdo, $user): int {
         $pdo->prepare(
             'INSERT INTO admin_login_logs
                (admin_user_id, admin_name, username, role,
@@ -918,8 +1008,16 @@ function recordAdminLogin(PDO $pdo, array $user): ?int {
                 mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255),
             ]);
         return (int)$pdo->lastInsertId();
+    };
+    try {
+        return $insert();
     } catch (Throwable $e) {
-        return null; /* history must never block a login */
+        try {
+            ensureAdminLoginLogTable($pdo);
+            return $insert();
+        } catch (Throwable $e2) {
+            return null; /* history must never block a login */
+        }
     }
 }
 function touchAdminLoginLog(PDO $pdo): void {
@@ -1548,21 +1646,27 @@ if ($action === 'catalog') {
    screen, so a slow session lock delays the login state, never
    the products. */
 if ($action === 'session') {
-    /* Hourly trash purge rides this background request, never
-       the catalogue a visitor is waiting on. */
-    try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
-    respond(array_merge(
+    $payload = array_merge(
         ['ok' => true, 'database' => 'connected'],
-        sessionPayload($pdo)));
+        sessionPayload($pdo));
+    /* Release the session lock BEFORE the hourly trash purge:
+       PHP holds the lock for the whole request, so a login
+       submitted while this background request purged queued
+       behind it and looked like a database failure. */
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
+    respond($payload);
 }
 
 /* Legacy combined boot for older cached page code: catalogue +
    session in one request, exactly as before. */
 if ($action === 'boot') {
+    $catalog = catalogPayload($pdo);
+    $payload = array_merge($catalog, sessionPayload($pdo));
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
     try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
-    $payload = catalogPayload($pdo);
-    try { writeCatalogSnapshot($payload); } catch (Throwable $e) {}
-    respond(array_merge($payload, sessionPayload($pdo)));
+    try { writeCatalogSnapshot($catalog); } catch (Throwable $e) {}
+    respond($payload);
 }
 
 if ($action === 'categories') {
@@ -1929,7 +2033,15 @@ if ($action === 'customer_resend_otp' && $method === 'POST') {
              'mail_sent' => $mailSent, 'cooldown_seconds' => 0]);
 }
 if ($action === 'customer_login' && $method === 'POST') {
-    ensureCustomerEmailColumns($pdo);
+    /* No ensureCustomerEmailColumns() here: its three
+       information_schema checks ran on EVERY login and are slow
+       on shared hosting — pure delay before the one-row lookup
+       the login actually needs. SELECT * below already returns
+       whatever columns exist, and every reader of the row
+       (customerIsPending, customerPayload) tolerates the email
+       columns being absent on a pre-email database; the pending
+       branch can only trigger when they exist. Register/OTP
+       paths still ensure the columns before writing them. */
     $d = body();
     $phone = normalizeBdPhone($d['phone'] ?? '');
     $password = $d['password'] ?? '';

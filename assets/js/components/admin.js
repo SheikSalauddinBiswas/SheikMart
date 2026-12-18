@@ -24,7 +24,7 @@
 const ADM_STR = {
   en: {
     panel: "Admin panel", loginH: "Welcome back", loginP: "Log in to manage SheikMart — sales, products, users, everything.",
-    username: "Username", password: "Password", loginBtn: "Log in to admin",
+    username: "Username", password: "Password", loginBtn: "Log in to admin", loggingIn: "Logging in…",
     wrongCred: "Wrong username or password. Please try again.",
     setupH: "Create your admin login",
     setupP: "First time here — create the main (super admin) account with your own name, username and password. You can add more admin users later inside the panel.",
@@ -303,7 +303,7 @@ const ADM_STR = {
   },
   bn: {
     panel: "অ্যাডমিন প্যানেল", loginH: "আবার স্বাগতম", loginP: "SheikMart পরিচালনা করতে লগইন করুন — সেলস, প্রোডাক্ট, ইউজার, সবকিছু।",
-    username: "ইউজারনেম", password: "পাসওয়ার্ড", loginBtn: "অ্যাডমিনে লগইন করুন",
+    username: "ইউজারনেম", password: "পাসওয়ার্ড", loginBtn: "অ্যাডমিনে লগইন করুন", loggingIn: "লগইন হচ্ছে…",
     wrongCred: "ইউজারনেম বা পাসওয়ার্ড ভুল। আবার চেষ্টা করুন।",
     setupH: "আপনার অ্যাডমিন লগইন তৈরি করুন",
     setupP: "প্রথমবার এসেছেন — নিজের নাম, ইউজারনেম আর পাসওয়ার্ড দিয়ে মূল (সুপার অ্যাডমিন) অ্যাকাউন্ট তৈরি করুন। পরে প্যানেলের ভেতর থেকে আরও অ্যাডমিন ইউজার যোগ করতে পারবেন।",
@@ -729,7 +729,7 @@ function AdminLogin({ a, lang, setLang, theme, toggleTheme, onLogin, onExit, idl
           html`<p className="form-error" role="alert">${a.idleLogout}</p>`}
         ${error && html`<p className="form-error" role="alert">${error}</p>`}
         <button className="btn-primary adm-login-btn" type="submit" disabled=${busy}>
-          ${busy ? "…" : setup ? a.setupBtn : a.loginBtn}</button>
+          ${busy ? a.loggingIn : setup ? a.setupBtn : a.loginBtn}</button>
       </form>
       ${setup && html`<p className="adm-demo-hint">${a.setupNote}</p>`}
       <div style=${{ display: "flex", justifyContent: "center", gap: "10px", marginTop: "18px" }}>
