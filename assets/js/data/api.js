@@ -580,7 +580,7 @@ function smRestoreSession() {
   if (smSessionPromise) return smSessionPromise;
   const generation = smAuthGeneration;
   smSessionPromise = (async () => {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       if (generation !== smAuthGeneration) break; /* manual login won */
       try {
         const data = await smFetch("session", { timeout: 8000 });
@@ -596,8 +596,9 @@ function smRestoreSession() {
           smBootUpdated();
           return;
         }
-        if (attempt === 0) {
-          await new Promise(r => setTimeout(r, 1500));
+        if (attempt < 2) {
+          await new Promise(r =>
+            setTimeout(r, attempt === 0 ? 1500 : 3500));
         }
       }
     }
@@ -883,21 +884,26 @@ async function smLoadAdminData() {
    backend exists and settles live mode; a non-JSON answer away
    from the live domain proves there is no backend here and the
    caller falls back to the browser-only demo login.
-   Retries: up to three attempts on a network failure / timeout /
-   transient 500/503, with a short pause between — the moments
-   shared hosting is merely slow must not read as "database
-   connection error" at the login form. A wrong password (401)
+   Retries: up to four attempts on a network failure / timeout /
+   transient 500/502/503/504 — including the server's own
+   code=db_unavailable answer, which api.php now returns as JSON
+   for every database/hosting failure instead of an empty 500 —
+   with a short pause between. The moments shared hosting is
+   merely slow or restarting must not read as "database
+   connection error" at the login form; the login keeps knocking
+   on the database door until it answers. A wrong password (401)
    or a pending-OTP answer (403) is a real answer, never
    retried. (If an attempt actually logged in but its answer was
    lost, the retry simply logs in again — harmless.) */
 async function smLoginFetch(action, body) {
   let lastError = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt > 0) {
-      await new Promise(r => setTimeout(r, attempt === 1 ? 700 : 1800));
+      await new Promise(r =>
+        setTimeout(r, [600, 1500, 3000][attempt - 1]));
     }
     try {
-      const data = await smFetch(action, { body, timeout: 20000 });
+      const data = await smFetch(action, { body, timeout: 15000 });
       if (SM_API.mode === "unknown") {
         SM_API.mode = "live";
         smPurgeSampleData();
@@ -913,9 +919,11 @@ async function smLoginFetch(action, body) {
         smPurgeSampleData();
         smBootUpdated();
       }
-      const transient = e.isNetworkError || e.status === 503 ||
-        e.status === 500;
-      if (!transient || attempt === 2) throw e;
+      const transient = e.isNetworkError ||
+        e.code === "db_unavailable" || e.code === "server_error" ||
+        e.status === 500 || e.status === 502 ||
+        e.status === 503 || e.status === 504;
+      if (!transient || attempt === 3) throw e;
     }
   }
   throw lastError;

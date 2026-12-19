@@ -154,7 +154,67 @@ header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
 
-$config = require __DIR__ . '/config.php';
+/* Safety net FIRST, before config, session or database: this API
+   must NEVER answer with an empty HTML 500. An empty 500 is what
+   the login forms showed as a bare "database connection error"
+   with nothing to retry on — the page could not tell a PHP fatal
+   (broken config.php edit, missing extension, hosting hiccup)
+   from a dead database, and neither could the owner. Every
+   failure from here on answers JSON the page understands:
+   code=db_unavailable (503, retryable) for database trouble,
+   code=server_error (500) for anything else. Output is buffered
+   so a fatal mid-answer can still be replaced by that JSON. */
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+ob_start();
+$GLOBALS['sm_responded'] = false;
+function smFatalJson(int $status, string $code, string $message): void {
+    if (!empty($GLOBALS['sm_responded'])) return;
+    $GLOBALS['sm_responded'] = true;
+    while (ob_get_level() > 0) ob_end_clean();
+    if (!headers_sent()) http_response_code($status);
+    echo json_encode(['ok' => false, 'error' => $message,
+                      'code' => $code]);
+}
+set_exception_handler(function (Throwable $e): void {
+    error_log('SheikMart API: ' . $e->getMessage());
+    if ($e instanceof PDOException) {
+        smFatalJson(503, 'db_unavailable',
+            'Database connection problem — please try again in a moment.');
+    } else {
+        smFatalJson(500, 'server_error',
+            'Server error — nothing was changed. Please try again.');
+    }
+});
+register_shutdown_function(function (): void {
+    $err = error_get_last();
+    if (!$err) return;
+    $fatal = E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR |
+             E_USER_ERROR | E_RECOVERABLE_ERROR;
+    if (!($err['type'] & $fatal)) return;
+    error_log('SheikMart API fatal: ' . $err['message']);
+    smFatalJson(503, 'db_unavailable',
+        'Database connection problem — please try again in a moment.');
+});
+
+/* config.php is edited by hand on the server (database password,
+   mail provider…), so a typo there must answer the same retryable
+   JSON — never an empty 500 that locks every login out. */
+try {
+    $config = require __DIR__ . '/config.php';
+} catch (Throwable $e) {
+    error_log('SheikMart API config: ' . $e->getMessage());
+    smFatalJson(503, 'db_unavailable',
+        'Database connection problem — please try again in a moment.');
+    exit;
+}
+if (!is_array($config) || empty($config['db_name']) ||
+    empty($config['db_user']) || !isset($config['db_pass'])) {
+    smFatalJson(503, 'db_unavailable',
+        'Database is not configured yet — fill in assets/backend/config.php');
+    exit;
+}
+$config += ['db_host' => 'localhost']; /* older config.php files */
 
 $action = $_GET['action'] ?? 'health';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -177,6 +237,22 @@ $publicActions = ['health', 'catalog', 'categories', 'products',
 $needsSession = !in_array($action, $publicActions, true) &&
     (!in_array($action, ['boot', 'session'], true) ||
      !empty($_COOKIE[session_name()]));
+
+/* One request = one direct database connection, FIRST. Every
+   action this API serves reads or writes the database, so the
+   connection is made before anything else — and crucially before
+   session_start(): connecting can take seconds on slow shared
+   hosting (retries in db() below), and holding PHP's session
+   lock through that wait made every parallel request from the
+   same browser — the login the owner just submitted included —
+   queue behind it and fail as a "database connection error"
+   even when the database itself was fine. Database first, then
+   the session, then the work: login checks its one row against
+   a connection that is already proven. */
+$pdo = db($config);
+$GLOBALS['sm_pdo'] = $pdo;
+$GLOBALS['sm_action'] = $action;
+
 if ($needsSession) {
     session_set_cookie_params([
         'httponly' => true,
@@ -186,14 +262,6 @@ if ($needsSession) {
     ]);
     session_start();
 }
-
-/* Any unexpected failure answers JSON, never an HTML error page
-   the panel cannot read (which once looked like a silent save). */
-set_exception_handler(function (Throwable $e): void {
-    http_response_code(500);
-    echo json_encode(['ok' => false,
-        'error' => 'Server error — the change was NOT saved. Please try again.']);
-});
 
 function respond($data, int $status = 200): void {
     /* A successful catalogue-changing save refreshes the static
@@ -209,6 +277,8 @@ function respond($data, int $status = 200): void {
             writeCatalogSnapshot(catalogPayload($GLOBALS['sm_pdo']));
         } catch (Throwable $e) { /* snapshot is a fast path only */ }
     }
+    $GLOBALS['sm_responded'] = true;
+    while (ob_get_level() > 0) ob_end_clean();
     http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
     exit;
@@ -271,36 +341,86 @@ function body(): array {
 function db(array $config): PDO {
     static $pdo = null;
     if ($pdo instanceof PDO) return $pdo;
-    if (strpos($config['db_name'], 'CHANGE_ME') === 0) {
-        fail('Database is not configured yet — fill in assets/backend/config.php', 503);
+    if (strpos((string)$config['db_name'], 'CHANGE_ME') === 0) {
+        failCode('Database is not configured yet — fill in assets/backend/config.php',
+                 'db_unavailable', 503);
     }
-    /* Shared hosting occasionally refuses a connection for a
-       moment (too many connections / server busy). One short
-       retry turns that blip into a slightly slower page instead
-       of a "database connection failed" error; a genuinely wrong
-       config still fails, just a fraction later. The connect
-       timeout keeps a dead database server from hanging the
-       request until the browser gives up. */
+    /* Direct one-to-one connection to the database, made to
+       survive shared hosting:
+       - BOTH local paths are tried. 'localhost' connects through
+         the MySQL socket, '127.0.0.1' through TCP — and on
+         DirectAdmin-style hosting the database user is often
+         granted for only one of them ('user'@'localhost' is a
+         different grant from 'user'@'127.0.0.1'), so the path
+         that worked yesterday can refuse today while the other
+         connects at once. Whichever config.php names is tried
+         first; the twin is the fallback. A host:port in
+         db_host, or a db_port key, is honoured either way.
+       - Transient refusals (too many connections, server busy,
+         gone away, connect timeout) retry with a short backoff
+         instead of failing the login on the first blip.
+       - The connection is pinged (SELECT 1) before it is handed
+         out, so a half-open connection never reaches a query.
+       - A genuinely wrong config (unknown database, bad
+         password on BOTH paths) still fails — as retryable JSON
+         (code=db_unavailable), never an empty 500 — and the real
+         MySQL error goes to the server log for diagnosis. */
+    $host = trim((string)($config['db_host'] ?? 'localhost'));
+    $port = isset($config['db_port']) ? (int)$config['db_port'] : 0;
+    if (preg_match('/^(.+):(\d+)$/', $host, $m)) {
+        $host = $m[1];
+        if (!$port) $port = (int)$m[2];
+    }
+    $hosts = [$host];
+    if ($host === 'localhost') $hosts[] = '127.0.0.1';
+    if ($host === '127.0.0.1') $hosts[] = 'localhost';
+    /* MySQL error numbers worth another attempt: 1040/1042/1043
+       too many connections / host blocked for a moment, 1203/1226
+       user connection limit, 2002/2003 cannot connect, 2006/2013
+       server gone away / lost connection, 2055 lost connection
+       reading. 1045 (access denied) is retried only across the
+       localhost<->127.0.0.1 twin above, never in a loop. */
+    $transient = [1040, 1042, 1043, 1203, 1226,
+                  2002, 2003, 2006, 2013, 2055];
     $lastError = null;
-    for ($attempt = 0; $attempt < 2; $attempt++) {
-        try {
-            $pdo = new PDO(
-                'mysql:host=' . $config['db_host'] . ';dbname=' .
-                $config['db_name'] . ';charset=utf8mb4',
-                $config['db_user'],
-                $config['db_pass'],
-                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                 PDO::ATTR_TIMEOUT => 5]
-            );
-            return $pdo;
-        } catch (PDOException $e) {
-            $lastError = $e;
-            if ($attempt === 0) usleep(300000);
+    foreach ($hosts as $tryHost) {
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            if ($attempt > 0) usleep([300000, 900000][$attempt - 1]);
+            try {
+                $dsn = 'mysql:host=' . $tryHost .
+                    ($port ? ';port=' . $port : '') .
+                    ';dbname=' . $config['db_name'] .
+                    ';charset=utf8mb4';
+                $candidate = new PDO(
+                    $dsn,
+                    $config['db_user'],
+                    $config['db_pass'],
+                    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                     PDO::ATTR_TIMEOUT => 5,
+                     PDO::ATTR_PERSISTENT => false]
+                );
+                $candidate->query('SELECT 1');
+                $pdo = $candidate;
+                return $pdo;
+            } catch (PDOException $e) {
+                $lastError = $e;
+                /* The MySQL error number lives in errorInfo[1];
+                   getCode() is the SQLSTATE string ('HY000'). */
+                $code = isset($e->errorInfo[1])
+                    ? (int)$e->errorInfo[1] : (int)$e->getCode();
+                if (!in_array($code, $transient, true)) break;
+                /* transient: same host again after the backoff */
+            }
         }
     }
-    fail('Database connection failed. Check config.php.', 503);
-    return $pdo;
+    if ($lastError) {
+        error_log('SheikMart DB connect failed: ' .
+                  $lastError->getMessage());
+    }
+    failCode('Database connection problem — please try again in a moment.',
+             'db_unavailable', 503);
+    return $pdo; /* unreachable — failCode exits */
 }
 function slugify(string $text): string {
     $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $text), '-'));
@@ -2150,7 +2270,6 @@ function sessionPayload(PDO $pdo): array {
 
 /* ---------- public ---------- */
 if ($action === 'health') {
-    $pdo = db($config);
     $pdo->query('SELECT 1');
     /* Trash older than 24 hours is purged for good (hourly). */
     try { trashPurgeExpired($pdo, $config); } catch (Throwable $e) {}
@@ -2158,9 +2277,8 @@ if ($action === 'health') {
              'database' => 'connected',
              'setup_required' => !adminSetupDone($pdo)]);
 }
-$pdo = db($config);
-$GLOBALS['sm_pdo'] = $pdo;
-$GLOBALS['sm_action'] = $action;
+/* ($pdo was connected at the top of this file, before the
+   session — see "One request = one direct database connection".) */
 
 /* The shop opens on the PUBLIC catalogue: setup state,
    categories, products and site settings in one request that
@@ -2923,14 +3041,23 @@ if ($action === 'login' && $method === 'POST') {
     if (!$user || !verifyPassword($d['password'] ?? '', $user['password_hash'])) {
         fail('Wrong username or password.', 401);
     }
+    /* Database writes first, session last, lock released before
+       answering: the session lock is then held for microseconds,
+       so a parallel request from the same browser (session
+       restore, catalogue retry, the panel's first data load)
+       can never queue behind this login — or make this login
+       queue behind it — and read as a connection failure. */
+    $pdo->prepare('UPDATE admin_users SET last_login_at = NOW() WHERE id = ?')
+        ->execute([$user['id']]);
+    $loginLogId = recordAdminLogin($pdo, $user);
     session_regenerate_id(true);
     $_SESSION['admin_id'] = (int)$user['id'];
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
-    $pdo->prepare('UPDATE admin_users SET last_login_at = NOW() WHERE id = ?')
-        ->execute([$user['id']]);
-    $_SESSION['admin_login_log_id'] = recordAdminLogin($pdo, $user);
+    $_SESSION['admin_login_log_id'] = $loginLogId;
     $_SESSION['admin_last_activity'] = time();
-    respond(['ok' => true, 'csrf' => $_SESSION['csrf'], 'user' => [
+    $csrf = $_SESSION['csrf'];
+    releaseSessionLock();
+    respond(['ok' => true, 'csrf' => $csrf, 'user' => [
         'id' => (int)$user['id'], 'name' => $user['name'],
         'username' => $user['username'], 'role' => $user['role'],
     ]]);
