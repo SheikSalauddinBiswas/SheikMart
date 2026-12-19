@@ -557,6 +557,29 @@ function App() {
     return { ok: true, account };
   };
   const profileError = e => ({ error: e.message || connError });
+  /* Show the change the moment Save is tapped — new name, new
+     photo, edited address — and let the database confirm behind
+     it. Waiting for the server round-trip (then needing a
+     refresh to see the update) is what made saving feel broken
+     on slow hosting. The server's fresh account replaces the
+     optimistic one when it answers; a failed save puts the
+     previous account back and reports the error, so the screen
+     never claims a save that did not happen. */
+  const optimisticProfile = async (patch, save) => {
+    const prevAccount = accounts[userPhone];
+    if (prevAccount) {
+      setAccounts(prev => ({ ...prev,
+        [userPhone]: { ...prevAccount, ...patch } }));
+    }
+    try {
+      return applyProfile(await save());
+    } catch (e) {
+      if (prevAccount) {
+        setAccounts(prev => ({ ...prev, [userPhone]: prevAccount }));
+      }
+      return profileError(e);
+    }
+  };
   const demoAccountPatch = patch => {
     const account = { ...accounts[userPhone], ...patch };
     setAccounts(prev => ({ ...prev, [userPhone]: account }));
@@ -565,8 +588,8 @@ function App() {
   const apiUpdateProfile = async name => {
     if (!user) return { error: connError };
     if (smIsLive()) {
-      try { return applyProfile(await smCustomerProfileUpdate(name)); }
-      catch (e) { return profileError(e); }
+      return optimisticProfile({ name: name.trim() },
+        () => smCustomerProfileUpdate(name));
     }
     return demoAccountPatch({ name: name.trim() });
   };
@@ -590,31 +613,29 @@ function App() {
   const apiUploadAvatar = async dataUrl => {
     if (!user) return { error: connError };
     if (smIsLive()) {
-      try { return applyProfile(await smCustomerAvatarUpload(dataUrl)); }
-      catch (e) { return profileError(e); }
+      /* The compressed photo shows at once; the stored path
+         replaces the data URL when the upload confirms. */
+      return optimisticProfile({ avatar: dataUrl },
+        () => smCustomerAvatarUpload(dataUrl));
     }
     return demoAccountPatch({ avatar: dataUrl });
   };
   const apiRemoveAvatar = async () => {
     if (!user) return { error: connError };
     if (smIsLive()) {
-      try { return applyProfile(await smCustomerAvatarRemove()); }
-      catch (e) { return profileError(e); }
+      return optimisticProfile({ avatar: "" },
+        () => smCustomerAvatarRemove());
     }
     return demoAccountPatch({ avatar: "" });
   };
   const demoAddresses = () =>
     (accounts[userPhone] && accounts[userPhone].addresses) || [];
-  const apiSaveAddress = async address => {
-    if (!user) return { error: connError };
-    if (smIsLive()) {
-      try { return applyProfile(await smCustomerAddressSave(address)); }
-      catch (e) { return profileError(e); }
-    }
+  /* The address book as it will look after this save — used for
+     the instant on-screen update in live mode and as the stored
+     result in demo mode. A new address carries a temporary id
+     until the server answer brings the real one. */
+  const nextAddressList = address => {
     const list = demoAddresses().slice();
-    if (!address.id && list.length >= 10) {
-      return { error: t.tooManyAddresses };
-    }
     const makeDefault = address.isDefault || list.length === 0;
     let next = list.map(a => makeDefault ? { ...a, isDefault: false } : a);
     if (address.id) {
@@ -626,29 +647,42 @@ function App() {
         id: "addr-" + Date.now().toString(36),
         isDefault: makeDefault }]);
     }
-    return demoAccountPatch({ addresses: next });
+    return next;
+  };
+  const apiSaveAddress = async address => {
+    if (!user) return { error: connError };
+    if (!address.id && demoAddresses().length >= 10) {
+      return { error: t.tooManyAddresses };
+    }
+    if (smIsLive()) {
+      return optimisticProfile(
+        { addresses: nextAddressList(address) },
+        () => smCustomerAddressSave(address));
+    }
+    return demoAccountPatch({ addresses: nextAddressList(address) });
   };
   const apiDeleteAddress = async id => {
     if (!user) return { error: connError };
-    if (smIsLive()) {
-      try { return applyProfile(await smCustomerAddressDelete(id)); }
-      catch (e) { return profileError(e); }
-    }
     const removed = demoAddresses().find(a => a.id === id);
     let next = demoAddresses().filter(a => a.id !== id);
     if (removed && removed.isDefault && next.length) {
       next = next.map((a, i) => ({ ...a, isDefault: i === 0 }));
     }
+    if (smIsLive()) {
+      return optimisticProfile({ addresses: next },
+        () => smCustomerAddressDelete(id));
+    }
     return demoAccountPatch({ addresses: next });
   };
   const apiSetDefaultAddress = async id => {
     if (!user) return { error: connError };
+    const next = demoAddresses()
+      .map(a => ({ ...a, isDefault: a.id === id }));
     if (smIsLive()) {
-      try { return applyProfile(await smCustomerAddressDefault(id)); }
-      catch (e) { return profileError(e); }
+      return optimisticProfile({ addresses: next },
+        () => smCustomerAddressDefault(id));
     }
-    return demoAccountPatch({ addresses: demoAddresses()
-      .map(a => ({ ...a, isDefault: a.id === id })) });
+    return demoAccountPatch({ addresses: next });
   };
 
   /* Place order { name, phone, address, items, payment }.

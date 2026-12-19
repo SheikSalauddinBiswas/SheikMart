@@ -323,10 +323,21 @@ function ordersPayload(PDO $pdo, string $where = '', array $params = []): array 
     $stmt = $pdo->prepare("SELECT * FROM orders $where ORDER BY id DESC");
     $stmt->execute($params);
     $orders = $stmt->fetchAll();
+    if (!$orders) return $orders;
+    /* Items for every order in ONE query — this used to run one
+       query per order on every login / session restore / panel
+       load, which is pure queue time on shared hosting. */
+    $ids = array_map(fn($o) => (int)$o['id'], $orders);
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $pdo->prepare(
+        "SELECT * FROM order_items WHERE order_id IN ($in) ORDER BY id");
+    $stmt->execute($ids);
+    $itemsByOrder = [];
+    foreach ($stmt->fetchAll() as $item) {
+        $itemsByOrder[(int)$item['order_id']][] = $item;
+    }
     foreach ($orders as &$order) {
-        $items = $pdo->prepare('SELECT * FROM order_items WHERE order_id = ?');
-        $items->execute([$order['id']]);
-        $order['items'] = $items->fetchAll();
+        $order['items'] = $itemsByOrder[(int)$order['id']] ?? [];
     }
     return $orders;
 }
@@ -342,7 +353,9 @@ function ensureCustomerPasswordColumn(PDO $pdo): void {
            AND COLUMN_NAME = 'password_hash'");
     $stmt->execute();
     if ((int)$stmt->fetchColumn() === 0) {
-        $pdo->exec('ALTER TABLE customers ADD COLUMN password_hash VARCHAR(255) NULL');
+        try {
+            $pdo->exec('ALTER TABLE customers ADD COLUMN password_hash VARCHAR(255) NULL');
+        } catch (Throwable $e) { /* a parallel first request added it */ }
     }
 }
 /* Email + OTP verification arrived after the first database
@@ -384,7 +397,9 @@ function ensureCustomerEmailColumns(PDO $pdo): void {
     ];
     foreach ($add as $column => $definition) {
         if (!isset($have[$column])) {
-            $pdo->exec("ALTER TABLE customers ADD COLUMN $column $definition");
+            try {
+                $pdo->exec("ALTER TABLE customers ADD COLUMN $column $definition");
+            } catch (Throwable $e) { /* a parallel first request added it */ }
         }
     }
     /* One account per email address (NULLs — guest and older
@@ -460,6 +475,51 @@ function ensureCustomerAddressesTable(PDO $pdo): void {
          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
            COLLATE=utf8mb4_unicode_ci');
 }
+/* One marker row remembers that every late-arriving column/table
+   above already exists, so a normal request pays ONE primary-key
+   lookup instead of three information_schema checks plus
+   CREATE TABLE IF NOT EXISTS statements. Those checks ran on
+   EVERY profile save, session restore, catalogue read and panel
+   load — on shared hosting information_schema is slow, and that
+   queue is a large part of why saving a name/photo/address (and
+   opening the shop) felt like it took forever. First request
+   after this code lands runs the real ensures once and writes
+   the marker; delete the 'schema_v3' row in site_settings to
+   force them to run again (e.g. after restoring an older
+   database backup). site_save whitelists its keys, so the
+   marker can never be overwritten from the panel, and
+   siteSettingsPayload never exposes it. */
+function ensureSchema(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT setting_value FROM site_settings
+             WHERE setting_key = 'schema_v3'");
+        $stmt->execute();
+        if ($stmt->fetchColumn() === '1') return;
+    } catch (Throwable $e) { /* table missing — ensures below */ }
+    ensureCustomerEmailColumns($pdo);
+    ensureCustomerAddressesTable($pdo);
+    ensureMailLogTable($pdo);
+    ensureDiscountPriceColumn($pdo);
+    try {
+        $pdo->prepare(
+            "INSERT INTO site_settings (setting_key, setting_value)
+             VALUES ('schema_v3', '1')
+             ON DUPLICATE KEY UPDATE setting_value = '1'")->execute();
+    } catch (Throwable $e) { /* next request simply re-checks */ }
+}
+/* Release the PHP session lock once auth is proven and nothing
+   else in the request reads/writes the session. PHP locks the
+   session file for the whole request, so a slow save (photo
+   compression, several queries) made every parallel request
+   from the same browser — heartbeat, session restore, the next
+   save — queue behind it and look like a hang. */
+function releaseSessionLock(): void {
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+}
 /* A customer's saved addresses, default first. */
 function customerAddressesPayload(PDO $pdo, int $customerId): array {
     /* Read first; create the table only when it is actually
@@ -490,8 +550,8 @@ function customerAddressesPayload(PDO $pdo, int $customerId): array {
    refused here too. Guest-checkout sessions (order placed, no
    password yet) may use the profile/address book — the session
    was only ever set for that customer's own order/login. */
-function requireCustomer(PDO $pdo): array {
-    ensureCustomerEmailColumns($pdo);
+function requireCustomer(PDO $pdo, bool $releaseLock = true): array {
+    ensureSchema($pdo);
     $phone = $_SESSION['customer_phone'] ?? '';
     if ($phone === '') fail('Please log in first.', 401);
     $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
@@ -504,6 +564,11 @@ function requireCustomer(PDO $pdo): array {
                  'otp_pending', 403,
                  ['email_masked' => maskEmail($customer['email'])]);
     }
+    /* Auth proven; the save itself never touches the session, so
+       let parallel requests from this browser run instead of
+       queueing behind this one. Password change opts out — it
+       regenerates the session id. */
+    if ($releaseLock) releaseSessionLock();
     return $customer;
 }
 /* Fresh profile answer after any dashboard save: the customer
@@ -677,7 +742,7 @@ function recordMailLog(PDO $pdo, string $kind, string $to,
                        string $from, string $subject, string $status,
                        string $method, string $detail = ''): void {
     try {
-        ensureMailLogTable($pdo);
+        ensureSchema($pdo);
         $pdo->prepare(
             'INSERT INTO mail_logs
                (kind, to_email, from_email, subject, status, method,
@@ -1345,9 +1410,11 @@ function ensureDiscountPriceColumn(PDO $pdo): void {
            AND COLUMN_NAME = 'discount_price'");
     $stmt->execute();
     if ((int)$stmt->fetchColumn() === 0) {
-        $pdo->exec(
-            'ALTER TABLE products ADD COLUMN discount_price
-             INT UNSIGNED NULL AFTER price');
+        try {
+            $pdo->exec(
+                'ALTER TABLE products ADD COLUMN discount_price
+                 INT UNSIGNED NULL AFTER price');
+        } catch (Throwable $e) { /* a parallel first request added it */ }
     }
 }
 /* Is a sale running right now? Mirrors saleIsLive() in
@@ -1850,7 +1917,7 @@ function trashRestoreItem(PDO $pdo, array $config, array $trash): string {
         }
         $slug = uniqueSlug($pdo, 'products', $p['slug'] ?? slugify($p['name'] ?? 'product'));
         $pdo->beginTransaction();
-        ensureDiscountPriceColumn($pdo);
+        ensureSchema($pdo);
         $pdo->prepare(
             'INSERT INTO products
                (category_id, sku, slug, name, brand, price, discount_price,
@@ -1934,7 +2001,7 @@ function trashRestoreItem(PDO $pdo, array $config, array $trash): string {
         return $code;
     }
     if ($type === 'customer') {
-        ensureCustomerEmailColumns($pdo);
+        ensureSchema($pdo);
         $stmt = $pdo->prepare('SELECT id FROM customers WHERE phone = ?');
         $stmt->execute([$p['phone']]);
         if ($stmt->fetchColumn() !== false) {
@@ -2012,7 +2079,7 @@ function categoriesPayload(PDO $pdo): array {
          FROM categories ORDER BY sort_order, id')->fetchAll();
 }
 function productsListPayload(PDO $pdo, bool $admin): array {
-    ensureDiscountPriceColumn($pdo);
+    ensureSchema($pdo);
     $where = $admin ? '' : 'WHERE p.is_hidden = 0 AND c.is_active = 1';
     $rows = $pdo->query(
         "SELECT p.*, c.slug AS category_slug, c.name_en AS category_en,
@@ -2026,7 +2093,8 @@ function siteSettingsPayload(PDO $pdo): array {
         ->fetchAll();
     $settings = [];
     foreach ($rows as $row) {
-        if ($row['setting_key'] === 'admin_setup_done') continue;
+        if ($row['setting_key'] === 'admin_setup_done' ||
+            $row['setting_key'] === 'schema_v3') continue;
         $settings[$row['setting_key']] =
             json_decode($row['setting_value'] ?? 'null', true);
     }
@@ -2053,7 +2121,7 @@ function sessionPayload(PDO $pdo): array {
     $customerOrders = [];
     $customerAddresses = [];
     if (!empty($_SESSION['customer_phone'])) {
-        ensureCustomerEmailColumns($pdo);
+        ensureSchema($pdo);
         $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
         $stmt->execute([$_SESSION['customer_phone']]);
         $row = $stmt->fetch();
@@ -2142,7 +2210,10 @@ if ($action === 'categories') {
 }
 
 if ($action === 'products' || $action === 'admin_products') {
-    if ($action === 'admin_products') requireAdmin($pdo);
+    if ($action === 'admin_products') {
+        requireAdmin($pdo);
+        releaseSessionLock();
+    }
     respond(['ok' => true,
              'products' => productsListPayload(
                  $pdo, $action === 'admin_products')]);
@@ -2199,7 +2270,7 @@ if ($action === 'order_create' && $method === 'POST') {
         $qty = max(1, (int)($item['qty'] ?? 1));
         $productId = isset($item['product_id']) ? (int)$item['product_id'] : 0;
         if ($productId > 0) {
-            ensureDiscountPriceColumn($pdo);
+            ensureSchema($pdo);
             $stmt = $pdo->prepare(
                 'SELECT id, name, price, discount_price, sale_price,
                         stock, is_hidden
@@ -2258,7 +2329,7 @@ if ($action === 'order_create' && $method === 'POST') {
     if ($payType === 'full') $amountNow = $total;
     $due = max(0, $total - $amountNow);
 
-    ensureCustomerEmailColumns($pdo);
+    ensureSchema($pdo);
     $stmt = $pdo->prepare('SELECT id FROM customers WHERE phone = ?');
     $stmt->execute([$phone]);
     $isNewCustomer = $stmt->fetchColumn() === false;
@@ -2321,7 +2392,7 @@ if ($action === 'order_create' && $method === 'POST') {
     if (!empty($d['save_address']) &&
         ($_SESSION['customer_phone'] ?? '') === $phone) {
         try {
-            ensureCustomerAddressesTable($pdo);
+            ensureSchema($pdo);
             $dupe = $pdo->prepare(
                 'SELECT COUNT(*) FROM customer_addresses
                  WHERE customer_id = ? AND phone = ? AND address = ?');
@@ -2364,7 +2435,7 @@ if ($action === 'order_create' && $method === 'POST') {
    of one of its orders as proof, then the same email OTP.
    Accounts from before email existed keep logging in as before. */
 if ($action === 'customer_register' && $method === 'POST') {
-    ensureCustomerEmailColumns($pdo);
+    ensureSchema($pdo);
     $d = body();
     $name = trim($d['name'] ?? '');
     $phone = normalizeBdPhone($d['phone'] ?? '');
@@ -2456,7 +2527,7 @@ if ($action === 'customer_register' && $method === 'POST') {
              'mail_sent' => $mailSent, 'cooldown_seconds' => 0]);
 }
 if ($action === 'customer_verify_otp' && $method === 'POST') {
-    ensureCustomerEmailColumns($pdo);
+    ensureSchema($pdo);
     $d = body();
     $phone = normalizeBdPhone($d['phone'] ?? '');
     $password = $d['password'] ?? '';
@@ -2473,6 +2544,7 @@ if ($action === 'customer_verify_otp' && $method === 'POST') {
            the password was right, so simply log in. */
         session_regenerate_id(true);
         $_SESSION['customer_phone'] = $phone;
+        releaseSessionLock();
         respond(['ok' => true, 'customer' => customerPayload($customer),
                  'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone]),
                  'addresses' => customerAddressesPayload(
@@ -2505,6 +2577,7 @@ if ($action === 'customer_verify_otp' && $method === 'POST') {
          WHERE phone = ?')->execute([$phone]);
     session_regenerate_id(true);
     $_SESSION['customer_phone'] = $phone;
+    releaseSessionLock();
     $verified = refetchCustomer($pdo, $phone);
     respond(['ok' => true,
              'customer' => customerPayload($verified),
@@ -2513,7 +2586,7 @@ if ($action === 'customer_verify_otp' && $method === 'POST') {
                  $pdo, (int)$verified['id'])]);
 }
 if ($action === 'customer_resend_otp' && $method === 'POST') {
-    ensureCustomerEmailColumns($pdo);
+    ensureSchema($pdo);
     $d = body();
     $phone = normalizeBdPhone($d['phone'] ?? '');
     $password = $d['password'] ?? '';
@@ -2579,7 +2652,7 @@ if ($action === 'customer_login' && $method === 'POST') {
             /* Only this rare branch writes OTP columns (incl. the
                newer otp_plain), so ensure they exist here — the
                every-login fast path above stays untouched. */
-            ensureCustomerEmailColumns($pdo);
+            ensureSchema($pdo);
             $mailSent = issueCustomerOtp($pdo, $config, $customer);
             $resent = true;
         }
@@ -2590,13 +2663,14 @@ if ($action === 'customer_login' && $method === 'POST') {
     }
     session_regenerate_id(true);
     $_SESSION['customer_phone'] = $phone;
+    releaseSessionLock();
     respond(['ok' => true, 'customer' => customerPayload($customer),
              'orders' => ordersPayload($pdo, 'WHERE phone = ?', [$phone]),
              'addresses' => customerAddressesPayload(
                  $pdo, (int)$customer['id'])]);
 }
 if ($action === 'customer_me') {
-    ensureCustomerEmailColumns($pdo);
+    ensureSchema($pdo);
     $phone = $_SESSION['customer_phone'] ?? '';
     if ($phone === '') fail('Please log in first.', 401);
     $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
@@ -2639,7 +2713,7 @@ if ($action === 'customer_profile_update' && $method === 'POST') {
         refetchCustomer($pdo, $customer['phone']));
 }
 if ($action === 'customer_change_password' && $method === 'POST') {
-    $customer = requireCustomer($pdo);
+    $customer = requireCustomer($pdo, false);
     $d = body();
     if (empty($customer['password_hash']) ||
         !verifyPassword($d['current_password'] ?? '',
@@ -2692,7 +2766,6 @@ if ($action === 'customer_avatar_remove' && $method === 'POST') {
 }
 if ($action === 'customer_address_save' && $method === 'POST') {
     $customer = requireCustomer($pdo);
-    ensureCustomerAddressesTable($pdo);
     $d = body();
     $id = (int)($d['id'] ?? 0);
     $label = trim($d['label'] ?? '');
@@ -2761,7 +2834,6 @@ if ($action === 'customer_address_save' && $method === 'POST') {
 }
 if ($action === 'customer_address_delete' && $method === 'POST') {
     $customer = requireCustomer($pdo);
-    ensureCustomerAddressesTable($pdo);
     $id = (int)(body()['id'] ?? 0);
     $customerId = (int)$customer['id'];
     $stmt = $pdo->prepare(
@@ -2786,7 +2858,6 @@ if ($action === 'customer_address_delete' && $method === 'POST') {
 }
 if ($action === 'customer_address_default' && $method === 'POST') {
     $customer = requireCustomer($pdo);
-    ensureCustomerAddressesTable($pdo);
     $id = (int)(body()['id'] ?? 0);
     $customerId = (int)$customer['id'];
     $stmt = $pdo->prepare(
@@ -2891,6 +2962,7 @@ if ($action === 'me') {
 if ($action === 'upload_image' && $method === 'POST') {
     requireAdmin($pdo);
     requireCsrf();
+    releaseSessionLock(); /* compression must not block the panel */
     if (empty($_FILES['photo'])) fail('No photo was uploaded.');
     $saved = compressUploadedImage($_FILES['photo'], $config);
     respond(['ok' => true, 'image' => $saved]);
@@ -2900,6 +2972,7 @@ if ($action === 'upload_image' && $method === 'POST') {
 if ($action === 'product_save' && $method === 'POST') {
     requireAdmin($pdo);
     requireCsrf();
+    releaseSessionLock();
     $d = body();
     $name = trim($d['name'] ?? '');
     $price = (int)($d['price'] ?? 0);
@@ -2907,7 +2980,7 @@ if ($action === 'product_save' && $method === 'POST') {
     if ($name === '' || $price <= 0 || $categoryId <= 0) {
         fail('Please give the product a name, a category and a price above 0.');
     }
-    ensureDiscountPriceColumn($pdo);
+    ensureSchema($pdo);
     $discountPrice = isset($d['discount_price']) &&
         $d['discount_price'] !== null ? (int)$d['discount_price'] : null;
     if ($discountPrice !== null &&
@@ -3004,6 +3077,7 @@ if ($action === 'product_save' && $method === 'POST') {
 if ($action === 'product_delete' && $method === 'POST') {
     $me = requireAdmin($pdo);
     requireCsrf();
+    releaseSessionLock();
     $id = (int)(body()['id'] ?? 0);
     $snapshot = trashSnapshotProduct($pdo, $id);
     if ($snapshot) {
@@ -3015,6 +3089,7 @@ if ($action === 'product_delete' && $method === 'POST') {
 if ($action === 'category_save' && $method === 'POST') {
     requireAdmin($pdo);
     requireCsrf();
+    releaseSessionLock();
     $d = body();
     $nameEn = trim($d['name_en'] ?? '');
     if ($nameEn === '') fail('Please give the category an English name.');
@@ -3039,6 +3114,7 @@ if ($action === 'category_save' && $method === 'POST') {
 if ($action === 'category_delete' && $method === 'POST') {
     $me = requireAdmin($pdo);
     requireCsrf();
+    releaseSessionLock();
     $id = (int)(body()['id'] ?? 0);
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM products WHERE category_id = ?');
     $stmt->execute([$id]);
@@ -3059,6 +3135,7 @@ if ($action === 'category_delete' && $method === 'POST') {
 if ($action === 'site_save' && $method === 'POST') {
     $me = requireAdmin($pdo);
     requireCsrf();
+    releaseSessionLock();
     $d = body();
     $key = trim($d['key'] ?? '');
     if (!in_array($key, ['site_texts', 'sale', 'payments', 'logo'], true)) {
@@ -3099,7 +3176,7 @@ if ($action === 'admin_login_logs') {
    the panel, only whether one is filled in. */
 if ($action === 'mail_logs') {
     requireAdmin($pdo, ['super', 'admin']);
-    ensureMailLogTable($pdo);
+    ensureSchema($pdo);
     $rows = $pdo->query(
         'SELECT id, kind, to_email, from_email, subject, status,
                 method, detail, created_at
@@ -3133,7 +3210,7 @@ if ($action === 'mail_logs') {
 if ($action === 'mail_test' && $method === 'POST') {
     requireAdmin($pdo, ['super', 'admin']);
     requireCsrf();
-    ensureMailLogTable($pdo);
+    ensureSchema($pdo);
     $to = strtolower(trim(body()['email'] ?? ''));
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
         fail('Please give a valid email address for the test mail.');
@@ -3256,6 +3333,7 @@ if ($action === 'admin_user_delete' && $method === 'POST') {
 }
 if ($action === 'orders') {
     requireAdmin($pdo);
+    releaseSessionLock();
     respond(['ok' => true, 'orders' => ordersPayload($pdo)]);
 }
 if ($action === 'order_update' && $method === 'POST') {
@@ -3298,9 +3376,8 @@ if ($action === 'order_update' && $method === 'POST') {
 }
 if ($action === 'customers') {
     requireAdmin($pdo, ['super', 'admin']);
-    ensureCustomerEmailColumns($pdo);
-    ensureCustomerAddressesTable($pdo);
-    ensureMailLogTable($pdo);
+    releaseSessionLock();
+    ensureSchema($pdo);
     /* Never send password or OTP hashes to the browser — only
        whether a password exists, so the panel can mark each
        account pending / active / guest-order. The last OTP
@@ -3352,7 +3429,7 @@ if ($action === 'customer_otp_generate' && $method === 'POST') {
        it. The previous code stops working at once. */
     requireAdmin($pdo, ['super', 'admin']);
     requireCsrf();
-    ensureCustomerEmailColumns($pdo);
+    ensureSchema($pdo);
     $phone = normalizeBdPhone(body()['phone'] ?? '');
     $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
     $stmt->execute([$phone]);
@@ -3407,7 +3484,7 @@ if ($action === 'customer_import' && $method === 'POST') {
 if ($action === 'customer_delete' && $method === 'POST') {
     $me = requireAdmin($pdo, ['super', 'admin']);
     requireCsrf();
-    ensureCustomerEmailColumns($pdo);
+    ensureSchema($pdo);
     $phone = normalizeBdPhone(body()['phone'] ?? '');
     $stmt = $pdo->prepare('SELECT * FROM customers WHERE phone = ?');
     $stmt->execute([$phone]);
@@ -3435,6 +3512,7 @@ if ($action === 'customer_delete' && $method === 'POST') {
 }
 if ($action === 'serials') {
     requireAdmin($pdo);
+    releaseSessionLock();
     $rows = $pdo->query(
         "SELECT serial, device_label FROM serials
          WHERE status = 'active' ORDER BY serial")->fetchAll();

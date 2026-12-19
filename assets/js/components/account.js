@@ -123,6 +123,7 @@ function AccountOverlay({ t, lang, user, orders, initialTab, onClose, onRegister
   const saveProfile = async e => {
     e.preventDefault();
     if (!profileName.trim()) { setDashError(t.nameRequired); return; }
+    setDashError(""); setDashNotice("");
     setDashBusy("profile");
     dashDone(await onUpdateProfile(profileName.trim()), t.detailsSaved);
   };
@@ -133,6 +134,7 @@ function AccountOverlay({ t, lang, user, orders, initialTab, onClose, onRegister
     if (!/^image\//.test(file.type)) {
       setDashError(t.photoInvalid); setDashNotice(""); return;
     }
+    setDashError(""); setDashNotice("");
     setDashBusy("photo");
     try {
       /* Compress in the browser first (512px, ~90 KB); the
@@ -146,6 +148,7 @@ function AccountOverlay({ t, lang, user, orders, initialTab, onClose, onRegister
     }
   };
   const removePhoto = async () => {
+    setDashError(""); setDashNotice("");
     setDashBusy("photo");
     dashDone(await onRemoveAvatar(), t.photoRemoved);
   };
@@ -162,6 +165,7 @@ function AccountOverlay({ t, lang, user, orders, initialTab, onClose, onRegister
         !addrForm.address.trim()) {
       setDashError(t.addressRequired); return;
     }
+    setDashError(""); setDashNotice("");
     setDashBusy("address");
     const r = await onSaveAddress({ ...addrForm,
       label: addrForm.label.trim(), name: addrForm.name.trim(),
@@ -170,12 +174,14 @@ function AccountOverlay({ t, lang, user, orders, initialTab, onClose, onRegister
     if (dashDone(r, t.addressSaved)) setAddrForm(null);
   };
   const deleteAddress = async id => {
+    setDashError(""); setDashNotice("");
     setDashBusy("address");
     if (dashDone(await onDeleteAddress(id), t.addressDeleted)) {
       setDeleteAddrId("");
     }
   };
   const makeDefault = async id => {
+    setDashError(""); setDashNotice("");
     setDashBusy("address");
     dashDone(await onSetDefaultAddress(id), t.defaultSet);
   };
@@ -185,6 +191,7 @@ function AccountOverlay({ t, lang, user, orders, initialTab, onClose, onRegister
     if (passForm.next !== passForm.confirm) {
       setDashError(t.passwordMismatch); return;
     }
+    setDashError(""); setDashNotice("");
     setDashBusy("password");
     const r = await onChangePassword(passForm.current, passForm.next);
     if (dashDone(r, t.passwordChanged)) {

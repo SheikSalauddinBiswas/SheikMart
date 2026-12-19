@@ -70,7 +70,22 @@
       background after the catalogue is on screen. A slow
       session delays the login state, never the products.
    Boot never holds the logo loading screen past ~2 seconds
-   (app.js caps it; the loading skeleton fills in behind it). */
+   (app.js caps it; the loading skeleton fills in behind it).
+
+   Saving fast, and never "log in first" right after logging in:
+   the background session restore (step 2) can still be in
+   flight when the customer/admin logs in by hand and saves
+   immediately. That restore started with the OLD (or no)
+   cookie, so its answer says "nobody logged in" — applying it
+   used to wipe the fresh admin login + CSRF token, and the
+   first data change / photo add after login failed with
+   "log in first" until a refresh. Every manual login/logout
+   now bumps an auth generation; a restore that started before
+   it is ignored, and a restore answer never downgrades a
+   login that is already on screen. Profile saves also show
+   instantly (optimistic, app.js) and retry once on a dropped
+   connection, and the server releases the PHP session lock
+   during saves so parallel requests stop queueing. */
 
 const SM_API = {
   mode: "unknown",          /* "live" | "demo" once ready resolves */
@@ -92,6 +107,13 @@ const SM_API = {
   customerChecked: false,   /* session restore asked — no second call */
   ready: null               /* Promise, resolves when mode is known */
 };
+
+/* Bumped by every manual login/logout (admin + customer). A
+   background session restore that started before the bump is
+   stale — its answer describes the old cookie, not the login
+   the user just made — and must never overwrite it. */
+let smAuthGeneration = 0;
+function smAuthChanged() { smAuthGeneration++; }
 
 function smIsLive() { return SM_API.mode === "live"; }
 function smIsDemo() { return SM_API.mode === "demo"; }
@@ -519,14 +541,21 @@ function smApplyCatalogData(data, live) {
   return SM_API.mode;
 }
 function smApplySessionData(data) {
-  SM_API.adminUser = data.user || null;
-  SM_API.csrf = data.csrf || "";
+  /* Never downgrade a login already on screen: a restore answer
+     that says "nobody" while a manual login just succeeded is
+     describing the old cookie (see smAuthGeneration). */
+  if (data.user || !SM_API.adminUser) {
+    SM_API.adminUser = data.user || null;
+    SM_API.csrf = data.csrf || "";
+  }
   SM_API.customerChecked = true;
-  SM_API.customerSession = data.customer
-    ? { account: smMapCustomer({ ...data.customer,
-          addresses: data.customer_addresses || [] }),
-        orders: (data.customer_orders || []).map(smMapOrder) }
-    : null;
+  if (data.customer || !SM_API.customerSession) {
+    SM_API.customerSession = data.customer
+      ? { account: smMapCustomer({ ...data.customer,
+            addresses: data.customer_addresses || [] }),
+          orders: (data.customer_orders || []).map(smMapOrder) }
+      : null;
+  }
   smBootUpdated();
   if (SM_API.adminUser) {
     /* Hidden products + serials for the panel; background only,
@@ -549,11 +578,14 @@ function smApplyBootData(data) {
 let smSessionPromise = null;
 function smRestoreSession() {
   if (smSessionPromise) return smSessionPromise;
+  const generation = smAuthGeneration;
   smSessionPromise = (async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (generation !== smAuthGeneration) break; /* manual login won */
       try {
         const data = await smFetch("session", { timeout: 8000 });
-        smApplySessionData(data);
+        if (generation === smAuthGeneration) smApplySessionData(data);
+        else SM_API.customerChecked = true;
         return;
       } catch (e) {
         /* An api.php from before action=session existed (partial
@@ -893,6 +925,7 @@ async function smLoginFetch(action, body) {
 async function smAdminSetup(name, username, password) {
   const data = await smFetch("setup",
     { body: { name, username, password }, timeout: 20000 });
+  smAuthChanged();
   SM_API.adminUser = data.user;
   SM_API.csrf = data.csrf || "";
   SM_API.setupRequired = false;
@@ -902,6 +935,7 @@ async function smAdminSetup(name, username, password) {
 
 async function smAdminLogin(username, password) {
   const data = await smLoginFetch("login", { username, password });
+  smAuthChanged();
   SM_API.adminUser = data.user;
   SM_API.csrf = data.csrf || "";
   /* The panel opens the moment the password checks out. Hidden
@@ -913,6 +947,7 @@ async function smAdminLogin(username, password) {
 }
 
 async function smAdminLogout(reason) {
+  smAuthChanged();
   try { await smFetch("logout", { body: { reason: reason || "manual" } }); } catch (e) {}
   SM_API.adminUser = null;
   SM_API.csrf = "";
@@ -969,7 +1004,10 @@ async function smCustomerRegister(name, phone, email, password, claimTrxId) {
              mailSent: data.mail_sent,
              cooldown: data.cooldown_seconds || 0 };
   }
-  return smCustomerBundle(data);
+  smAuthChanged();
+  SM_API.customerSession = smCustomerBundle(data);
+  SM_API.customerChecked = true;
+  return SM_API.customerSession;
 }
 
 /* Customer + orders + address book, as the account calls
@@ -986,7 +1024,10 @@ function smCustomerBundle(data) {
 async function smCustomerVerifyOtp(phone, password, otp) {
   const data = await smFetch("customer_verify_otp",
     { body: { phone, password, otp }, timeout: 20000 });
-  return smCustomerBundle(data);
+  smAuthChanged();
+  SM_API.customerSession = smCustomerBundle(data);
+  SM_API.customerChecked = true;
+  return SM_API.customerSession;
 }
 
 async function smCustomerResendOtp(phone, password) {
@@ -999,7 +1040,10 @@ async function smCustomerResendOtp(phone, password) {
 
 async function smCustomerLogin(phone, password) {
   const data = await smLoginFetch("customer_login", { phone, password });
-  return smCustomerBundle(data);
+  smAuthChanged();
+  SM_API.customerSession = smCustomerBundle(data);
+  SM_API.customerChecked = true;
+  return SM_API.customerSession;
 }
 
 /* Restore the dashboard from the server session (after a reload). */
@@ -1009,6 +1053,8 @@ async function smCustomerMe() {
 }
 
 async function smCustomerLogout() {
+  smAuthChanged();
+  SM_API.customerSession = null;
   try { await smFetch("customer_logout", { body: {} }); } catch (e) {}
 }
 
@@ -1019,12 +1065,28 @@ async function smCustomerLogout() {
    the browser first, again on the server), saved delivery
    addresses for checkout, and password change. Each call
    returns the fresh account + address book. */
+/* One quiet retry when the connection itself drops mid-save
+   (shared hosting hiccup): the customer should not have to tap
+   Save again for a request that never reached the server.
+   Only for saves that are safe to repeat — name, photo,
+   default address. Address add and password change are NOT
+   retried: repeating them could duplicate an address or
+   report "current password wrong" after a successful change. */
+async function smFetchRetryOnce(action, options) {
+  try {
+    return await smFetch(action, options);
+  } catch (e) {
+    if (!e.isNetworkError) throw e;
+    await new Promise(r => setTimeout(r, 600));
+    return smFetch(action, options);
+  }
+}
 function smProfileBundle(data) {
   return smMapCustomer({ ...data.customer,
     addresses: data.addresses || [] });
 }
 async function smCustomerProfileUpdate(name) {
-  const data = await smFetch("customer_profile_update",
+  const data = await smFetchRetryOnce("customer_profile_update",
     { body: { name }, timeout: 15000 });
   return smProfileBundle(data);
 }
@@ -1047,12 +1109,12 @@ async function smCustomerAvatarUpload(dataUrl) {
   const ext = mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp";
   const form = new FormData();
   form.append("photo", new Blob([bytes], { type: mime }), "avatar." + ext);
-  const data = await smFetch("customer_avatar_upload",
+  const data = await smFetchRetryOnce("customer_avatar_upload",
     { form, timeout: 30000 });
   return smProfileBundle(data);
 }
 async function smCustomerAvatarRemove() {
-  const data = await smFetch("customer_avatar_remove",
+  const data = await smFetchRetryOnce("customer_avatar_remove",
     { body: {}, timeout: 15000 });
   return smProfileBundle(data);
 }
@@ -1074,7 +1136,7 @@ async function smCustomerAddressDelete(id) {
   return smProfileBundle(data);
 }
 async function smCustomerAddressDefault(id) {
-  const data = await smFetch("customer_address_default",
+  const data = await smFetchRetryOnce("customer_address_default",
     { body: { id }, timeout: 15000 });
   return smProfileBundle(data);
 }
@@ -1196,14 +1258,22 @@ async function smSyncOnce() {
   before.products.forEach(p => { beforeProds[p.id] = p; });
   for (let i = 0; i < PRODUCTS.length; i++) {
     const p = PRODUCTS[i];
-    if (p.img && p.img.indexOf("data:") === 0) p.img = await smUploadDataUrl(p.img);
-    if (Array.isArray(p.gallery)) {
-      for (let g = 0; g < p.gallery.length; g++) {
-        if (p.gallery[g] && p.gallery[g].indexOf("data:") === 0) {
-          p.gallery[g] = await smUploadDataUrl(p.gallery[g]);
-        }
-      }
+    /* Main photo + gallery upload together, not one after
+       another — the server releases the session lock during
+       compression, so they truly run in parallel. */
+    const uploads = [];
+    if (p.img && p.img.indexOf("data:") === 0) {
+      uploads.push(smUploadDataUrl(p.img).then(path => { p.img = path; }));
     }
+    if (Array.isArray(p.gallery)) {
+      p.gallery.forEach((g, gi) => {
+        if (g && g.indexOf("data:") === 0) {
+          uploads.push(smUploadDataUrl(g)
+            .then(path => { p.gallery[gi] = path; }));
+        }
+      });
+    }
+    if (uploads.length) await Promise.all(uploads);
     const payload = smProductPayload(p, i);
     const old = beforeProds[p.id];
     const oldPayload = old ? smProductPayload(old, i) : null;
@@ -1228,10 +1298,14 @@ async function smSyncOnce() {
     }
   }
 
-  /* 4. Sale, payment numbers, site texts, logo, serials. */
+  /* 4. Sale, payment numbers, site texts, logo, serials —
+     independent rows, saved in parallel instead of queueing
+     one behind another. */
   const now = smCatalogState();
+  const siteSaves = [];
   if (JSON.stringify(now.sale) !== JSON.stringify(before.sale)) {
-    await smFetch("site_save", { body: { key: "sale", value: now.sale } });
+    siteSaves.push(smFetch("site_save",
+      { body: { key: "sale", value: now.sale } }));
   }
   const payNow = { bkash_send: now.payments.bkash_send,
                    bkash_payment: now.payments.bkash_payment,
@@ -1240,10 +1314,12 @@ async function smSyncOnce() {
                       bkash_payment: before.payments.bkash_payment,
                       nagad: before.payments.nagad, bank: before.payments.bank };
   if (JSON.stringify(payNow) !== JSON.stringify(payBefore)) {
-    await smFetch("site_save", { body: { key: "payments", value: payNow } });
+    siteSaves.push(smFetch("site_save",
+      { body: { key: "payments", value: payNow } }));
   }
   if (JSON.stringify(now.site) !== JSON.stringify(before.site)) {
-    await smFetch("site_save", { body: { key: "site_texts", value: now.site } });
+    siteSaves.push(smFetch("site_save",
+      { body: { key: "site_texts", value: now.site } }));
   }
   if (SITE_ASSETS.logo && SITE_ASSETS.logo.indexOf("data:") === 0) {
     SITE_ASSETS.logo = await smUploadDataUrl(SITE_ASSETS.logo);
@@ -1251,11 +1327,14 @@ async function smSyncOnce() {
   }
   const logoNow = { logo: SITE_ASSETS.logo, logoFull: SITE_ASSETS.logoFull };
   if (JSON.stringify(logoNow) !== JSON.stringify(before.assets)) {
-    await smFetch("site_save", { body: { key: "logo", value: logoNow } });
+    siteSaves.push(smFetch("site_save",
+      { body: { key: "logo", value: logoNow } }));
   }
   if (JSON.stringify(now.serials) !== JSON.stringify(before.serials)) {
-    await smFetch("serials_save", { body: { serials: now.serials } });
+    siteSaves.push(smFetch("serials_save",
+      { body: { serials: now.serials } }));
   }
+  if (siteSaves.length) await Promise.all(siteSaves);
 
   SM_API.lastSyncError = "";
   smMarkSynced();
